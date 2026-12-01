@@ -13,6 +13,7 @@ import {
   validateOutreachDisposition,
 } from "@/utils/projectOutreach";
 import { validActionDate } from "@/utils/actionEntryOptions";
+import { validateOutreachGuidance, normalizeGuidance } from "@/utils/outreachGuidance";
 
 const managerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['admin','advancement_services','reviewer','advancement_admin']`;
 const writerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['mgo','admin','advancement_services','reviewer','advancement_admin']`;
@@ -115,12 +116,14 @@ export function createProjectOutreachStore(db = sql) {
         [c.report.key, c.origin],
       );
       const rows = await query(
-        `SELECT t.id,t.constituent_id,t.assignee_id,t.name,t.stage,t.no_action_needed,t.revision,t.due_date::text AS due_date, u.name AS assignee_name,
+        `SELECT t.id,t.constituent_id,t.assignee_id,t.name,t.stage,t.no_action_needed,t.outreach_guidance,t.revision,t.due_date::text AS due_date, u.name AS assignee_name,
         closed_by.name AS closed_by_name,
+        guidance_by.name AS guidance_by_name,
         (u.active=TRUE AND r.specific_user_ids @> jsonb_build_array(u.id) AND ${writerRole}) AS assignee_available
         FROM project_outreach_tasks t JOIN users u ON u.id=t.assignee_id
         JOIN report_configurations r ON r.report_key=t.project_key
         LEFT JOIN users closed_by ON closed_by.id=(t.no_action_needed->>'actorId')::bigint
+        LEFT JOIN users guidance_by ON guidance_by.id=(t.outreach_guidance->>'actorId')::bigint
         WHERE t.project_key=$1 AND t.origin=$2 ORDER BY t.name, t.id LIMIT 10001`,
         [c.report.key, c.origin],
       );
@@ -178,6 +181,7 @@ export function createProjectOutreachStore(db = sql) {
           dueDate: t.due_date,
           stage: t.stage,
           noActionNeeded: t.no_action_needed ? { ...t.no_action_needed, actorName: t.closed_by_name } : null,
+          guidance: t.outreach_guidance ? { ...t.outreach_guidance, actorName: t.guidance_by_name } : null,
           version: Number(t.revision),
           inCurrentQuery: current.has(t.constituent_id),
           events: events
@@ -308,6 +312,50 @@ export function createProjectOutreachStore(db = sql) {
           otherUserId: body.assigneeId,
         },
       );
+    },
+    async instructions(c, state, body) {
+      if (typeof body.instructions !== "string" || body.instructions.length > 2000)
+        throw listError("Instructions must be 2,000 characters or fewer.");
+      if (!outreachVersion(body.settingsVersion) || !state.snapshot?.generatedAt || body.snapshotAt !== state.snapshot.generatedAt)
+        throw changed();
+      const saved = await mutate(c, `, eligible AS (
+        SELECT p.settings->>'instructions' AS previous FROM project_outreach_projects p
+        WHERE p.project_key=$1 AND p.origin=$2 AND p.revision=$5::integer AND EXISTS(SELECT 1 FROM allowed)
+          AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$6 AND payload->>'generatedAt'=$7)
+        FOR UPDATE OF p
+      ), saved AS (
+        UPDATE project_outreach_projects p SET settings=jsonb_set(p.settings,'{instructions}',to_jsonb($8::text)),
+          revision=revision+1,updated_by=$3::bigint,updated_at=NOW() FROM eligible x
+        WHERE p.project_key=$1 AND p.origin=$2 RETURNING p.revision,x.previous
+      ), audit AS (
+        INSERT INTO project_outreach_audits(project_key,origin,actor_id,operation,details)
+        SELECT $1,$2,$3::bigint,'instructions',jsonb_build_object('previous',previous,'instructions',$8::text,'previousVersion',$5::integer) FROM saved
+      ) SELECT revision FROM saved`, [body.settingsVersion,state.keys.snapshot,body.snapshotAt,body.instructions.trim()],
+      {manager:true,snapshotKey:state.keys.snapshot});
+      return {...saved,message:"Project instructions saved in the app. No assignments, outcomes, or NXT records were changed."};
+    },
+    async guidance(c, state, body) {
+      const error = validateOutreachGuidance(body.guidance);
+      if (error) throw listError(error);
+      if (!outreachUuid(body.taskId) || !outreachVersion(body.version) || !outreachVersion(body.settingsVersion) ||
+        state.identity.error || !state.snapshot?.generatedAt || body.snapshotAt !== state.snapshot.generatedAt) throw changed();
+      const saved = await mutate(c, `, eligible AS (
+        SELECT t.id,t.outreach_guidance AS previous FROM project_outreach_tasks t
+        WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.revision=$6::integer
+          AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
+          AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
+          AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
+        FOR UPDATE OF t
+      ), saved AS (
+        UPDATE project_outreach_tasks t SET outreach_guidance=$11::jsonb || jsonb_build_object('actorId',$3::bigint,'updatedAt',NOW()),
+          revision=revision+1,updated_at=NOW() FROM eligible x WHERE t.id=x.id
+        RETURNING t.id,t.outreach_guidance,x.previous
+      ), audit AS (
+        INSERT INTO project_outreach_audits(project_key,origin,task_id,actor_id,operation,details)
+        SELECT $1,$2,id,$3::bigint,'guidance',jsonb_build_object('previous',previous,'guidance',outreach_guidance,'previousVersion',$6::integer) FROM saved
+      ) SELECT id FROM saved`, [body.taskId,body.version,state.identity.ids,state.keys.snapshot,body.snapshotAt,
+        body.settingsVersion,JSON.stringify(normalizeGuidance(body.guidance))], {manager:true,snapshotKey:state.keys.snapshot});
+      return {...saved,message:"Outreach details saved for the assigned caller. No call, outcome, or NXT action was created."};
     },
     async closeWithoutAction(c, state, body) {
       return changeDisposition(c, state, body, false);

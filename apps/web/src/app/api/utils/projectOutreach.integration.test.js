@@ -51,7 +51,7 @@ const parse = (text) =>
                   ? true
                   : v === "f"
                     ? false
-                    : ["settings", "payload", "result", "no_action_needed", "details"].includes(k)
+                    : ["settings", "payload", "result", "no_action_needed", "outreach_guidance", "details"].includes(k)
                       ? JSON.parse(v)
                       : v,
             ]),
@@ -297,6 +297,116 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
       settingsVersion:1,snapshotAt:snapshot.generatedAt,
       ...(operation === "closeWithoutAction" ? {reason:"Handled by another team"} : {}), ...patch});
   };
+  const guidance = {objective:"Arrange a visit",talkingPoints:"Coordinate with the stewardship team",nextStep:"Ask about availability"};
+  const editGuidance = async (patch = {}, ctx = manager, source = state) => {
+    const [task] = await execute("SELECT id,revision FROM project_outreach_tasks ORDER BY constituent_id LIMIT 1");
+    return store.guidance(ctx,source,{taskId:task.id,version:Number(task.revision),guidance,
+      settingsVersion:1,snapshotAt:snapshot.generatedAt,...patch});
+  };
+  const editInstructions = (patch = {}, ctx = manager, source = state) => store.instructions(ctx,source,{
+    instructions:"  Purpose\nThank and listen.  ",settingsVersion:1,snapshotAt:snapshot.generatedAt,...patch});
+  it("edits project instructions without altering other settings, assignments or outcomes", async () => {
+    await setup(); await assign();
+    await expect(editInstructions({},caller)).rejects.toThrow(/cannot change/);
+    const before = (await store.read(caller,state)).tasks;
+    await editInstructions();
+    const current = await store.read(caller,state);
+    expect(current.settings).toEqual({...settings,instructions:"Purpose\nThank and listen."});
+    expect(current.settingsVersion).toBe(2);
+    expect(current.tasks).toEqual(before);
+    await expect(editInstructions()).rejects.toThrow(/changed/);
+    await expect(record()).rejects.toThrow(/changed/);
+    expect((await execute("SELECT details FROM project_outreach_audits WHERE operation='instructions'"))[0].details)
+      .toMatchObject({previous:settings.instructions,instructions:"Purpose\nThank and listen."});
+  });
+  it("saves person guidance, retains it across source refresh and reassignment, and never mixes it into an outcome", async () => {
+    await setup(); await assign();
+    const before = (await store.read(caller,state)).tasks[0];
+    expect(before.guidance).toBeNull();
+    await editGuidance({guidance:{...guidance,objective:"  Arrange a visit  "}});
+    let task = (await store.read(caller,state)).tasks[0];
+    expect(task).toMatchObject({version:2,stage:before.stage,dueDate:before.dueDate,events:[],guidance:{...guidance,actorId:7,actorName:"Fictional Manager"}});
+    await expect(record({version:1})).rejects.toThrow(/changed/);
+    await record();
+    await assign([{constituentId:"123",version:3}],{assigneeId:9});
+    task = (await store.read(manager,{...state,snapshot:{...snapshot,tableRows:[]}})).tasks[0];
+    expect(task.guidance).toMatchObject(guidance);
+    expect(task.assigneeId).toBe(9);
+    expect(task.events[0].result.notes).toBe(result.notes);
+    expect(JSON.stringify(task.events)).not.toContain(guidance.objective);
+  });
+  it("allows intentional clearing with before/after audits and preserves no-action decisions", async () => {
+    await setup(); await assign(); await disposition();
+    const before = (await store.read(caller,state)).tasks[0];
+    await editGuidance();
+    await editGuidance({guidance:{objective:"",talkingPoints:"",nextStep:""}});
+    const task = (await store.read(caller,state)).tasks[0];
+    expect(task).toMatchObject({stage:"complete",noActionNeeded:before.noActionNeeded,dueDate:before.dueDate,events:[],version:4});
+    expect(task.guidance.objective).toBe("");
+    const audits = await execute("SELECT details FROM project_outreach_audits WHERE operation='guidance' ORDER BY id");
+    expect(audits).toHaveLength(2);
+    expect(audits[1].details.previous).toMatchObject(guidance);
+    expect(audits[1].details.guidance).toMatchObject({objective:"",talkingPoints:"",nextStep:"",actorId:7});
+  });
+  it.each(["draft","processing","review","confirmed"])("does not change an existing %s NXT event while updating guidance", async status => {
+    await setup(); await assign(); await record();
+    await execute(`UPDATE project_outreach_events SET state=${literal(status)}`);
+    const before = (await store.read(caller,state)).tasks[0];
+    await editGuidance();
+    const task = (await store.read(caller,state)).tasks[0];
+    expect(task.events).toEqual(before.events);
+    expect(task.stage).toBe(before.stage);
+  });
+  it("rejects forged editors, stale versions, wrong origin and missing source identities", async () => {
+    await setup(); await assign();
+    await expect(editGuidance({},caller)).rejects.toThrow(/cannot change/);
+    for (const patch of [{version:0},{settingsVersion:2},{snapshotAt:"old"},{taskId:"not-a-uuid"}])
+      await expect(editGuidance(patch)).rejects.toThrow(/changed/);
+    await expect(editGuidance({},{...manager,origin:"https://other.test"})).rejects.toThrow(/changed/);
+    await expect(editGuidance({},manager,{...state,identity:{ids:[],error:null}})).rejects.toThrow(/changed/);
+    await expect(editGuidance({guidance:{...guidance,actorId:9}})).rejects.toThrow(/valid/);
+    await expect(editInstructions({instructions:"a".repeat(2001)})).rejects.toThrow(/2,000/);
+    await expect(editInstructions({snapshotAt:"old"})).rejects.toThrow(/changed/);
+    expect((await store.read(caller,state)).tasks[0].guidance).toBeNull();
+  });
+  it.each([
+    "UPDATE users SET active=false WHERE id=7",
+    "UPDATE users SET role='mgo' WHERE id=7",
+    "UPDATE report_configurations SET specific_user_ids='[8,9,10]'",
+    "UPDATE report_configurations SET active=false",
+    "UPDATE report_configurations SET updated_at=NOW()",
+    "UPDATE report_snapshots_cache SET payload='{}'",
+  ])("rechecks persisted manager access/source before any guidance write: %s", async change => {
+    await setup(); await assign(); await execute(change);
+    await expect(editGuidance()).rejects.toThrow(/changed/);
+    await expect(editInstructions()).rejects.toThrow(/changed/);
+  });
+  it("serializes conflicting guidance/outcome saves and never accepts a stale overwrite", async () => {
+    await setup(); await assign();
+    const outcomes = await Promise.allSettled([editGuidance({version:1}),record({version:1})]);
+    expect(outcomes.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    expect((await store.read(caller,state)).tasks[0].version).toBe(2);
+    await expect(editGuidance({version:1})).rejects.toThrow(/changed/);
+  });
+  it("rolls back guidance and project instructions when auditing fails", async () => {
+    await setup(); await assign();
+    await execute("ALTER TABLE project_outreach_audits ADD CONSTRAINT deny_guidance CHECK(operation NOT IN ('guidance','instructions'))");
+    try { await expect(editGuidance()).rejects.toThrow(); await expect(editInstructions()).rejects.toThrow(); }
+    finally { await execute("ALTER TABLE project_outreach_audits DROP CONSTRAINT deny_guidance"); }
+    const current = await store.read(caller,state);
+    expect(current.settingsVersion).toBe(1);
+    expect(current.settings).toEqual(settings);
+    expect(current.tasks[0]).toMatchObject({version:1,guidance:null});
+  });
+  it("adds guidance to existing tasks without rewriting them and preserves it on repeated startup", async () => {
+    await setup(); await assign(); await disposition();
+    const before = (await store.read(caller,state)).tasks[0];
+    await execute("ALTER TABLE project_outreach_tasks DROP COLUMN outreach_guidance");
+    await Promise.all([schema(db),schema(db)]);
+    expect((await store.read(caller,state)).tasks[0]).toEqual(before);
+    await editGuidance(); await schema(db);
+    expect((await store.read(caller,state)).tasks[0].guidance).toMatchObject(guidance);
+  });
   it("closes app-only, persists on refresh, audits who/why, then reopens without NXT events", async () => {
     await setup(); await assign();
     await disposition();

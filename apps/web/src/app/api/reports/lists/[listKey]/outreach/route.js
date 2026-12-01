@@ -64,6 +64,8 @@ export async function POST(request, { params }) {
       record: ["result", "settingsVersion", "snapshotAt"],
       closeWithoutAction: ["taskId", "version", "reason", "settingsVersion", "snapshotAt"],
       reopen: ["taskId", "version", "settingsVersion", "snapshotAt"],
+      instructions: ["instructions", "settingsVersion", "snapshotAt"],
+      guidance: ["taskId", "version", "guidance", "settingsVersion", "snapshotAt"],
       submit: ["eventId", "confirm"],
       verify: ["eventId", "actionId"],
     };
@@ -79,6 +81,8 @@ export async function POST(request, { params }) {
       throw listError("Choose a valid outreach operation.");
     if (body.revision !== context.report.revision)
       throw listError("Project settings changed. Reload outreach.", 409);
+    if (["instructions", "guidance"].includes(body.operation) && !canManageWorkspaceRole(context.user.role))
+      throw listError("Only project managers can edit outreach instructions.", 403);
     const state = await projectTagSnapshot(context);
     if (body.operation === "submit" || body.operation === "verify") {
       if (body.operation === "submit" && body.confirm !== true)
