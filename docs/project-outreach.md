@@ -236,6 +236,25 @@ an audit failure rolls back the edit. Clearing saved text requires confirmation,
 as does cancelling a changed draft. An uncertain save requires reloading saved
 status, never an automatic resend.
 
+### Optional preparation queue
+
+Managers can filter the list to **Project instructions only** or **Has
+person-specific details**. Extra guidance is optional, not a readiness failure:
+callers are never blocked just because no personal brief has been added.
+**Prepare details one person at a time** captures the eligible open assignments
+from the current filters across all pages. It excludes unassigned people,
+unavailable callers, former query members, finished/no-action assignments and
+people who already have guidance.
+
+**Save details & next** advances only after reloading and verifying the exact
+saved guidance. **Skip for now** writes nothing; changed drafts require discard
+confirmation. **Return to list** restores the same filters and page. Reloaded
+people who became ineligible or received guidance elsewhere are skipped, and
+newly appearing people are never silently added to the captured selection.
+The queue uses the existing guidance endpoint and its access, audit and revision
+checks. It does not change assignment stages, create outcomes, or submit NXT
+actions. No additional schema change is required.
+
 # Conditional Pledge Context
 
 Project managers can optionally enable saved pledge reminders when a single-row

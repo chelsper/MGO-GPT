@@ -21,8 +21,9 @@ beforeEach(() => {
       state.settings = {...state.settings,instructions:body.instructions};
       state.settingsVersion++;
     } else if (body.operation === "guidance") {
-      state.tasks[0].guidance = {...body.guidance,actorId:state.viewerId,actorName:"Fictional Manager",updatedAt:"2026-12-01T15:00:00Z"};
-      state.tasks[0].version++;
+      const task = state.tasks.find(item => item.id === body.taskId);
+      task.guidance = {...body.guidance,actorId:state.viewerId,actorName:"Fictional Manager",updatedAt:"2026-12-01T15:00:00Z"};
+      task.version++;
     } else throw new Error("Unexpected write");
     return Response.json({id:state.tasks[0].id,message:"Guidance saved in the app only."});
   }));
@@ -71,6 +72,111 @@ it("offers an outline as an unsaved draft, with confirmation before replacement"
   expect(within(form).getByLabelText("Instructions for callers")).toHaveValue(saved.settings.instructions);
   fireEvent.click(within(form).getByRole("button",{name:"Use suggested outline"}));
   expect(within(form).getByLabelText("Instructions for callers")).toHaveValue(INSTRUCTIONS_OUTLINE);
+  expect(requests).toEqual([]);
+});
+function addSecondTask() {
+  state.tasks.push({...structuredClone(state.tasks[0]),id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});
+}
+async function startPreparation() {
+  render(<Panel report={report} snapshot={snapshot} />);
+  fireEvent.click(await screen.findByRole("button",{name:"Prepare details one person at a time"}));
+  return screen.getByRole("form",{name:"Outreach details for Fictional Avery"});
+}
+it("filters guidance locally, preserves status/search, and offers optional preparation without blocking callers", async () => {
+  addSecondTask(); state.tasks[1].guidance = guidance;
+  render(<Panel report={report} snapshot={snapshot} />);
+  const filter = await screen.findByRole("combobox",{name:"Outreach details"});
+  expect(screen.getByText(/Extra details are optional, not a missing requirement/)).toBeVisible();
+  fireEvent.change(filter,{target:{value:"specific"}});
+  expect(screen.queryByRole("heading",{name:"Fictional Avery"})).not.toBeInTheDocument();
+  expect(screen.getByRole("heading",{name:"Fictional Blake"})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"Prepare details one person at a time"})).toBeDisabled();
+  fireEvent.change(filter,{target:{value:"shared"}});
+  expect(screen.getByRole("heading",{name:"Fictional Avery"})).toBeInTheDocument();
+  expect(screen.queryByRole("heading",{name:"Fictional Blake"})).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox",{name:"Status"})).toHaveValue("open");
+  expect(requests).toEqual([]);
+});
+it("saves one person's guidance, opens a blank next editor, and returns to unchanged list filters", async () => {
+  addSecondTask();
+  const form = await startPreparation(); fillGuidance(form);
+  fireEvent.click(within(form).getByRole("button",{name:"Save details & next"}));
+  const next = await screen.findByRole("form",{name:"Outreach details for Fictional Blake"});
+  expect(within(next).getByLabelText("Outreach objective")).toHaveValue("");
+  expect(within(next).getByLabelText("Outreach objective")).toHaveFocus();
+  expect(state.tasks[0]).toMatchObject({guidance,stage:"not_started",events:[],dueDate:"2026-12-31"});
+  fireEvent.click(within(next).getByRole("button",{name:"Return to list"}));
+  expect(screen.getByRole("combobox",{name:"Status"})).toHaveValue("open");
+  expect(screen.getByRole("button",{name:"Prepare details one person at a time"})).toHaveFocus();
+  expect(requests).toHaveLength(1);
+  expect(requests[0].operation).toBe("guidance");
+});
+it("skips without writing or closing an assignment, and protects an unsaved draft", async () => {
+  addSecondTask();
+  const form = await startPreparation(); fillGuidance(form);
+  window.confirm.mockReturnValueOnce(false);
+  fireEvent.click(within(form).getByRole("button",{name:"Skip for now"}));
+  expect(within(form).getByLabelText("Outreach objective")).toHaveValue(guidance.objective);
+  fireEvent.click(within(form).getByRole("button",{name:"Skip for now"}));
+  const next = screen.getByRole("form",{name:"Outreach details for Fictional Blake"});
+  fireEvent.click(within(next).getByRole("button",{name:"Skip for now"}));
+  expect(screen.getByText(/Outreach detail preparation finished for this selection/)).toBeVisible();
+  expect(screen.getByText(/2 available open assignments use project instructions only/)).toBeVisible();
+  expect(state.tasks.every(task=>task.stage==="not_started" && !task.guidance && task.events.length===0)).toBe(true);
+  expect(requests).toEqual([]);
+});
+it("prepares only people in the filtered list and does not include other search results", async () => {
+  addSecondTask();
+  render(<Panel report={report} snapshot={snapshot} />);
+  fireEvent.change(await screen.findByRole("searchbox",{name:"Find a person or caller"}),{target:{value:"Blake"}});
+  fireEvent.change(screen.getByRole("combobox",{name:"Outreach details"}),{target:{value:"shared"}});
+  fireEvent.click(screen.getByRole("button",{name:"Prepare details one person at a time"}));
+  const form = screen.getByRole("form",{name:"Outreach details for Fictional Blake"}); fillGuidance(form);
+  fireEvent.click(within(form).getByRole("button",{name:"Save details & next"}));
+  await screen.findByText(/Outreach detail preparation finished for this selection/);
+  expect(state.tasks[0].guidance).toBeUndefined();
+  expect(screen.getByRole("searchbox",{name:"Find a person or caller"})).toHaveValue("Blake");
+  expect(screen.getByRole("combobox",{name:"Outreach details"})).toHaveValue("shared");
+  expect(screen.getByRole("heading",{name:"Prepare person-specific details"})).toHaveFocus();
+});
+it("skips a next person whose details were saved elsewhere, without overwriting or adding new people", async () => {
+  addSecondTask();
+  reply = body => {
+    state.tasks[0].guidance = {...body.guidance,actorId:7}; state.tasks[0].version++;
+    state.tasks[1].guidance = {objective:"Saved by another manager"}; state.tasks[1].version++;
+    state.tasks.push({...structuredClone(saved.tasks[0]),id:"44444444-4444-4444-8444-444444444444",constituentId:"789"});
+    return Response.json({id:body.taskId});
+  };
+  const form = await startPreparation(); fillGuidance(form);
+  fireEvent.click(within(form).getByRole("button",{name:"Save details & next"}));
+  await screen.findByText(/Outreach detail preparation finished for this selection/);
+  expect(state.tasks[1].guidance.objective).toBe("Saved by another manager");
+  expect(requests).toHaveLength(1);
+});
+it.each(["uncertain","unverified"])("never advances the preparation queue after an %s save", async failure => {
+  addSecondTask(); reply = () => failure === "uncertain" ? Promise.reject(new Error("Response unavailable")) : Response.json({id:state.tasks[0].id});
+  const form = await startPreparation(); fillGuidance(form);
+  fireEvent.click(within(form).getByRole("button",{name:"Save details & next"}));
+  await screen.findByRole("alert");
+  expect(form).toBeInTheDocument();
+  expect(within(form).getByRole("button",{name:"Skip for now"})).toBeDisabled();
+  expect(requests).toHaveLength(1);
+});
+it("includes assignments from every filtered page while preserving the manager's page on return", async () => {
+  const many = structuredClone(snapshot);
+  for (let index=0; index<25; index++) {
+    const constituentId = String(700+index);
+    many.tableRows.push([constituentId,`Fictional person ${index}`,"",""]);
+    state.tasks.push({...structuredClone(state.tasks[0]),id:`33333333-3333-4333-8333-${String(index).padStart(12,"0")}`,constituentId,name:`Fictional person ${index}`});
+  }
+  render(<Panel report={report} snapshot={many} />);
+  fireEvent.click(await screen.findByRole("button",{name:"Next",exact:true}));
+  expect(screen.getByText("Page 2 of 2")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Prepare details one person at a time"}));
+  const form = screen.getByRole("form",{name:"Outreach details for Fictional Avery"});
+  expect(within(form).getByText(/26 people left in this selection/)).toBeVisible();
+  fireEvent.click(within(form).getByRole("button",{name:"Return to list"}));
+  expect(screen.getByText("Page 2 of 2")).toBeVisible();
   expect(requests).toEqual([]);
 });
 it("protects unsaved details and preserves the draft when cancellation is declined", async () => {
@@ -129,6 +235,8 @@ it.each([false,true])("shows guidance and practical instructions without manager
   expect(within(brief).getByText(guidance.objective)).toBeVisible();
   expect(within(brief).getByText(guidance.nextStep)).toBeVisible();
   expect(screen.queryByRole("button",{name:/Edit outreach details|Edit project instructions/})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"Prepare details one person at a time"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox",{name:"Outreach details"})).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("How to complete this assignment"));
   expect(screen.getByText(/Manager guidance is not an outcome/)).toBeVisible();
   expect(screen.getByLabelText("Notes")).toHaveValue("");

@@ -34,7 +34,7 @@ export function PersonGuidance({ guidance, compact = false }) {
     : <section className={styles.personGuidance} aria-label="Outreach details for this person"><h4>Outreach details for this person</h4>{content}</section>;
 }
 
-export default function OutreachGuidanceEditor({ edit, busy, stale, onSave, onCancel }) {
+export default function OutreachGuidanceEditor({ edit, busy, stale, onSave, onCancel, onSkip }) {
   const fieldPrefix = useId();
   const isProject = edit.kind === "project";
   const initial = isProject ? edit.instructions : guidanceText(edit.task.guidance);
@@ -60,6 +60,7 @@ export default function OutreachGuidanceEditor({ edit, busy, stale, onSave, onCa
       onSave(draft);
     }}>
     <h3>{isProject ? "Project instructions for all callers" : `Outreach details: ${edit.task.name}`}</h3>
+    {edit.queueIds && <p className={styles.help}>Optional preparation / {edit.queueIds.length} {edit.queueIds.length === 1 ? "person" : "people"} left in this selection. Skipping saves nothing and does not close the assignment.</p>}
     <p>{isProject ? "Explain the purpose, talking points, and follow-through for everyone on this project. Contact mapping and deadlines are not changed here."
       : `Help ${edit.task.assigneeName} prepare for this person. These details stay with this assignment if the caller changes.`}</p>
     <p className={styles.help}>Visible to staff with access to this project. Saving stays in the app only: it does not record outreach, change an assignment's status, send a notification, or copy anything to NXT.</p>
@@ -79,8 +80,11 @@ export default function OutreachGuidanceEditor({ edit, busy, stale, onSave, onCa
     </div>)}
     {error && <p role="alert">{error}</p>}
     <div className={styles.tools}>
-      <button className={styles.primary} disabled={busy || stale || !!error || !dirty}>{isProject ? "Save project instructions" : "Save outreach details"}</button>
-      <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+      <button className={styles.primary} disabled={busy || stale || !!error || !dirty}>{isProject ? "Save project instructions" : edit.queueIds ? "Save details & next" : "Save outreach details"}</button>
+      {edit.queueIds && <button type="button" disabled={busy || stale} onClick={() => {
+        if (!dirty || window.confirm("Skip this person without saving these edits? Their saved instructions and assignment will stay unchanged.")) onSkip();
+      }}>Skip for now</button>}
+      <button type="button" disabled={busy} onClick={cancel}>{edit.queueIds ? "Return to list" : "Cancel"}</button>
     </div>
   </form>;
 }

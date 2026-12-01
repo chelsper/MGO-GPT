@@ -18,6 +18,17 @@ export function validateOutreachGuidance(value) {
 }
 export const normalizeGuidance = value => Object.fromEntries(GUIDANCE_FIELDS.map(({key}) => [key, value[key].trim()]));
 export const sameGuidance = (a, b) => GUIDANCE_FIELDS.every(({key}) => (a?.[key] || "") === (b?.[key] || ""));
+export const matchesGuidanceFilter = (task, filter) => filter === "all" ||
+  (!!task && (filter === "specific" ? hasOutreachGuidance(task.guidance) :
+    filter === "shared" && !hasOutreachGuidance(task.guidance)));
+export const canPrepareGuidance = task => !!task && task.inCurrentQuery === true &&
+  task.assigneeAvailable === true && task.stage !== "complete" && !task.noActionNeeded &&
+  !hasOutreachGuidance(task.guidance);
+// Keep the manager's original selection; a reload must not silently add people.
+export function nextGuidanceTask(tasks, remainingIds) {
+  const eligible = new Map(tasks.filter(canPrepareGuidance).map(task => [task.id, task]));
+  return remainingIds.map(id => eligible.get(id)).find(Boolean) || null;
+}
 export const INSTRUCTIONS_OUTLINE = `Purpose
 Thank the constituent for their support and discuss their plans and appropriate next steps for this project.
 

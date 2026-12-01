@@ -20,7 +20,7 @@ import styles from "./projectOutreach.module.css";
 import ProjectOutreachReadiness from "./ProjectOutreachReadiness";
 import ProjectOutreachProgress from "./ProjectOutreachProgress";
 import OutreachGuidanceEditor, { CallerInstructions, PersonGuidance } from "./OutreachGuidance";
-import { hasOutreachGuidance, normalizeGuidance, sameGuidance } from "@/utils/outreachGuidance";
+import { hasOutreachGuidance, normalizeGuidance, sameGuidance, matchesGuidanceFilter, canPrepareGuidance, nextGuidanceTask } from "@/utils/outreachGuidance";
 import OutreachContactDetails, { OutreachPhoneSummary } from "./OutreachContactDetails";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
@@ -589,12 +589,26 @@ export default function ProjectOutreachPanel({
   const [reviewTaskId, setReviewTaskId] = useState(null);
   const [previewTaskId, setPreviewTaskId] = useState(null);
   const [guidanceEdit, setGuidanceEdit] = useState(null);
+  const [guidanceFilter, setGuidanceFilter] = useState("all");
+  const preparationHeading = useRef(null);
   const guidanceOpener = useRef(null);
-  useEffect(() => { if (!guidanceEdit) guidanceOpener.current?.focus(); }, [guidanceEdit]);
-  function editGuidance(kind, task, opener) {
+  useEffect(() => { if (!guidanceEdit && guidanceOpener.current)
+    (guidanceOpener.current.isConnected && !guidanceOpener.current.disabled ? guidanceOpener.current : preparationHeading.current)?.focus();
+  }, [guidanceEdit]);
+  function editGuidance(kind, task, opener, queueIds = null) {
     guidanceOpener.current = opener;
     setGuidanceEdit({kind,task,instructions:saved.settings.instructions,settingsVersion:saved.settingsVersion,
-      snapshotAt:saved.snapshotAt,reportRevision:report.revision,reportKey:report.key});
+      snapshotAt:saved.snapshotAt,reportRevision:report.revision,reportKey:report.key,queueIds});
+  }
+  function advanceGuidance(data, edit) {
+    const remaining = edit.queueIds.slice(1);
+    const next = data.canManage && nextGuidanceTask(data.tasks, remaining);
+    if (next) setGuidanceEdit({...edit,task:next,queueIds:remaining.slice(remaining.indexOf(next.id)),
+      instructions:data.settings.instructions,settingsVersion:data.settingsVersion,snapshotAt:data.snapshotAt});
+    else {
+      setGuidanceEdit(null);
+      setNotice("Outreach detail preparation finished for this selection. Skipped people still use project instructions. No outcomes or NXT actions were changed.");
+    }
   }
   async function saveGuidance(value) {
     const edit = guidanceEdit;
@@ -611,7 +625,8 @@ export default function ProjectOutreachPanel({
     if (!verified) {
       setNotice("");
       setError("The saved guidance could not be confirmed. Reload saved outreach before continuing; do not repeat the save.");
-    } else setGuidanceEdit(null);
+    } else if (edit.queueIds) advanceGuidance(data, edit);
+    else setGuidanceEdit(null);
   }
   const previewHeading = useRef(null), previewOpener = useRef(null);
   function closePreview() {
@@ -640,12 +655,13 @@ export default function ProjectOutreachPanel({
   function selectProgress(selection, opener) {
     if (busy || editing) return;
     if (!progressFocus)
-      previousFilters.current = { scope, status, search, page };
+      previousFilters.current = { scope, status, search, page, guidanceFilter };
     progressOpener.current = opener;
     setProgressFocus(selection);
     setScope("all");
     setStatus("all");
     setSearch("");
+    setGuidanceFilter("all");
     setPage(0);
     setSelected([]);
     setConfirm(false);
@@ -657,6 +673,7 @@ export default function ProjectOutreachPanel({
       setStatus(previous.status);
       setSearch(previous.search);
       setPage(previous.page);
+      setGuidanceFilter(previous.guidanceFilter || "all");
       progressOpener.current?.focus();
     }
     setProgressFocus(null);
@@ -950,7 +967,7 @@ export default function ProjectOutreachPanel({
   ];
   const canManage = !!saved?.canManage && !callerMode;
   const effectiveScope = callerMode ? "mine" : scope || (saved?.canManage ? "all" : "mine");
-  const visible = rows.filter((p) => {
+  const matchingRows = rows.filter((p) => {
     const t = p.task;
     const ownTask = !!t && !!saved && t.assigneeId === saved.viewerId;
     const ownPending = t?.events.some(e => e.actorId === saved?.viewerId && e.state !== "confirmed");
@@ -981,6 +998,8 @@ export default function ProjectOutreachPanel({
             t.events.some((e) => e.state !== "confirmed")))))
     );
   });
+  const visible = matchingRows.filter(person => !canManage || matchesGuidanceFilter(person.task, guidanceFilter));
+  const preparationTasks = visible.map(person => person.task).filter(canPrepareGuidance);
   const counts = outreachCounts(
     effectiveScope === "all"
       ? tasks
@@ -1086,7 +1105,7 @@ export default function ProjectOutreachPanel({
         stale={guidanceEdit.reportKey !== report.key || guidanceEdit.reportRevision !== report.revision || guidanceEdit.snapshotAt !== saved.snapshotAt ||
           guidanceEdit.settingsVersion !== saved.settingsVersion || (guidanceEdit.kind === "person" &&
           saved.tasks.find(task => task.id === guidanceEdit.task.id)?.version !== guidanceEdit.task.version)}
-        onSave={saveGuidance} onCancel={() => setGuidanceEdit(null)} />}
+        onSave={saveGuidance} onCancel={() => setGuidanceEdit(null)} onSkip={() => advanceGuidance(saved,guidanceEdit)} />}
       <div hidden={!!guidanceEdit}>
       {callerMode && saved && !saved.canRecord && !previewUserId && <p role="status">Your account has viewing access, not personal call recording access. Ask a project manager if you need outreach assignments.</p>}
       {callerMode && saved?.canManage && managementHref && !callMode && !editing && !busy && (
@@ -1436,6 +1455,15 @@ export default function ProjectOutreachPanel({
                     ))}
                   </select>
                 </label>
+                {canManage && <label>Outreach details
+                  <select value={guidanceFilter} disabled={blocked || !!editing} onChange={event => {
+                    clearProgress(); setGuidanceFilter(event.target.value); setPage(0); setSelected([]); setConfirm(false);
+                  }}>
+                    <option value="all">All guidance</option>
+                    <option value="shared">Project instructions only</option>
+                    <option value="specific">Has person-specific details</option>
+                  </select>
+                </label>}
                 <label>
                   {callerMode ? "Find one of my people" : "Find a person or caller"}
                   <input
@@ -1451,6 +1479,15 @@ export default function ProjectOutreachPanel({
                   />
                 </label>
               </div>
+              {canManage && <section className={styles.brief} aria-label="Optional outreach preparation">
+                <h3 ref={preparationHeading} tabIndex={-1}>Prepare person-specific details</h3>
+                <p>{preparationTasks.length} available open {preparationTasks.length === 1 ? "assignment uses" : "assignments use"} project instructions only in this filtered view, across all pages.</p>
+                <p className={styles.help}>Extra details are optional, not a missing requirement. Callers can continue using the project instructions. This prepares guidance only; it does not record outreach or submit NXT actions.</p>
+                <button disabled={blocked || !!editing || !!identity.error || !!settingsError || !preparationTasks.length}
+                  onClick={event => editGuidance("person",preparationTasks[0],event.currentTarget,preparationTasks.map(task => task.id))}>
+                  Prepare details one person at a time
+                </button>
+              </section>}
               {canManage && progressFocus && (
                 <section
                   className={styles.progressFocus}

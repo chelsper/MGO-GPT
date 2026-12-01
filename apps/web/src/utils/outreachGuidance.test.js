@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { emptyGuidance, guidanceText, hasOutreachGuidance, normalizeGuidance, validateOutreachGuidance, sameGuidance, GUIDANCE_FIELDS, INSTRUCTIONS_OUTLINE } from "./outreachGuidance";
+import { emptyGuidance, guidanceText, hasOutreachGuidance, normalizeGuidance, validateOutreachGuidance, sameGuidance, GUIDANCE_FIELDS, INSTRUCTIONS_OUTLINE, matchesGuidanceFilter, canPrepareGuidance, nextGuidanceTask } from "./outreachGuidance";
 
 it("allows clearing guidance, trims boundaries and never includes metadata in the editable fields", () => {
   expect(validateOutreachGuidance(emptyGuidance())).toBeNull();
@@ -22,4 +22,22 @@ it("keeps the optional outline within the existing project limit and explains no
   expect(INSTRUCTIONS_OUTLINE.length).toBeLessThanOrEqual(2000);
   expect(INSTRUCTIONS_OUTLINE).toContain("No action needed (app only)");
   expect(INSTRUCTIONS_OUTLINE).toContain("verify the existing action rather than submitting another one");
+});
+it("filters assigned guidance without treating an unassigned person as missing preparation", () => {
+  expect(matchesGuidanceFilter(null,"all")).toBe(true);
+  expect(matchesGuidanceFilter(null,"shared")).toBe(false);
+  expect(matchesGuidanceFilter({guidance:emptyGuidance()},"shared")).toBe(true);
+  expect(matchesGuidanceFilter({guidance:{talkingPoints:"A topic"}},"specific")).toBe(true);
+  expect(matchesGuidanceFilter({guidance:{objective:"An objective"}},"shared")).toBe(false);
+});
+const ready = {id:"a",stage:"not_started",inCurrentQuery:true,assigneeAvailable:true};
+it.each([{stage:"complete"},{inCurrentQuery:false},{assigneeAvailable:false},{noActionNeeded:{reason:"Handled"}},{guidance:{nextStep:"Already briefed"}}])("excludes unavailable, finished or already briefed tasks %j", patch => {
+  expect(canPrepareGuidance({...ready,...patch})).toBe(false);
+});
+it("keeps the captured order and never adds newly loaded people to preparation", () => {
+  const tasks = [{...ready,id:"new"},{...ready,id:"b"},ready];
+  expect(nextGuidanceTask(tasks,["a","b"]).id).toBe("a");
+  expect(nextGuidanceTask([{...ready,guidance:{objective:"Saved elsewhere"}},tasks[1]],["a","b"]).id).toBe("b");
+  expect(nextGuidanceTask(tasks,["removed"])).toBeNull();
+  expect(nextGuidanceTask(tasks,[])).toBeNull();
 });
