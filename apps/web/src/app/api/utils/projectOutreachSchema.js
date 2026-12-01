@@ -26,6 +26,7 @@ export default async function projectOutreachSchema(db) {
       payload JSONB, receipt_id BIGINT, action_id TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS no_action_needed JSONB;
     CREATE UNIQUE INDEX IF NOT EXISTS project_outreach_one_unresolved
       ON project_outreach_events(task_id) WHERE state IN ('processing','review');
     CREATE TABLE IF NOT EXISTS project_outreach_audits (

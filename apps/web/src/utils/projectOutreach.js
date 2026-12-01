@@ -14,6 +14,15 @@ export const OUTREACH_OUTCOMES = Object.freeze({
   contact_issue: "Contact information needs correction",
 });
 export const OUTREACH_LIMIT = 100;
+export const noActionNeeded = (task) => !!task?.noActionNeeded;
+export const outreachTaskStatus = (task) => noActionNeeded(task) ? "no_action_needed" : task?.stage;
+export function validateOutreachDisposition(body, reopen = false) {
+  if (!plain(body) || !outreachUuid(body.taskId) || !outreachVersion(body.version))
+    return "Reload this assignment before changing its status.";
+  if (!reopen && (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 2000))
+    return "Enter why no action is needed, up to 2,000 characters.";
+  return null;
+}
 export const outreachUuid = (value) =>
   typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -230,7 +239,8 @@ export function outreachCounts(tasks) {
       t.events.some((e) => ["reached", "declined"].includes(e.result.outcome)),
     ).length,
     followUp: tasks.filter((t) => t.stage === "follow_up").length,
-    complete: tasks.filter((t) => t.stage === "complete").length,
+    complete: tasks.filter((t) => t.stage === "complete" && !noActionNeeded(t)).length,
+    noActionNeeded: tasks.filter(noActionNeeded).length,
     pendingNxt: tasks.reduce(
       (n, t) => n + t.events.filter((e) => e.state !== "confirmed").length,
       0,

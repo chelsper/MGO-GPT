@@ -7,6 +7,7 @@ import {
   outreachFollowUpDates,
   validateOutreachOutcome,
   validateOutreachSettings,
+  validateOutreachDisposition,
 } from "./projectOutreach";
 import {
   report,
@@ -123,7 +124,21 @@ describe("project outreach rules", () => {
       reached: 0,
       followUp: 0,
       complete: 1,
+      noActionNeeded: 0,
       pendingNxt: 1,
+    });
+  });
+  it("requires a reason for app-only closure without inventing an interaction", () => {
+    const body = {taskId: result.taskId, version: 1, reason: "Handled by another team"};
+    expect(validateOutreachDisposition(body)).toBeNull();
+    for (const patch of [{reason: " "}, {reason: "x".repeat(2001)}, {taskId: "bad"}, {version: -1}])
+      expect(validateOutreachDisposition({...body,...patch})).toBeTruthy();
+    expect(validateOutreachDisposition({taskId: result.taskId, version: 2}, true)).toBeNull();
+    expect(validateOutreachOutcome({...result, outcome: "no_action_needed"}, saved.today)).toBeTruthy();
+  });
+  it("counts app-only closures separately without creating calls or NXT backlog", () => {
+    expect(outreachCounts([{...saved.tasks[0],stage:"complete",noActionNeeded:{reason:"Not appropriate"}}])).toEqual({
+      assigned:1,attempted:0,reached:0,followUp:0,complete:0,noActionNeeded:1,pendingNxt:0,
     });
   });
 });

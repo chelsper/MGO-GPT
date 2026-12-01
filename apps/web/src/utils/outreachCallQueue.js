@@ -1,4 +1,5 @@
 import { validActionDate } from "./actionEntryOptions";
+import { noActionNeeded } from "./projectOutreach";
 
 export function outreachCallPriority(task, today) {
   if (task.stage === "follow_up" && task.dueDate < today) return 0;
@@ -7,6 +8,8 @@ export function outreachCallPriority(task, today) {
 }
 
 export function outreachCallLabel(task, today) {
+  if (noActionNeeded(task)) return "No action needed (app only)";
+  if (task.stage === "complete") return "Outreach complete";
   if (outreachCallPriority(task, today) === 0) return "Overdue follow-up";
   if (task.dueDate < today) return "Overdue assignment";
   if (task.dueDate === today) return "Due today";

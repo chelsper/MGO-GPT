@@ -51,7 +51,7 @@ const parse = (text) =>
                   ? true
                   : v === "f"
                     ? false
-                    : ["settings", "payload", "result"].includes(k)
+                    : ["settings", "payload", "result", "no_action_needed", "details"].includes(k)
                       ? JSON.parse(v)
                       : v,
             ]),
@@ -290,6 +290,102 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     const after=await store.read(caller,state);
     expect(after.tasks[0].events).toHaveLength(1);
     expect(after.tasks[0].events[0].state).toBe("draft");
+  });
+  const disposition = async (operation = "closeWithoutAction", patch = {}, ctx = caller, source = state) => {
+    const [task] = await execute("SELECT id,revision FROM project_outreach_tasks ORDER BY constituent_id LIMIT 1");
+    return store[operation](ctx, source, {taskId:task.id,version:Number(task.revision),
+      settingsVersion:1,snapshotAt:snapshot.generatedAt,
+      ...(operation === "closeWithoutAction" ? {reason:"Handled by another team"} : {}), ...patch});
+  };
+  it("closes app-only, persists on refresh, audits who/why, then reopens without NXT events", async () => {
+    await setup(); await assign();
+    await disposition();
+    let task = (await store.read(caller,state)).tasks[0];
+    expect(task).toMatchObject({stage:"complete",version:2,noActionNeeded:{reason:"Handled by another team",actorId:8,actorName:"Fictional Caller",previousStage:"not_started"},events:[]});
+    expect((await readOutreachPriorities({userId:8,origin:caller.origin,today:"2026-11-22"},db))[0]).toMatchObject({open:0,drafts:0,verification:0});
+    await schema(db);
+    expect((await store.read(caller,state)).tasks[0].noActionNeeded).toEqual(task.noActionNeeded);
+    await expect(record()).rejects.toThrow(/changed/);
+    await disposition("reopen");
+    task = (await store.read(caller,state)).tasks[0];
+    expect(task).toMatchObject({stage:"not_started",version:3,noActionNeeded:null,dueDate:"2026-12-31",events:[]});
+    expect((await execute("SELECT operation,details FROM project_outreach_audits WHERE operation IN ('no_action_needed','reopen') ORDER BY id")))
+      .toEqual([
+        {operation:"no_action_needed",details:expect.objectContaining({disposition:expect.objectContaining({reason:"Handled by another team",actorId:8})})},
+        {operation:"reopen",details:expect.objectContaining({disposition:expect.objectContaining({reason:"Handled by another team",actorId:8})})},
+      ]);
+    await record();
+    expect((await store.read(caller,state)).tasks[0].events).toHaveLength(1);
+  });
+  it.each(["draft","processing","review"])("refuses closure when a previous %s NXT event exists, even for another actor", async pending => {
+    await setup(); await assign(); await record({stage:"follow_up",nextDate:"2026-11-22"});
+    await execute(`UPDATE project_outreach_events SET state=${literal(pending)},actor_id=9`);
+    await expect(disposition()).rejects.toThrow(/changed/);
+    expect((await store.read(caller,state)).tasks[0]).toMatchObject({stage:"follow_up",version:2,noActionNeeded:null});
+  });
+  it("retains confirmed earlier interactions and restores follow-up status when reopened", async () => {
+    await setup(); await assign(); await record({stage:"follow_up",nextDate:"2026-11-22"});
+    await execute("UPDATE project_outreach_events SET state='confirmed',action_id='909'");
+    await disposition(); await disposition("reopen");
+    const task = (await store.read(caller,state)).tasks[0];
+    expect(task).toMatchObject({stage:"follow_up",dueDate:"2026-11-22",noActionNeeded:null});
+    expect(task.events).toHaveLength(1);
+    expect(task.events[0]).toMatchObject({state:"confirmed",actionId:"909"});
+  });
+  it("requires a reason and rejects other callers, manager impersonation, stale state, missing people and other origins", async () => {
+    await setup(); await assign();
+    for (const reason of ["", " ", "x".repeat(2001)]) await expect(disposition("closeWithoutAction",{reason})).rejects.toThrow(/why/);
+    await expect(disposition("closeWithoutAction",{},manager)).rejects.toThrow(/changed/);
+    await expect(disposition("closeWithoutAction",{},{...caller,user:{id:9,role:"mgo"}})).rejects.toThrow(/changed/);
+    await expect(disposition("closeWithoutAction",{},{...caller,origin:"https://other.test"})).rejects.toThrow(/changed/);
+    await expect(disposition("closeWithoutAction",{version:0})).rejects.toThrow(/changed/);
+    await expect(disposition("closeWithoutAction",{settingsVersion:2})).rejects.toThrow(/changed/);
+    await expect(disposition("closeWithoutAction",{snapshotAt:"old"})).rejects.toThrow(/changed/);
+    await expect(disposition("closeWithoutAction",{},caller,{...state,identity:{ids:[],error:null}})).rejects.toThrow(/changed/);
+    await expect(disposition("reopen")).rejects.toThrow(/changed/);
+    await disposition();
+    await expect(disposition()).rejects.toThrow(/changed/);
+    await expect(disposition("reopen",{},manager)).rejects.toThrow(/changed/);
+    await expect(disposition("reopen",{version:1})).rejects.toThrow(/changed/);
+  });
+  it.each([
+    "UPDATE users SET active=false WHERE id=8",
+    "UPDATE users SET role='executive' WHERE id=8",
+    "UPDATE report_configurations SET specific_user_ids='[7]'",
+    "UPDATE report_configurations SET active=false",
+    "UPDATE report_configurations SET updated_at=NOW()",
+    "UPDATE report_snapshots_cache SET payload='{}'",
+    "UPDATE project_outreach_tasks SET assignee_id=9",
+  ])("rechecks persisted authorization and source on disposition: %s", async change => {
+    await setup(); await assign();
+    await execute(change);
+    await expect(disposition()).rejects.toThrow(/changed/);
+  });
+  it("serializes closure against a competing outcome and rejects stale retries", async () => {
+    await setup(); await assign();
+    const races = await Promise.allSettled([disposition("closeWithoutAction",{version:1}),record({version:1})]);
+    expect(races.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    const task = (await store.read(caller,state)).tasks[0];
+    expect(task.version).toBe(2);
+    expect(task.noActionNeeded ? task.events.length === 0 : task.events.length === 1).toBe(true);
+  });
+  it("rolls back app-only closure when its audit cannot be saved", async () => {
+    await setup(); await assign();
+    await execute("ALTER TABLE project_outreach_audits ADD CONSTRAINT deny_disposition CHECK(operation<>'no_action_needed')");
+    try { await expect(disposition()).rejects.toThrow(); }
+    finally { await execute("ALTER TABLE project_outreach_audits DROP CONSTRAINT deny_disposition"); }
+    expect((await store.read(caller,state)).tasks[0]).toMatchObject({stage:"not_started",version:1,noActionNeeded:null});
+  });
+  it("upgrades existing tasks additively and serializes duplicate closure and reopening requests", async () => {
+    await setup(); await assign();
+    await execute("ALTER TABLE project_outreach_tasks DROP COLUMN no_action_needed");
+    await Promise.all([schema(db),schema(db)]);
+    expect((await store.read(caller,state)).tasks[0]).toMatchObject({stage:"not_started",version:1,noActionNeeded:null});
+    const closes = await Promise.allSettled([disposition("closeWithoutAction",{version:1}),disposition("closeWithoutAction",{version:1})]);
+    expect(closes.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    const reopens = await Promise.allSettled([disposition("reopen",{version:2}),disposition("reopen",{version:2})]);
+    expect(reopens.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    expect((await execute("SELECT count(*) AS n FROM project_outreach_audits WHERE operation IN ('reopen','no_action_needed')"))[0].n).toBe("2");
   });
   it("sets up, assigns, records and retains history across refresh and reassignment", async () => {
     await setup();

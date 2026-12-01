@@ -196,6 +196,18 @@ The first real query ID, deadline and authorized callers must be supplied before
 ## Verification
 
 Required workflow tests cover mapping, deduplication, form flow, role/API boundaries, timeout handling and action receipts. `projectOutreach.integration.test.js` additionally runs real prepared SQL against a disposable PostgreSQL fixture, enabled only by `PROJECT_OUTREACH_TEST_PG_SOCKET=/private/tmp/project-outreach-pg.<suffix>` on port 55451. It never reads `DATABASE_URL`. Test roles, snapshots and constituents are fictional.
+
+## No action needed (app only)
+
+The assigned caller can choose **No action needed (app only)** from call details, enter a required reason (up to 2,000 characters), then save. This closes only that project's assignment. It does not record an interaction, create an NXT action or receipt, send a message, change portfolio ownership, or add a pending NXT update. Historical interactions remain unchanged. No-action closures have a separate count and status filter, distinct from completed outreach and attempted/reached metrics.
+
+The separate **No action needed (app only)** status view shows the saved reason, staff member and timestamp. The current assigned caller can explicitly reopen the assignment; its previous not-started/follow-up stage and current due date are retained. Managers viewing another MGO's Tasks cannot close or reopen it on that person's behalf. A refresh or reassignment does not silently erase a closure.
+
+Both operations recheck explicit active project access, caller ownership, task revision, settings revision, source snapshot and constituent membership under the existing transaction locks. Any draft, processing or review NXT event blocks the change, including one recorded by a previous caller. Existing pending/uncertain NXT work must be finished first, not hidden by an app-only decision. Closed-without-action tasks cannot accept a new interaction until reopened.
+
+The additive startup migration adds nullable `project_outreach_tasks.no_action_needed` JSONB. Existing rows are unchanged. Closure records reason, actor, timestamp and previous stage there; closure and reopening also append to `project_outreach_audits` in the same transaction. An audit failure rolls back the status change. Stale or duplicate requests are refused with 409 rather than replayed. The UI disables repeat writes and advances only after reloading the exact saved disposition; uncertain responses require a saved-status reload. No automatic resubmission is added.
+
+This is not yet an "already recorded in NXT" linking feature. Use the existing receipt verification workflow for previously submitted app actions.
 # Conditional Pledge Context
 
 Project managers can optionally enable saved pledge reminders when a single-row

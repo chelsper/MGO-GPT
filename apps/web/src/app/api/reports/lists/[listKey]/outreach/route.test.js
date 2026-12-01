@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   state: vi.fn(),
   submit: vi.fn(),
-  store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn() },
+  store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn() },
 }));
 vi.mock("@/app/api/utils/constituentListContext", async (original) => ({
   ...(await original()),
@@ -132,7 +132,7 @@ describe("outreach endpoint boundaries", () => {
         .status,
     ).toBe(202);
   });
-  it.each(["settings", "assign", "record"])(
+  it.each(["settings", "assign", "record", "closeWithoutAction", "reopen"])(
     "never calls NXT for local %s",
     async (operation) => {
       mocks.store[operation].mockResolvedValue({ id: "saved" });

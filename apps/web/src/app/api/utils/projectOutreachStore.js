@@ -10,6 +10,7 @@ import {
   outreachVersion,
   validateOutreachOutcome,
   validateOutreachSettings,
+  validateOutreachDisposition,
 } from "@/utils/projectOutreach";
 import { validActionDate } from "@/utils/actionEntryOptions";
 
@@ -70,6 +71,43 @@ export function createProjectOutreachStore(db = sql) {
     if (!result[3]?.length) throw changed();
     return result[3][0];
   }
+  async function changeDisposition(c, state, body, reopen) {
+    const error = validateOutreachDisposition(body, reopen);
+    if (error) throw listError(error);
+    if (state.identity.error || !state.snapshot?.generatedAt ||
+      body.snapshotAt !== state.snapshot.generatedAt || !outreachVersion(body.settingsVersion))
+      throw changed();
+    // A local disposition is deliberately not an outreach event. It must never
+    // create NXT paperwork or conceal an existing unconfirmed action.
+    const saved = await mutate(c,
+      `, eligible AS (
+        SELECT t.id,t.no_action_needed AS previous FROM project_outreach_tasks t
+        WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.assignee_id=$3::bigint
+          AND t.revision=$6::integer AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
+          AND ${reopen ? "t.stage='complete' AND t.no_action_needed IS NOT NULL" : "t.stage<>'complete' AND t.no_action_needed IS NULL"}
+          AND NOT EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state<>'confirmed')
+          AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
+          AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
+        FOR UPDATE OF t
+      ), saved AS (
+        UPDATE project_outreach_tasks t SET
+          stage=${reopen ? "COALESCE(t.no_action_needed->>'previousStage','not_started')" : "'complete'"},
+          no_action_needed=${reopen ? "NULL" : "jsonb_build_object('reason',$11::text,'actorId',$3::bigint,'closedAt',NOW(),'previousStage',t.stage)"},
+          revision=revision+1,updated_at=NOW() FROM eligible x WHERE t.id=x.id
+        RETURNING t.id,t.no_action_needed,x.previous
+      ), audit AS (
+        INSERT INTO project_outreach_audits(project_key,origin,task_id,actor_id,operation,details)
+        SELECT $1,$2,id,$3::bigint,'${reopen ? "reopen" : "no_action_needed"}',
+          jsonb_build_object('disposition',${reopen ? "previous" : "no_action_needed"},'previousVersion',$6::integer,'reason',$11::text)
+        FROM saved
+      ) SELECT id FROM saved`,
+      [body.taskId, body.version, state.identity.ids, state.keys.snapshot,
+        body.snapshotAt, body.settingsVersion, reopen ? "Reopened by assigned caller" : body.reason.trim()],
+      { snapshotKey: state.keys.snapshot });
+    return { ...saved, message: reopen
+      ? "Assignment reopened in the app. Its due date and history are kept; nothing was sent to NXT."
+      : "No action needed saved in the app only. No call or NXT action was recorded." };
+  }
   return {
     async read(c, state) {
       const [project] = await query(
@@ -77,10 +115,12 @@ export function createProjectOutreachStore(db = sql) {
         [c.report.key, c.origin],
       );
       const rows = await query(
-        `SELECT t.id,t.constituent_id,t.assignee_id,t.name,t.stage,t.revision,t.due_date::text AS due_date, u.name AS assignee_name,
+        `SELECT t.id,t.constituent_id,t.assignee_id,t.name,t.stage,t.no_action_needed,t.revision,t.due_date::text AS due_date, u.name AS assignee_name,
+        closed_by.name AS closed_by_name,
         (u.active=TRUE AND r.specific_user_ids @> jsonb_build_array(u.id) AND ${writerRole}) AS assignee_available
         FROM project_outreach_tasks t JOIN users u ON u.id=t.assignee_id
         JOIN report_configurations r ON r.report_key=t.project_key
+        LEFT JOIN users closed_by ON closed_by.id=(t.no_action_needed->>'actorId')::bigint
         WHERE t.project_key=$1 AND t.origin=$2 ORDER BY t.name, t.id LIMIT 10001`,
         [c.report.key, c.origin],
       );
@@ -137,6 +177,7 @@ export function createProjectOutreachStore(db = sql) {
           name: current.get(t.constituent_id)?.name || t.name,
           dueDate: t.due_date,
           stage: t.stage,
+          noActionNeeded: t.no_action_needed ? { ...t.no_action_needed, actorName: t.closed_by_name } : null,
           version: Number(t.revision),
           inCurrentQuery: current.has(t.constituent_id),
           events: events
@@ -268,6 +309,12 @@ export function createProjectOutreachStore(db = sql) {
         },
       );
     },
+    async closeWithoutAction(c, state, body) {
+      return changeDisposition(c, state, body, false);
+    },
+    async reopen(c, state, body) {
+      return changeDisposition(c, state, body, true);
+    },
     async record(c, state, body, today) {
       const error = validateOutreachOutcome(body.result, today);
       if (error) throw listError(error);
@@ -302,6 +349,7 @@ export function createProjectOutreachStore(db = sql) {
       saved AS (INSERT INTO project_outreach_events(id,task_id,actor_id,result)
         SELECT $5::uuid,t.id,$3::bigint,$7::jsonb FROM project_outreach_tasks t WHERE t.id=$6::uuid AND t.project_key=$1 AND t.origin=$2
           AND t.assignee_id=$3::bigint AND t.revision=$8::integer AND t.constituent_id=ANY($9::text[])
+          AND t.no_action_needed IS NULL
           AND EXISTS(SELECT 1 FROM allowed) AND NOT EXISTS(SELECT 1 FROM existing)
           AND EXISTS(SELECT 1 FROM project_outreach_projects p WHERE p.project_key=$1 AND p.origin=$2 AND p.revision=$14::integer)
           AND EXISTS(SELECT 1 FROM report_snapshots_cache s WHERE s.report_key=$10 AND s.payload->>'generatedAt'=$11)

@@ -49,12 +49,12 @@ export default function ProjectOutreachProgress({
               </p>
             )}
             <p className={styles.help}>
-              {caller.complete} of {caller.assigned} current assignments
-              complete
+              {caller.complete + caller.no_action_needed} of {caller.assigned} current assignments
+              resolved (completed outreach or no action needed)
             </p>
             <progress
               aria-label={`${caller.name}: assignment completion`}
-              value={caller.complete}
+              value={caller.complete + caller.no_action_needed}
               max={Math.max(1, caller.assigned)}
             />
             <div className={styles.progressCounts}>
