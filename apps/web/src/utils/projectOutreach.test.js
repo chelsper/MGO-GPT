@@ -177,8 +177,9 @@ describe("optional saved pledge reminders", () => {
   const context = (rows, options = enabled) => outreachPledgeContext(
     { headers, tableRows: rows }, report.dataConfiguration, options, "2026-11-22",
   );
-  it("is optional and preserves existing settings", () => {
-    expect(context([["123", "100", "11/1/2026"]], settings).size).toBe(0);
+  it("shows available pledge details by default while honoring an explicit opt-out", () => {
+    expect(context([["123", "100", "11/1/2026"]], settings).size).toBe(1);
+    expect(context([["123", "100", "11/1/2026"]], {...settings,showPledgeContext:false}).size).toBe(0);
     expect(validateOutreachSettings(settings, snapshot.headers)).toBeNull();
     expect(validateOutreachSettings({ ...settings, showPledgeContext: "yes" }, snapshot.headers)).toMatch(/reminders/);
     expect(validateOutreachSettings(enabled, snapshot.headers)).toMatch(/matching/);

@@ -25,6 +25,8 @@ import ProjectOutreachProgress from "./ProjectOutreachProgress";
 import OutreachGuidanceEditor, { CallerInstructions, PersonGuidance } from "./OutreachGuidance";
 import { hasOutreachGuidance, normalizeGuidance, sameGuidance, matchesGuidanceFilter, canPrepareGuidance, nextGuidanceTask } from "@/utils/outreachGuidance";
 import OutreachContactDetails, { OutreachPhoneSummary } from "./OutreachContactDetails";
+import OutreachBriefing from "./OutreachBriefing";
+import { outreachBriefings } from "@/utils/outreachBriefing";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
 import { outreachCallSummary, outreachResumeQueue } from "@/utils/outreachCallSummary";
@@ -141,7 +143,7 @@ function Setup({ saved, headers, report, snapshot, busy, onSave }) {
           {` ${coverage.missingPhone} ${coverage.missingPhone === 1 ? "has" : "have"} no mapped phone.`}
         </p> : <p>Coverage is unavailable until a complete list and constituent system ID mapping are saved.</p>}
         <small>Based on saved query values, not a live contact check. Changes apply only after Save outreach setup.</small>
-        {!settings.restrictionColumn && <p>Contact preferences are not mapped. Include a contact-restriction output in the query, refresh the list, and map it here. Until then, callers must check current NXT preferences; missing values are not permission to call.</p>}
+        {!settings.restrictionColumn && <p>Contact preferences are not shown in this list. Callers should check them in NXT before calling.</p>}
       </section>
       <details>
         <summary>Additional contact details (optional)</summary>
@@ -160,7 +162,7 @@ function Setup({ saved, headers, report, snapshot, busy, onSave }) {
       </details>
       {!!outreachPledgeColumns(headers).length && (
         <label className={styles.check}>
-          <input type="checkbox" checked={settings.showPledgeContext === true}
+          <input type="checkbox" checked={settings.showPledgeContext !== false}
             disabled={busy} onChange={(e) => setSettings({ ...settings, showPledgeContext: e.target.checked })} />
           Show unpaid pledge installments that are past due or due by the project deadline
         </label>
@@ -552,22 +554,6 @@ function EventActions({ event, own, busy, run }) {
   );
 }
 
-function PledgeContext({ context }) {
-  if (!context) return null;
-  return (
-    <aside className={styles.pledgeContext} aria-label="Saved pledge reminders">
-      {context.installments.map((item) => (
-        <p key={item.slot}>
-          <strong>{item.status} pledge installment</strong>{" "}
-          {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(item.cents / 100)} unpaid / Due {item.date}
-        </p>
-      ))}
-      {context.needsReview && <p>Pledge details need a check in NXT; an amount or date is missing or conflicting.</p>}
-      <small>From saved query output, not a live balance or a total of all pledges. Check NXT before discussing payment.</small>
-    </aside>
-  );
-}
-
 function CallContext({ task, person, saved, focusRef, readOnly = false }) {
   const latest = task.events[0];
   const overlap = saved.overlaps?.find(
@@ -582,7 +568,7 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
         {person?.name || task.name}
       </h3>
       <p className={styles.help}>
-        System ID {task.constituentId} / Due {task.dueDate}
+        Due {task.dueDate}
       </p>
       <PersonGuidance guidance={task.guidance} />
       {!!person?.restrictions.length && (
@@ -591,12 +577,10 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
         </p>
       )}
       <p className={styles.help}>
-        Contact details are from the saved query. {saved.settings?.restrictionColumn
-          ? "Check current NXT contact preferences before calling; blank restrictions are not permission."
-          : "Contact preferences are not mapped for this project. Check current NXT preferences before calling; missing values are not permission."}
+        Check contact preferences in NXT before calling.
       </p>
       <OutreachContactDetails key={task.id} person={person} readOnly={readOnly} />
-      <PledgeContext context={person?.pledgeContext} />
+      <OutreachBriefing context={person?.briefing} pledgeContext={person?.pledgeContext} updatedAt={saved.snapshotAt} today={saved.today} />
       {overlap && (
         <p className={styles.warning}>
           Open outreach in {overlap.count} other project(s) you can access.
@@ -1045,11 +1029,12 @@ export default function ProjectOutreachPanel({
   const blocked = busy || !!error;
   const tasks = saved?.tasks || [];
   const pledgeContexts = outreachPledgeContext(snapshot, report.dataConfiguration, saved?.settings, saved?.today);
+  const briefings = outreachBriefings(snapshot, report.dataConfiguration, saved?.today);
   const people = outreachPeople(
     snapshot,
     report.dataConfiguration,
     saved?.settings,
-  ).map((person) => ({ ...person, pledgeContext: pledgeContexts.get(person.constituentId) }));
+  ).map((person) => ({ ...person, pledgeContext: pledgeContexts.get(person.constituentId), briefing: briefings.get(person.constituentId) }));
   const peopleById = new Map(people.map((p) => [p.constituentId, p]));
   const tasksById = new Map(tasks.map((t) => [t.constituentId, t]));
   const rows = [
@@ -1740,11 +1725,8 @@ export default function ProjectOutreachPanel({
                 </div>
               )}
               <p className={styles.help}>
-                {visible.length} {visible.length === 1 ? "person" : "people"} shown. Contact details are from the
-                saved query. Check current NXT contact preferences before
-                calling; blank or missing restriction columns are not proof of
-                permission.
-                {!previewUserId && saved.canRecord && " Select a linked phone number to open your device's calling app; this does not save an outcome or submit an NXT action."}
+                {visible.length} {visible.length === 1 ? "person" : "people"} shown. Check contact preferences in NXT before calling.
+                {!previewUserId && saved.canRecord && " Select a phone number to call, then record what happened."}
               </p>
               <div className={styles.list}>
                 {visible
@@ -1814,7 +1796,7 @@ export default function ProjectOutreachPanel({
                             {person.restrictions.join(" / ")}
                           </p>
                         )}
-                        <PledgeContext context={person.pledgeContext} />
+                        <OutreachBriefing context={person.briefing} pledgeContext={person.pledgeContext} updatedAt={saved.snapshotAt} today={saved.today} compact />
                         {overlap && (
                           <p className={styles.help}>
                             Also has open outreach in {overlap.count} other

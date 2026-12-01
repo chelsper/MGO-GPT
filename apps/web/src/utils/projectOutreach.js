@@ -136,7 +136,7 @@ function installmentCents(value) {
 
 export function outreachPledgeContext(snapshot, source, settings, today) {
   const result = new Map();
-  if (!settings?.showPledgeContext || !validActionDate(today) || !validActionDate(settings.deadline)) return result;
+  if (!settings || settings.showPledgeContext === false || !validActionDate(today) || !validActionDate(settings.deadline)) return result;
   const identity = projectIdentity(snapshot, source);
   if (identity.error) return result;
   const columns = outreachPledgeColumns(snapshot.headers);

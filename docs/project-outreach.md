@@ -1,5 +1,39 @@
 # Project Outreach Pilot
 
+## Call briefing and plain-language instructions (December 1, 2026)
+
+The call card's **Before you call** briefing uses fixed rules, not an AI service.
+It reads only the project's authorized saved query results. Opening a card does
+not call NXT, submit an action, send a message, or save a new briefing.
+
+- Last gift amount, date, type and fund are shown when explicitly identified by
+  Last Gift output fields. Largest-gift and spouse fields are not substituted.
+- Last Action fields, including date, summary, notes, type and status, are shown
+  when available. Complete numbered Actions slots can also supply the most
+  recent listed past action; future-only actions are labeled upcoming, not
+  completed contact. This is not proof of a complete action history.
+- Gift and action details stay within their source row and repeated-field slot.
+  Duplicate rows are not summed. Conflicting values, ambiguous fields and
+  invalid dates/amounts are left for review instead of guessed.
+- Matching unpaid installment balance/due-date fields appear automatically
+  unless the manager explicitly disabled pledge reminders. Existing pairing,
+  past-due/project-deadline filters and conflict checks are unchanged. Whole
+  pledge balances and original installment amounts are not substituted for
+  unpaid installment balances or added to a misleading total.
+- The short summary describes those facts, with the full gift/action text
+  under Gift and action details. The list update date remains visible. Missing
+  values mean unavailable information, not no giving, no actions, or no pledges.
+- New query fields become available after the existing list refresh completes.
+  Read-only inspection of Erica and Leslie's saved output on December 1 found
+  last-gift and installment fields but no last-action fields yet. No live query
+  was refreshed or modified as part of this implementation.
+
+Caller guidance uses plain wording and keeps the contact-preference reminder,
+actual contact restrictions, app-only choices, and duplicate-action safeguards.
+Manager-written instructions and notes are preserved; the suggested outline is
+simplified for future edits. Access rules, assignment ownership, NXT submission
+and recovery controls are unchanged.
+
 Project Outreach extends explicitly shared Project Prospecting constituent lists. It does not assign an NXT solicitor, change a portfolio, add a membership custom field, make calls, or send email.
 
 ## Staff workflow
