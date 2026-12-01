@@ -56,7 +56,7 @@ it("checks without writing and requires explicit confirmation before linking",as
   expect(requests[1]).toMatchObject({actionId:"909",confirm:true,version:1,snapshotAt:state.snapshotAt,fingerprint:checked.fingerprint});
   expect(requests[1]).not.toHaveProperty("notes");
   fireEvent.change(screen.getByLabelText("Status"),{target:{value:"complete"}});
-  expect(screen.getByText("Existing NXT action linked: 909")).toBeInTheDocument();
+  expect(screen.getByText(/^Existing NXT action linked: 909\./)).toBeInTheDocument();
 });
 it("advances the guided queue only after the exact saved link is confirmed",async()=>{
   state.tasks.push({...state.tasks[0],events:[],id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});

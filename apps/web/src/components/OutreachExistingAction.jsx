@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OUTREACH_OUTCOMES } from "@/utils/projectOutreach";
 import { validateExistingActionRequest, verifiedExistingLink } from "@/utils/outreachExistingAction";
+import { OUTREACH_EVENT_STATUSES } from "@/utils/outreachStatus";
 import styles from "./projectOutreach.module.css";
 
 export default function OutreachExistingAction({ task, saved, busy, unavailable, guided, readOnly = false, active = true, onRecent, onCheck, onLink, onContinue, onDirtyChange, onBack, onCancel }) {
@@ -62,7 +63,7 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
     } finally { lock.current = false; setWorking(""); }
   }
   if (attempt) return <section className={styles.brief} aria-label="Existing action link status">
-    <h3>Check the saved link</h3>
+    <h3>{verifiedExistingLink(saved, attempt) ? OUTREACH_EVENT_STATUSES.linked.label : "Link not yet confirmed"}</h3>
     <p>{verifiedExistingLink(saved, attempt)
       ? `NXT action ${attempt.actionId} is linked to this assignment. No new action was created.`
       : "The link may still be saving. Reload saved outreach above before continuing. Do not enter a replacement outcome or submit another NXT action."}</p>

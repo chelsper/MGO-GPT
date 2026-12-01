@@ -542,7 +542,7 @@ it("requires persisted NXT confirmation even when the submit response claims suc
   expect(
     screen.getByRole("button", { name: "Continue to next person" }),
   ).toBeDisabled();
-  expect(screen.queryByText(/NXT action confirmed/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Confirmed in NXT[.:]/)).not.toBeInTheDocument();
   expect(requests.map((r) => r.operation)).toEqual(["record", "submit"]);
 });
 it("offers a rejected unsaved call again after reload and cancel", async () => {
@@ -590,7 +590,7 @@ it("does not announce verification success before persisted NXT confirmation", a
   });
   fireEvent.click(verify);
   await screen.findByRole("alert");
-  expect(screen.queryByText(/NXT action confirmed/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Confirmed in NXT[.:]/)).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Continue to next person" }),
   ).toBeDisabled();
@@ -753,8 +753,8 @@ it("restores today's summary after returning and resumes without repeating a sam
   state.tasks[1].dueDate = state.today;
   const view = render(<Panel report={report} snapshot={snapshot} />);
   const summary = await screen.findByRole("region", { name: "Your call summary" });
-  expect(within(summary).getByText(/1 saved in app only/)).toBeInTheDocument();
-  expect(within(summary).getByText(/0 confirmed in NXT/)).toBeInTheDocument();
+  expect(within(summary).getByText(/1 Saved in app only/)).toBeInTheDocument();
+  expect(within(summary).getByText(/0 Confirmed in NXT/)).toBeInTheDocument();
   view.unmount();
   render(<Panel report={report} snapshot={snapshot} />);
   fireEvent.click(await screen.findByRole("button", { name: "Resume my calls" }));
@@ -799,7 +799,7 @@ it("confirms an existing summary action only on explicit submission and reloads 
   fireEvent.click(within(summary).getByRole("button", { name: /Review saved outcomes for Fictional Blake/ }));
   const history = screen.getByRole("region", { name: "Review saved call outcomes" });
   fireEvent.click(within(history).getByRole("button", { name: "Submit this saved outcome to NXT" }));
-  await screen.findByText("1 confirmed in NXT");
+  await screen.findByText("1 Confirmed in NXT");
   expect(requests.map(r => r.operation)).toEqual(["submit"]);
   expect(state.tasks[1].events).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Back to call summary" }));

@@ -1,16 +1,17 @@
 import { validActionDate } from "./actionEntryOptions";
 import { noActionNeeded } from "./projectOutreach";
+import { OUTREACH_EVENT_STATUSES } from "./outreachStatus";
 
 export const OUTREACH_PROGRESS_METRICS = Object.freeze({
   assigned: "Assigned",
   not_started: "Not started",
   overdue: "Overdue",
   today: "Due today",
-  complete: "Complete",
+  complete: "Outreach complete",
   no_action_needed: "No action needed",
   attention: "Assignment needs review",
-  draft: "NXT drafts",
-  uncertain: "NXT verification needed",
+  draft: OUTREACH_EVENT_STATUSES.draft.label,
+  uncertain: OUTREACH_EVENT_STATUSES.verification.label,
 });
 
 const pending = (event, metric) =>

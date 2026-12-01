@@ -216,6 +216,31 @@ The first real query ID, deadline and authorized callers must be supplied before
 
 Required workflow tests cover mapping, deduplication, form flow, role/API boundaries, timeout handling and action receipts. `projectOutreach.integration.test.js` additionally runs real prepared SQL against a disposable PostgreSQL fixture, enabled only by `PROJECT_OUTREACH_TEST_PG_SOCKET=/private/tmp/project-outreach-pg.<suffix>` on port 55451. It never reads `DATABASE_URL`. Test roles, snapshots and constituents are fictional.
 
+## Saved Outreach Statuses
+
+The call history, today's saved summary, team progress and event-save notices use
+shared display labels. These are separate from assignment completion:
+
+- **Saved in app only:** the outcome is saved, but has not been submitted to NXT.
+  This is a neutral state, not a failed call. Only its recording user can submit it.
+- **Confirmed in NXT:** the saved event confirms the NXT action. It does not mean
+  a message was sent to the constituent.
+- **Existing NXT action linked:** a confirmed saved event links an existing action;
+  no new NXT action was created. A source marker alone never earns this label.
+- **Needs NXT verification:** processing, review or unrecognized states require
+  checking the existing action, not creating a replacement. The recording user's
+  existing verification controls remain unchanged.
+
+Today's confirmed count still includes confirmed existing-action links and says
+so explicitly. Counts, action ownership, permissions and retry rules are unchanged.
+Save notices use the reloaded event, not only a successful POST acknowledgement;
+specific server guidance is preserved. Missing saved-event evidence prompts a
+reload instead of a success claim. A separate **Link not yet confirmed** heading
+covers an uncertain app link without implying that the NXT action itself failed.
+**Outreach complete** describes the assignment, not NXT confirmation. **No action
+needed** remains a separate app-only disposition, not an attempted call or NXT
+submission backlog.
+
 ## No action needed (app only)
 
 The assigned caller can choose **No action needed** from call details, select **Already handled**, **Duplicate outreach**, **Assigned to another team**, **Not appropriate now**, or **Other**, then explicitly save. Nothing is preselected or saved by selecting a reason. Notes are optional for the four quick reasons; **Other** requires a nonblank explanation. The selected reason and notes together must fit within 2,000 characters, with no silent truncation. Both are preserved when switching activity paths; leaving unsaved edits still requires confirmation. If an interaction already exists in NXT, use **Already recorded in NXT** to link it rather than closing without an action.

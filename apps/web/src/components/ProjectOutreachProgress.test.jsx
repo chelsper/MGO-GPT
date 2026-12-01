@@ -81,12 +81,12 @@ it("shows manager-only saved progress and performs no write or provider request"
   ).toBeEnabled();
   expect(
     screen.getByRole("button", {
-      name: "Fictional Caller: NXT drafts, 1 action",
+      name: "Fictional Caller: Saved in app only, 1 action",
     }),
   ).toBeEnabled();
   expect(
     screen.getByRole("button", {
-      name: "Fictional Manager: Complete, 1 person",
+      name: "Fictional Manager: Outreach complete, 1 person",
     }),
   ).toBeEnabled();
   expect(requests).toEqual([
@@ -126,7 +126,7 @@ it("opens NXT follow-through by author even when the person was reassigned", asy
   await open();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Fictional Caller: NXT drafts, 1 action",
+      name: "Fictional Caller: Saved in app only, 1 action",
     }),
   );
   expect(shownNames()).toEqual(["Fictional Blake"]);
@@ -136,7 +136,7 @@ it("opens NXT follow-through by author even when the person was reassigned", asy
   ).toBeEnabled();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Fictional Caller: NXT verification needed, 1 action",
+      name: "Fictional Caller: Needs NXT verification, 1 action",
     }),
   );
   expect(shownNames()).toEqual(["Fictional Blake"]);
@@ -147,7 +147,7 @@ it("does not let a manager submit another caller's actions", async () => {
   await open();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Fictional Caller: NXT drafts, 1 action",
+      name: "Fictional Caller: Saved in app only, 1 action",
     }),
   );
   fireEvent.click(screen.getByText("2 recorded outcome(s)"));
