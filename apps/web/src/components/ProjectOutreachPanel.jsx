@@ -19,6 +19,8 @@ import { buildBlackbaudConstituentProfileUrl } from "@/utils/blackbaudLinks";
 import styles from "./projectOutreach.module.css";
 import ProjectOutreachReadiness from "./ProjectOutreachReadiness";
 import ProjectOutreachProgress from "./ProjectOutreachProgress";
+import OutreachGuidanceEditor, { CallerInstructions, PersonGuidance } from "./OutreachGuidance";
+import { hasOutreachGuidance, normalizeGuidance, sameGuidance } from "@/utils/outreachGuidance";
 import OutreachContactDetails, { OutreachPhoneSummary } from "./OutreachContactDetails";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
@@ -508,6 +510,7 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
       <p className={styles.help}>
         System ID {task.constituentId} / Due {task.dueDate}
       </p>
+      <PersonGuidance guidance={task.guidance} />
       {!!person?.restrictions.length && (
         <p className={styles.warning}>
           Review contact restrictions: {person.restrictions.join(" / ")}
@@ -533,12 +536,7 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
       >
         Open NXT record
       </a>
-      <div className={styles.brief}>
-        <strong>Caller instructions</strong>
-        <p>
-          {saved.settings.instructions || "No additional instructions saved."}
-        </p>
-      </div>
+      <CallerInstructions instructions={saved.settings.instructions} />
       {latest && (
         <details>
           <summary>Latest recorded outcome</summary>
@@ -590,6 +588,31 @@ export default function ProjectOutreachPanel({
   const [progressFocus, setProgressFocus] = useState(null);
   const [reviewTaskId, setReviewTaskId] = useState(null);
   const [previewTaskId, setPreviewTaskId] = useState(null);
+  const [guidanceEdit, setGuidanceEdit] = useState(null);
+  const guidanceOpener = useRef(null);
+  useEffect(() => { if (!guidanceEdit) guidanceOpener.current?.focus(); }, [guidanceEdit]);
+  function editGuidance(kind, task, opener) {
+    guidanceOpener.current = opener;
+    setGuidanceEdit({kind,task,instructions:saved.settings.instructions,settingsVersion:saved.settingsVersion,
+      snapshotAt:saved.snapshotAt,reportRevision:report.revision,reportKey:report.key});
+  }
+  async function saveGuidance(value) {
+    const edit = guidanceEdit;
+    if (!edit || edit.reportKey !== report.key || edit.reportRevision !== report.revision || edit.snapshotAt !== saved.snapshotAt) return;
+    const isProject = edit.kind === "project";
+    const data = await run({operation:isProject ? "instructions" : "guidance",
+      settingsVersion:edit.settingsVersion,snapshotAt:edit.snapshotAt,
+      ...(isProject ? {instructions:value.trim()} : {taskId:edit.task.id,version:edit.task.version,guidance:normalizeGuidance(value)})});
+    if (!data) return;
+    const task = data.tasks.find(item => item.id === edit.task?.id);
+    const verified = isProject
+      ? data.settingsVersion === edit.settingsVersion + 1 && data.settings.instructions === value.trim()
+      : task?.version === edit.task.version + 1 && task.guidance?.actorId === data.viewerId && sameGuidance(task.guidance,normalizeGuidance(value));
+    if (!verified) {
+      setNotice("");
+      setError("The saved guidance could not be confirmed. Reload saved outreach before continuing; do not repeat the save.");
+    } else setGuidanceEdit(null);
+  }
   const previewHeading = useRef(null), previewOpener = useRef(null);
   function closePreview() {
     setPreviewTaskId(null);
@@ -1052,6 +1075,19 @@ export default function ProjectOutreachPanel({
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
+      {guidanceEdit && saved && !canManage && <div role="alert" className={styles.warning}>
+        Editing access changed. Nothing more can be saved from this editor.
+        <button type="button" disabled={saving} onClick={() => {
+          if (window.confirm("Discard this unsaved guidance draft and return to outreach?")) setGuidanceEdit(null);
+        }}>Close guidance editor</button>
+      </div>}
+      {guidanceEdit && canManage && <OutreachGuidanceEditor key={`${guidanceEdit.kind}:${guidanceEdit.task?.id || "project"}`}
+        edit={guidanceEdit} busy={blocked}
+        stale={guidanceEdit.reportKey !== report.key || guidanceEdit.reportRevision !== report.revision || guidanceEdit.snapshotAt !== saved.snapshotAt ||
+          guidanceEdit.settingsVersion !== saved.settingsVersion || (guidanceEdit.kind === "person" &&
+          saved.tasks.find(task => task.id === guidanceEdit.task.id)?.version !== guidanceEdit.task.version)}
+        onSave={saveGuidance} onCancel={() => setGuidanceEdit(null)} />}
+      <div hidden={!!guidanceEdit}>
       {callerMode && saved && !saved.canRecord && !previewUserId && <p role="status">Your account has viewing access, not personal call recording access. Ask a project manager if you need outreach assignments.</p>}
       {callerMode && saved?.canManage && managementHref && !callMode && !editing && !busy && (
         <p className={styles.help}><a href={managementHref}>Manage this project's setup &amp; assignments</a> (separate from your calls)</p>
@@ -1104,10 +1140,9 @@ export default function ProjectOutreachPanel({
           {!callMode && !callerMode && (
             <div className={styles.brief}>
               <strong>Project deadline: {saved.settings.deadline}</strong>
-              <p>
-                {saved.settings.instructions ||
-                  "No additional instructions saved."}
-              </p>
+              <CallerInstructions instructions={saved.settings.instructions} />
+              {canManage && <button type="button" disabled={blocked || !!editing}
+                onClick={event => editGuidance("project",null,event.currentTarget)}>Edit project instructions</button>}
             </div>
           )}
           {settingsError && (
@@ -1162,7 +1197,7 @@ export default function ProjectOutreachPanel({
           )}
           {callerMode && !callMode && !previewTaskId && <details className={styles.brief} open>
             <summary>Call instructions / Due {saved.settings.deadline}</summary>
-            <p>{saved.settings.instructions || "No additional instructions saved."}</p>
+            <CallerInstructions instructions={saved.settings.instructions} />
           </details>}
           {previewUserId && !previewTaskId && <p className={styles.help}>
             Choose Preview call details to see the instructions, contact information, and outcome fields.
@@ -1552,6 +1587,8 @@ export default function ProjectOutreachPanel({
                 </div>
               )}
               {editingTask && (
+                <div>
+                <PersonGuidance guidance={editingTask.guidance} />
                 <OutcomeForm
                   key={editingTask.id}
                   task={editingTask}
@@ -1562,6 +1599,7 @@ export default function ProjectOutreachPanel({
                   unavailable={callUnavailable}
                   onCancel={() => setEditing(null)}
                 />
+                </div>
               )}
               <p className={styles.help}>
                 {visible.length} {visible.length === 1 ? "person" : "people"} shown. Contact details are from the
@@ -1620,6 +1658,7 @@ export default function ProjectOutreachPanel({
                           </span>
                         </div>
                         <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && task?.assigneeId === saved.viewerId && task.inCurrentQuery && task.assigneeAvailable} />
+                        <PersonGuidance guidance={task?.guidance} compact />
                         {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
                           <p className={styles.notes}>{task.noActionNeeded.reason}</p>
                           <p className={styles.help}>Saved by {task.noActionNeeded.actorName || "staff"}. {savedDispositionTime(task.noActionNeeded.closedAt)}. No NXT action required for this decision.</p>
@@ -1669,6 +1708,10 @@ export default function ProjectOutreachPanel({
                           </p>
                         )}
                         <div className={styles.tools}>
+                          {canManage && task && <button type="button" disabled={blocked || !!editing || !task.inCurrentQuery || !!identity.error}
+                            onClick={event => editGuidance("person",task,event.currentTarget)}>
+                            {hasOutreachGuidance(task.guidance) ? "Edit outreach details" : "Add outreach details"}
+                          </button>}
                           <a
                             href={buildBlackbaudConstituentProfileUrl(
                               person.constituentId,
@@ -1775,6 +1818,7 @@ export default function ProjectOutreachPanel({
             nxtReadiness: saved.nxtReadiness && { ...saved.nxtReadiness,
               callers: (saved.nxtReadiness.callers || []).filter(caller => caller.id === saved.viewerId) } }} />
       </details>}
+      </div>
     </section>
   );
 }

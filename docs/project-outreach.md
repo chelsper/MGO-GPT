@@ -208,6 +208,34 @@ Both operations recheck explicit active project access, caller ownership, task r
 The additive startup migration adds nullable `project_outreach_tasks.no_action_needed` JSONB. Existing rows are unchanged. Closure records reason, actor, timestamp and previous stage there; closure and reopening also append to `project_outreach_audits` in the same transaction. An audit failure rolls back the status change. Stale or duplicate requests are refused with 409 rather than replayed. The UI disables repeat writes and advances only after reloading the exact saved disposition; uncertain responses require a saved-status reload. No automatic resubmission is added.
 
 This is not yet an "already recorded in NXT" linking feature. Use the existing receipt verification workflow for previously submitted app actions.
+
+## Manager instructions and person-specific guidance
+
+In **Manage team outreach**, managers can choose **Edit project instructions**
+without reopening technical setup. Instructions apply to all callers in that
+project, support up to 2,000 characters, and have an optional suggested outline.
+The caller view also explains how to record an actual interaction, save locally,
+submit to NXT, or close an assignment with an app-only no-action reason.
+
+Each assigned person has **Add outreach details** (or **Edit outreach details**).
+Managers can enter an outreach objective (300 characters), talking points and
+background (4,000), and a suggested ask or next step (1,000). The caller sees
+these details in the call view; the list keeps longer guidance collapsed. These
+are internal project instructions, not outcome notes. They are visible to staff
+with project access, remain app-only, and are never automatically copied into
+an NXT action. Saving does not send a notification or modify NXT.
+
+Guidance survives source refresh, reassignment, and no-action closure. Saving it
+does not change the caller, deadline, stage, outcome events, or NXT receipts.
+The additive migration adds nullable `project_outreach_tasks.outreach_guidance`
+JSONB. Explicit active project access and a management role are rechecked under
+transaction locks; caller-only and workspace-preview views cannot edit it.
+Saved source, report, settings and task revisions protect against stale edits.
+Guidance and instruction changes have transactional before/after audit records;
+an audit failure rolls back the edit. Clearing saved text requires confirmation,
+as does cancelling a changed draft. An uncertain save requires reloading saved
+status, never an automatic resend.
+
 # Conditional Pledge Context
 
 Project managers can optionally enable saved pledge reminders when a single-row

@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   state: vi.fn(),
   submit: vi.fn(),
-  store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn() },
+  store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn(), instructions: vi.fn(), guidance: vi.fn() },
 }));
 vi.mock("@/app/api/utils/constituentListContext", async (original) => ({
   ...(await original()),
@@ -146,5 +146,15 @@ describe("outreach endpoint boundaries", () => {
     const response = await GET(new Request("https://app.test"), params);
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain("secret");
+  });
+  it.each(["instructions", "guidance"])("limits %s to managers and never dispatches NXT", async operation => {
+    expect((await POST(request({operation}),params)).status).toBe(403);
+    expect(mocks.store[operation]).not.toHaveBeenCalled();
+    mocks.context.mockResolvedValue({user:{id:7,role:"advancement_services"},report:{revision:"r1"}});
+    mocks.store[operation].mockResolvedValue({id:"saved"});
+    expect((await POST(request({operation}),params)).status).toBe(200);
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect((await POST(request({operation,actorId:99}),params)).status).toBe(400);
+    expect((await POST(request({operation},"https://other.test"),params)).status).toBe(403);
   });
 });
