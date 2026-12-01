@@ -58,6 +58,7 @@ const mount = async () => {
 };
 function completeForm() {
   fireEvent.click(screen.getByRole("button", { name: "Record outcome" }));
+  fireEvent.click(screen.getByRole("button", { name: "Record outreach" }));
   fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
   fireEvent.change(screen.getByLabelText("Next step"), {
     target: { value: "complete" },
@@ -134,6 +135,7 @@ describe("project outreach pilot UI", () => {
     const context=screen.getByRole("region",{name:"Current call details"});
     expect(context).toHaveTextContent("Contact preferences are not mapped for this project");
     expect(context).toHaveTextContent("missing values are not permission");
+    fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
     fireEvent.click(screen.getByRole("radio",{name:"Reached",exact:true}));
     fireEvent.change(screen.getByLabelText("Next step"),{target:{value:"complete"}});
     fireEvent.change(screen.getByLabelText("Notes"),{target:{value:"Fictional conversation after checking current preferences."}});
@@ -176,6 +178,8 @@ describe("project outreach pilot UI", () => {
     await mount();
     const opener = screen.getByRole("button", { name: "Record outcome" });
     fireEvent.click(opener);
+    expect(screen.getByRole("button", {name:"Record outreach"})).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
     expect(screen.getByRole("radio", { name: "Reached", exact: true })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(opener).toHaveFocus();

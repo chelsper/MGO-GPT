@@ -212,9 +212,9 @@ it("preserves a focused list when entering and cancelling the caller's guided wo
   await open();
   fireEvent.click(screen.getByRole("button", { name: "Unassigned people: 1" }));
   fireEvent.click(screen.getByRole("button", { name: "Resume my calls" }));
-  await screen.findByRole("form", { name: "Record outcome for Fictional Avery" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Avery" });
   expect(
-    screen.getByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.getByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
   expect(shownNames()).toEqual(["Fictional Casey"]);
@@ -227,6 +227,7 @@ it("does not discard an open outcome when clicking a progress count", async () =
   fireEvent.click(
     screen.getByRole("button", { name: "Record outcome", exact: true }),
   );
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   fireEvent.change(screen.getByLabelText("Notes"), {
     target: { value: "Unsaved fictional notes" },
   });

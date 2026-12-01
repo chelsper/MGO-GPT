@@ -26,7 +26,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function open(callerMode = false) {
   render(<Panel report={report} snapshot={snapshot} callerMode={callerMode} />);
   fireEvent.click(await screen.findByRole("button", {name: callerMode ? "Open call details" : "Record outcome", exact: true}));
-  fireEvent.click(screen.getByRole("button", {name: "No action needed (app only)", exact: true}));
+  fireEvent.click(screen.getByRole("button", {name: "No action needed", exact: true}));
   return screen.getByRole("form", {name: "No action needed for Fictional Avery"});
 }
 const reason = () => screen.getByLabelText("Reason no action is needed");
@@ -63,10 +63,10 @@ it("advances guided calling only after the exact saved disposition is reloaded",
   state.tasks.push({...state.tasks[0],id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});
   render(<Panel report={report} snapshot={snapshot} callerMode />);
   fireEvent.click((await screen.findAllByRole("button", {name:"Open call details",exact:true}))[0]);
-  fireEvent.click(screen.getByRole("button", {name:"No action needed (app only)",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
   fireEvent.change(reason(), {target:{value:"No outreach appropriate"}});
   fireEvent.click(screen.getByRole("button", {name:"Save no action needed & next"}));
-  await screen.findByRole("form", {name:"Record outcome for Fictional Blake"});
+  await screen.findByRole("region", {name:"Choose outreach activity for Fictional Blake"});
   expect(requests.map(item => item.operation)).toEqual(["closeWithoutAction"]);
 });
 
@@ -89,7 +89,7 @@ it.each(["draft","processing","review"])("does not hide a %s NXT action with an 
   state.tasks[0].events = [{id:result.eventId,result,state:pending,actorId:8}];
   render(<Panel report={report} snapshot={snapshot} />);
   fireEvent.click(await screen.findByRole("button", {name:"Record outcome",exact:true}));
-  expect(screen.getByRole("button", {name:"No action needed (app only)",exact:true})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"No action needed",exact:true})).toBeDisabled();
   expect(screen.getByText(/Finish or verify the existing NXT updates/)).toBeInTheDocument();
   expect(requests).toEqual([]);
 });
@@ -119,11 +119,14 @@ it("preserves unsaved interaction details when switching modes and does nothing 
   vi.spyOn(window,"confirm").mockReturnValue(true);
   await open();
   fireEvent.change(reason(), {target:{value:"Reason draft"}});
-  fireEvent.click(screen.getByRole("button", {name:"Back to interaction"}));
+  fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Interaction draft"}});
-  fireEvent.click(screen.getByRole("button", {name:"No action needed (app only)",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
+  fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
   expect(reason()).toHaveValue("Reason draft");
-  fireEvent.click(screen.getByRole("button", {name:"Back to interaction"}));
+  fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   expect(screen.getByLabelText("Notes")).toHaveValue("Interaction draft");
   fireEvent.click(screen.getByRole("button", {name:"Cancel",exact:true}));
   expect(requests).toEqual([]);
@@ -150,7 +153,9 @@ it("keeps another caller's read-only preview unable to close or reopen assignmen
   state.workspace = {id:8,name:"Fictional Caller",readOnly:true};
   render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={8} />);
   fireEvent.click(await screen.findByRole("button", {name:"Preview call details"}));
-  expect(screen.getByRole("button", {name:"No action needed (app only)",exact:true})).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
+  expect(screen.getByLabelText("Reason no action is needed")).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save no action needed & next"})).toBeDisabled();
   expect(screen.queryByRole("button", {name:"Reopen assignment"})).not.toBeInTheDocument();
   expect(requests).toEqual([]);
 });

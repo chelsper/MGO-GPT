@@ -92,8 +92,11 @@ it("previews the actual call context and disabled outcome fields without calls, 
   expect(within(preview).getByText(outreach.settings.instructions)).toBeVisible();
   expect(within(preview).getByText("555-0100")).toBeVisible();
   expect(within(preview).getByText("555-0101")).toBeVisible();
+  fireEvent.click(within(preview).getByRole("button", {name:"Record outreach"}));
   const form = within(preview).getByRole("form", { name: "Preview outcome for Fictional Avery" });
-  for (const input of form.querySelectorAll("input,select,textarea,button")) expect(input).toBeDisabled();
+  for (const input of form.querySelectorAll("input,select,textarea")) expect(input).toBeDisabled();
+  expect(within(form).getByRole("button", {name:"Save, submit & next"})).toBeDisabled();
+  expect(within(form).getByRole("button", {name:"Save & next (local only)"})).toBeDisabled();
   expect(within(preview).queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
   expect(within(preview).queryByRole("button", { name: /^Copy / })).not.toBeInTheDocument();
   fireEvent.click(within(form).getByRole("button", { name: "Save, submit & next" }));

@@ -202,8 +202,11 @@ function OutcomeForm({
   readOnly = false,
 }) {
   const busy = working || readOnly;
-  const [localOnly, setLocalOnly] = useState(false);
-  const [existing, setExisting] = useState(false);
+  const [activity, setActivity] = useState(null);
+  const [existingOpened, setExistingOpened] = useState(false);
+  const [existingDirty, setExistingDirty] = useState(false);
+  const choiceButtons = useRef({});
+  const returnToChoice = useRef(null);
   const [reason, setReason] = useState("");
   const pendingNxt = task.events.some(event => event.state !== "confirmed");
   const [result, setResult] = useState(() => ({
@@ -222,6 +225,16 @@ function OutcomeForm({
   const followUpDates = outreachFollowUpDates(saved.today);
   const field = (name, value) =>
     setResult((current) => ({ ...current, [name]: value }));
+  function changeActivity() {
+    returnToChoice.current = activity;
+    setActivity(null);
+  }
+  useEffect(() => {
+    if (!activity && returnToChoice.current) {
+      choiceButtons.current[returnToChoice.current]?.focus();
+      returnToChoice.current = null;
+    }
+  }, [activity]);
   function chooseFollowUpDate() {
     followUpRef.current?.focus();
     try {
@@ -230,15 +243,17 @@ function OutcomeForm({
       // Keep the focused input usable when a browser does not allow the picker.
     }
   }
-  function cancel() {
-    const dirty =
+  const dirty = Boolean(
+      existingDirty ||
       result.outcome ||
       reason ||
       result.notes ||
       result.nextDate ||
       result.contactReviewed ||
       result.stage !== "follow_up" ||
-      result.actionDate !== saved.today;
+      result.actionDate !== saved.today,
+  );
+  function cancel() {
     if (
       dirty &&
       !window.confirm(
@@ -249,43 +264,73 @@ function OutcomeForm({
     onCancel();
   }
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || !dirty) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [readOnly]);
-  if (existing && !readOnly) return <OutreachExistingAction task={task} saved={saved} busy={busy} unavailable={unavailable || pendingNxt}
-    guided={guided} onRecent={onRecentActions} onCheck={onCheckExisting} onLink={onLinkExisting} onContinue={onContinueExisting}
-    onBack={() => setExisting(false)} onCancel={cancel} />;
+  }, [readOnly, dirty]);
   if (noActionNeeded(task)) return <section className={styles.brief}>
     <h3>No action needed (app only)</h3>
     <p className={styles.notes}>{task.noActionNeeded.reason}</p>
     <p>No call or NXT action was created. Reopen this assignment from the No action needed view if further work is required.</p>
     {!readOnly && <button type="button" disabled={busy} onClick={onCancel}>Back to assignments</button>}
   </section>;
-  if (localOnly) return <form className={styles.form} aria-label={`No action needed for ${task.name}`}
+  return <>
+    {!activity && <section className={styles.form} aria-label={`Choose outreach activity for ${task.name}`}>
+      <h3>How would you like to handle this assignment?</h3>
+      <p className={styles.help}>{readOnly
+        ? "Preview only. Choose a path to see the caller's fields. NXT checks, entry and saving are disabled."
+        : "Choose one path. Nothing is saved or submitted until you confirm in that path."}</p>
+      <div className={styles.activityChoices}>
+        {[
+          ["record", "Record outreach", "Enter what happened, then save in the app or submit an NXT action."],
+          ["existing", "Already recorded in NXT", "Find and link your completed action without creating another one."],
+          ["no_action", "No action needed", "Close this assignment with a reason. App only; no NXT action."],
+        ].map(([key, label, description], index) => <button key={key} type="button"
+          ref={node => { choiceButtons.current[key] = node; }}
+          autoFocus={!guided && !readOnly && index === 0}
+          className={styles.activityChoice} aria-label={label}
+          disabled={working || unavailable || (key !== "record" && (pendingNxt || task.stage === "complete"))}
+          onClick={() => { setActivity(key); if (key === "existing") setExistingOpened(true); }}>
+          <strong>{label}</strong><span>{description}</span>
+        </button>)}
+      </div>
+      {pendingNxt && <p className={styles.help}>Finish or verify the existing NXT updates before linking an action or closing this assignment without action. Saved outcomes are kept.</p>}
+      {!pendingNxt && task.stage === "complete" && <p className={styles.help}>This assignment is already complete. You can record a later interaction; the existing completion and history are kept.</p>}
+      {dirty && !readOnly &&
+        <p className={styles.help}>Unsaved details are kept while you switch choices here. Only the path you explicitly save will be recorded.</p>}
+      {!readOnly && <div className={styles.tools}><button type="button" disabled={busy} onClick={cancel}>Cancel</button></div>}
+    </section>}
+    {existingOpened && <div hidden={activity !== "existing"}>
+      <OutreachExistingAction task={task} saved={saved} busy={working} readOnly={readOnly} active={activity === "existing"}
+        unavailable={unavailable || pendingNxt || task.stage === "complete"}
+        guided={guided} onRecent={onRecentActions} onCheck={onCheckExisting} onLink={onLinkExisting} onContinue={onContinueExisting}
+        onDirtyChange={setExistingDirty} onBack={changeActivity} onCancel={cancel} />
+    </div>}
+    {activity === "no_action" && <form className={styles.form} aria-label={`No action needed for ${task.name}`}
     onSubmit={event => event.preventDefault()}>
     <h3>No action needed: {task.name}</h3>
+    {readOnly && <p>Preview only. Nothing can be entered or saved here.</p>}
     <p>Close this project assignment in the app only. This does not record a call, create an NXT action, or change portfolio ownership. You can reopen it later.</p>
     <label>Reason no action is needed
-      <textarea value={reason} maxLength={2000} required autoFocus disabled={busy}
+      <textarea value={reason} maxLength={2000} required autoFocus={!readOnly} disabled={busy}
         onChange={event => setReason(event.target.value)}
         placeholder="For example: handled by another team, duplicate outreach, or no outreach appropriate for this project" />
     </label>
     <div className={styles.tools}>
       <button type="button" className={styles.primary}
-        disabled={busy || unavailable || pendingNxt || !!validateOutreachDisposition({taskId:task.id,version:task.version,reason})}
+        disabled={busy || unavailable || pendingNxt || task.stage === "complete" || !!validateOutreachDisposition({taskId:task.id,version:task.version,reason})}
         onClick={() => onCloseWithoutAction(task, reason)}>
         {guided ? "Save no action needed & next" : "Save no action needed (app only)"}
       </button>
-      <button type="button" disabled={busy} onClick={() => setLocalOnly(false)}>Back to interaction</button>
-      <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+      <button type="button" disabled={working} onClick={changeActivity}>Change activity</button>
+      {!readOnly && <button type="button" disabled={busy} onClick={cancel}>Cancel</button>}
     </div>
-  </form>;
-  return (
+  </form>}
+    {activity === "record" && (
     <form
       className={styles.form}
       onSubmit={(e) => e.preventDefault()}
@@ -293,17 +338,6 @@ function OutcomeForm({
     >
       <h3>{readOnly ? "What the assigned caller can record" : `Record outcome: ${task.name}`}</h3>
       {readOnly && <p>Preview only. These fields show the caller's workflow; nothing can be entered, saved, or submitted here.</p>}
-      {task.stage !== "complete" && <div className={styles.brief}>
-        <button type="button" disabled={busy || unavailable || pendingNxt} onClick={() => setExisting(true)}>
-          Already recorded in NXT
-        </button>{" "}
-        <button type="button" disabled={busy || unavailable || pendingNxt} onClick={() => setLocalOnly(true)}>
-          No action needed (app only)
-        </button>
-        <p className={styles.help}>{pendingNxt
-          ? "Finish or verify the existing NXT updates before closing this assignment without action. Saved outcomes are kept."
-          : "Already logged the interaction? Link it without creating another action. If no outreach is needed, close the assignment with an app-only reason."}</p>
-      </div>}
       <fieldset className={styles.outcomePicker} disabled={busy}>
         <legend>What happened?</legend>
         <div className={styles.outcomeOptions}>
@@ -315,7 +349,7 @@ function OutcomeForm({
                 value={key}
                 checked={result.outcome === key}
                 onChange={() => field("outcome", key)}
-                autoFocus={!readOnly && !guided && index === 0}
+                autoFocus={!readOnly && index === 0}
                 required
               />
               <span>{key === "contact_issue" ? "Contact issue" : label}</span>
@@ -424,12 +458,14 @@ function OutcomeForm({
         >
           {guided ? "Save & next (local only)" : "Save outcome only"}
         </button>
+        <button type="button" disabled={working} onClick={changeActivity}>Change activity</button>
         {!readOnly && <button type="button" disabled={busy} onClick={cancel}>
           Cancel
         </button>}
       </div>
     </form>
-  );
+  )}
+  </>;
 }
 
 function EventActions({ event, own, busy, run }) {

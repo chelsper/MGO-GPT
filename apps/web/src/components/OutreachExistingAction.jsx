@@ -3,21 +3,28 @@ import { OUTREACH_OUTCOMES } from "@/utils/projectOutreach";
 import { validateExistingActionRequest, verifiedExistingLink } from "@/utils/outreachExistingAction";
 import styles from "./projectOutreach.module.css";
 
-export default function OutreachExistingAction({ task, saved, busy, unavailable, guided, onRecent, onCheck, onLink, onContinue, onBack, onCancel }) {
+export default function OutreachExistingAction({ task, saved, busy, unavailable, guided, readOnly = false, active = true, onRecent, onCheck, onLink, onContinue, onDirtyChange, onBack, onCancel }) {
   const [actionId, setActionId] = useState("");
   const [checked, setChecked] = useState(null), [error, setError] = useState("");
   const [outcome, setOutcome] = useState(""), [stage, setStage] = useState("complete"), [nextDate, setNextDate] = useState("");
   const [confirmed, setConfirmed] = useState(false), [attempt, setAttempt] = useState(null);
   const [working, setWorking] = useState(""), [recent, setRecent] = useState(null);
   const lock = useRef(false), eventId = useRef(crypto.randomUUID()), detailsHeading = useRef(null);
+  const recentButton = useRef(null);
   const scope = { taskId: task.id, version: task.version, settingsVersion: saved.settingsVersion, snapshotAt: saved.snapshotAt };
   const contextKey = JSON.stringify([scope, task.constituentId, saved.revision, saved.viewerId]);
   const target = { ...scope, actionId: actionId.trim() };
   const currentCheck = checked?.contextKey === contextKey && checked.action.id === target.actionId;
   const currentRecent = recent?.contextKey === contextKey ? recent : null;
   const body = { ...target, eventId: eventId.current, fingerprint: checked?.fingerprint, outcome, stage, nextDate, confirm: confirmed };
-  const disabled = busy || !!working;
-  useEffect(() => { if (currentCheck) detailsHeading.current?.focus(); }, [checked, currentCheck]);
+  const disabled = busy || !!working || readOnly || !active;
+  const dirty = !readOnly && !!(actionId || outcome || nextDate || confirmed || attempt || stage !== "complete");
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (!active || readOnly || attempt) return;
+    if (currentCheck) detailsHeading.current?.focus();
+    else recentButton.current?.focus();
+  }, [checked, currentCheck, active, readOnly, attempt]);
   async function loadRecent() {
     if (lock.current || disabled || unavailable) return;
     lock.current = true; setWorking("recent"); setError(""); setRecent(null); setChecked(null); setConfirmed(false);
@@ -67,9 +74,10 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
   </section>;
   return <form className={styles.form} aria-label={`Link existing NXT action for ${task.name}`} onSubmit={event => event.preventDefault()}>
     <h3>Already recorded in NXT</h3>
+    {readOnly && <p>Preview only. NXT lookups and linking are disabled; the assigned caller uses their own NXT connection.</p>}
     <p>Choose a completed interaction credited to you for {task.name}, review its details, then confirm it belongs to this project. This never creates or edits an NXT action.</p>
     {!currentCheck && <section aria-label="Find an existing action">
-      <button autoFocus type="button" className={styles.primary} disabled={disabled || unavailable} onClick={loadRecent}>
+      <button ref={recentButton} type="button" className={styles.primary} disabled={disabled || unavailable} onClick={loadRecent}>
         {working === "recent" ? "Loading recent actions..." : currentRecent ? "Reload my recent NXT actions" : "Show my recent NXT actions"}
       </button>
       <p className={styles.help}>Shows up to 20 completed actions credited to you, newest first. Already-linked actions are left out. Nothing is linked until you confirm below.</p>
@@ -130,8 +138,8 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
       </button>
     </section>}
     <div className={styles.tools}>
-      <button type="button" disabled={disabled} onClick={onBack}>Back to interaction</button>
-      <button type="button" disabled={disabled} onClick={onCancel}>Cancel</button>
+      <button type="button" disabled={busy || !!working || !active} onClick={onBack}>Change activity</button>
+      {!readOnly && <button type="button" disabled={disabled} onClick={onCancel}>Cancel</button>}
     </div>
   </form>;
 }
