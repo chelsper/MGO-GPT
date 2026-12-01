@@ -7,6 +7,9 @@ import {
   outreachPledgeContext,
   outreachFollowUpDates,
   OUTREACH_OUTCOMES,
+  OUTREACH_NO_ACTION_REASONS,
+  OUTREACH_DISPOSITION_LIMIT,
+  outreachDispositionReason,
   validateOutreachOutcome,
   validateOutreachSettings,
   validateOutreachDisposition,
@@ -207,7 +210,11 @@ function OutcomeForm({
   const [existingDirty, setExistingDirty] = useState(false);
   const choiceButtons = useRef({});
   const returnToChoice = useRef(null);
-  const [reason, setReason] = useState("");
+  const [reasonCode, setReasonCode] = useState("");
+  const [reasonNotes, setReasonNotes] = useState("");
+  const disposition = outreachDispositionReason(reasonCode, reasonNotes);
+  const reason = disposition.reason;
+  const reasonError = disposition.error || validateOutreachDisposition({taskId: task.id, version: task.version, reason});
   const pendingNxt = task.events.some(event => event.state !== "confirmed");
   const [result, setResult] = useState(() => ({
     eventId: crypto.randomUUID(),
@@ -246,7 +253,8 @@ function OutcomeForm({
   const dirty = Boolean(
       existingDirty ||
       result.outcome ||
-      reason ||
+      reasonCode ||
+      reasonNotes ||
       result.notes ||
       result.nextDate ||
       result.contactReviewed ||
@@ -315,14 +323,33 @@ function OutcomeForm({
     <h3>No action needed: {task.name}</h3>
     {readOnly && <p>Preview only. Nothing can be entered or saved here.</p>}
     <p>Close this project assignment in the app only. This does not record a call, create an NXT action, or change portfolio ownership. You can reopen it later.</p>
-    <label>Reason no action is needed
-      <textarea value={reason} maxLength={2000} required autoFocus={!readOnly} disabled={busy}
-        onChange={event => setReason(event.target.value)}
-        placeholder="For example: handled by another team, duplicate outreach, or no outreach appropriate for this project" />
+    <fieldset className={styles.outcomePicker} disabled={busy}>
+      <legend>Reason no action is needed</legend>
+      <div className={styles.outcomeOptions}>
+        {Object.entries(OUTREACH_NO_ACTION_REASONS).map(([key, label], index) => <label key={key}
+          className={`${styles.outcomeChoice} ${reasonCode === key ? styles.outcomeSelected : ""}`}>
+          <input type="radio" name={`no-action-reason-${result.eventId}`} value={key}
+            checked={reasonCode === key} required
+            autoFocus={!readOnly && (reasonCode ? reasonCode === key : index === 0)}
+            onChange={() => setReasonCode(key)} />
+          <span>{label}</span>
+        </label>)}
+      </div>
+      <small>Choose a reason, then save. Selecting a reason does not save or submit anything.</small>
+    </fieldset>
+    {reasonCode === "handled" && <p className={styles.help}>If you want to link an interaction already recorded in NXT, use Change activity and choose Already recorded in NXT instead.</p>}
+    <label>{reasonCode === "other" ? "Explanation (required)" : "Additional notes (optional)"}
+      <textarea value={reasonNotes} maxLength={OUTREACH_DISPOSITION_LIMIT} required={reasonCode === "other"} disabled={busy}
+        aria-describedby={`no-action-help-${result.eventId}`}
+        aria-invalid={Boolean(reasonCode && reasonNotes && disposition.error)}
+        onChange={event => setReasonNotes(event.target.value)} />
     </label>
+    <small id={`no-action-help-${result.eventId}`} role="status">
+      {disposition.error || `${reason.length.toLocaleString("en-US")} / 2,000 characters, including the selected reason. Saved only in this project's history.`}
+    </small>
     <div className={styles.tools}>
       <button type="button" className={styles.primary}
-        disabled={busy || unavailable || pendingNxt || task.stage === "complete" || !!validateOutreachDisposition({taskId:task.id,version:task.version,reason})}
+        disabled={busy || unavailable || pendingNxt || task.stage === "complete" || !!reasonError}
         onClick={() => onCloseWithoutAction(task, reason)}>
         {guided ? "Save no action needed & next" : "Save no action needed (app only)"}
       </button>

@@ -8,6 +8,8 @@ import {
   validateOutreachOutcome,
   validateOutreachSettings,
   validateOutreachDisposition,
+  outreachDispositionReason,
+  OUTREACH_NO_ACTION_REASONS,
 } from "./projectOutreach";
 import {
   report,
@@ -135,6 +137,31 @@ describe("project outreach rules", () => {
       expect(validateOutreachDisposition({...body,...patch})).toBeTruthy();
     expect(validateOutreachDisposition({taskId: result.taskId, version: 2}, true)).toBeNull();
     expect(validateOutreachOutcome({...result, outcome: "no_action_needed"}, saved.today)).toBeTruthy();
+  });
+  it.each(Object.entries(OUTREACH_NO_ACTION_REASONS))("formats the %s quick reason with optional notes using the existing disposition contract", (code, label) => {
+    const draft = outreachDispositionReason(code, "  Fictional detail.\nSecond line.  ");
+    expect(draft).toEqual({reason:`${label}\n\nFictional detail.\nSecond line.`,error:null});
+    expect(validateOutreachDisposition({taskId:result.taskId,version:1,reason:draft.reason})).toBeNull();
+    if (code !== "other") expect(outreachDispositionReason(code, " \n ")).toEqual({reason:label,error:null});
+  });
+  it.each(["", " ", "\n\t"])("requires a nonblank explanation for Other (%j)", notes => {
+    expect(outreachDispositionReason("other", notes).error).toMatch(/Explain/);
+  });
+  it.each([undefined, null, "", "unknown", "__proto__", "toString", 1, {}, []])("rejects missing or unknown quick reasons (%j)", code => {
+    expect(outreachDispositionReason(code, "Fictional detail")).toEqual({reason:"",error:"Choose a reason before saving."});
+  });
+  it.each([null, 2, {}, []])("rejects nontext reason details (%j)", notes => {
+    expect(outreachDispositionReason("handled", notes).error).toMatch(/text/);
+  });
+  it.each(Object.entries(OUTREACH_NO_ACTION_REASONS))("counts the %s label and separator in the 2,000-character limit without truncating", (code, label) => {
+    const notes = "x".repeat(2000 - label.length - 2);
+    const exact = outreachDispositionReason(code, notes);
+    expect(exact.error).toBeNull();
+    expect(exact.reason).toHaveLength(2000);
+    const tooLong = outreachDispositionReason(code, `${notes}x`);
+    expect(tooLong.reason).toBe(`${label}\n\n${notes}x`);
+    expect(tooLong.error).toMatch(/Shorten/);
+    expect(validateOutreachDisposition({taskId:result.taskId,version:1,reason:tooLong.reason})).toBeTruthy();
   });
   it("counts app-only closures separately without creating calls or NXT backlog", () => {
     expect(outreachCounts([{...saved.tasks[0],stage:"complete",noActionNeeded:{reason:"Not appropriate"}}])).toEqual({

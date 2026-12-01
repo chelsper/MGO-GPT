@@ -14,12 +14,35 @@ export const OUTREACH_OUTCOMES = Object.freeze({
   contact_issue: "Contact information needs correction",
 });
 export const OUTREACH_LIMIT = 100;
+export const OUTREACH_DISPOSITION_LIMIT = 2000;
+export const OUTREACH_NO_ACTION_REASONS = Object.freeze({
+  handled: "Already handled",
+  duplicate: "Duplicate outreach",
+  another_team: "Assigned to another team",
+  not_appropriate: "Not appropriate now",
+  other: "Other",
+});
+export function outreachDispositionReason(code, notes = "") {
+  if (typeof code !== "string" || !Object.hasOwn(OUTREACH_NO_ACTION_REASONS, code))
+    return { reason: "", error: "Choose a reason before saving." };
+  if (typeof notes !== "string")
+    return { reason: "", error: "Enter notes as text." };
+  const details = notes.trim();
+  // Preserve the existing plain-text history and API contract for older closures.
+  const reason = `${OUTREACH_NO_ACTION_REASONS[code]}${details ? `\n\n${details}` : ""}`;
+  const error = code === "other" && !details
+    ? "Explain why no action is needed when choosing Other."
+    : reason.length > OUTREACH_DISPOSITION_LIMIT || notes.length > OUTREACH_DISPOSITION_LIMIT
+      ? "Shorten the notes so the reason and notes together use 2,000 characters or fewer."
+      : null;
+  return { reason, error };
+}
 export const noActionNeeded = (task) => !!task?.noActionNeeded;
 export const outreachTaskStatus = (task) => noActionNeeded(task) ? "no_action_needed" : task?.stage;
 export function validateOutreachDisposition(body, reopen = false) {
   if (!plain(body) || !outreachUuid(body.taskId) || !outreachVersion(body.version))
     return "Reload this assignment before changing its status.";
-  if (!reopen && (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 2000))
+  if (!reopen && (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > OUTREACH_DISPOSITION_LIMIT))
     return "Enter why no action is needed, up to 2,000 characters.";
   return null;
 }
