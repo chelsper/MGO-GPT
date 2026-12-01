@@ -30,7 +30,6 @@ export default function AssignedOutreachView({ listKey, embedded = false, previe
       {!embedded && <p className={styles.eyebrow}>MY ASSIGNED OUTREACH</p>}
       <Heading>{report?.title || "Assigned outreach"}</Heading>
       {!embedded && <p>Work through your people, record what happened, and continue to the next person.</p>}
-      {!embedded && <p className={styles.note}>Your signed-in account's assignments only. No calls are placed or NXT actions submitted just by opening this page.</p>}
     </header>
     {loading && <p role="status">Loading your saved outreach...</p>}
     {error && (errorStatus === 401 ? <ListSignInNotice /> : <section className={styles.notice} role="alert">
@@ -39,7 +38,7 @@ export default function AssignedOutreachView({ listKey, embedded = false, previe
     </section>)}
     {!loading && !error && report && entry?.key === listKey && <>
       <p className={styles.note}>{snapshot?.generatedAt
-        ? `Using the saved contact list from ${new Date(snapshot.generatedAt).toLocaleString()}. Check current NXT contact preferences before calling.`
+        ? `List updated ${new Date(snapshot.generatedAt).toLocaleString()}.`
         : "The contact list is not ready yet. Ask a project manager to finish setup; existing outcomes remain available below."}</p>
       <ProjectOutreachPanel key={report.key} report={report} snapshot={snapshot}
         callerMode initialStatus={entry.status} startCalls={entry.calls} onStartCallsHandled={consumeCalls}

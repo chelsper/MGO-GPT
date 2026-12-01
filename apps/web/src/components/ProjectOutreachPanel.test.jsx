@@ -133,8 +133,9 @@ describe("project outreach pilot UI", () => {
     await mount();
     fireEvent.click(screen.getByRole("button",{name:"Start my next call"}));
     const context=screen.getByRole("region",{name:"Current call details"});
-    expect(context).toHaveTextContent("Contact preferences are not mapped for this project");
-    expect(context).toHaveTextContent("missing values are not permission");
+    expect(context).toHaveTextContent("Check contact preferences in NXT before calling.");
+    expect(context).not.toHaveTextContent("not mapped");
+    expect(context).not.toHaveTextContent("missing values are not permission");
     fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
     fireEvent.click(screen.getByRole("radio",{name:"Reached",exact:true}));
     fireEvent.change(screen.getByLabelText("Next step"),{target:{value:"complete"}});
@@ -150,11 +151,12 @@ describe("project outreach pilot UI", () => {
       tableRows: snapshot.tableRows.map((row) => [...row, row[0] === "123" ? "50.00" : "0", "11/1/2026"]),
     };
     render(<Panel report={report} snapshot={extended} />);
-    const reminder = await screen.findByRole("complementary", { name: "Saved pledge reminders" });
-    expect(reminder).toHaveTextContent("Past due pledge installment $50.00 unpaid / Due 2026-11-01");
-    expect(reminder).toHaveTextContent("not a live balance");
+    fireEvent.click(await screen.findByText("Giving & recent activity"));
+    const reminder = screen.getByRole("complementary", { name: "Saved pledge reminders" });
+    expect(reminder).toHaveTextContent("Past due pledge payment $50.00 remaining / Due Nov 1, 2026");
+    expect(reminder).toHaveTextContent("Recent payments may not appear yet");
     fireEvent.click(screen.getByRole("button", { name: /Start.*call/i }));
-    expect(within(screen.getByRole("region", { name: "Current call details" })).getByText("Past due pledge installment")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Current call details" })).getByText("Past due pledge payment")).toBeInTheDocument();
     expect(requests).toHaveLength(0);
   });
   it("opens and focuses the requested setup field without saving or contacting NXT", async () => {

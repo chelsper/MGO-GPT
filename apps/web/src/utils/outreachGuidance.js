@@ -33,13 +33,13 @@ export const INSTRUCTIONS_OUTLINE = `Purpose
 Thank the constituent for their support and discuss their plans and appropriate next steps for this project.
 
 Before contacting
-Read the person's outreach details below. Check current NXT contact preferences, recent activity, and relevant pledge information. Coordinate with other staff to avoid duplicate outreach.
+Read Before you call and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Check contact preferences in NXT and coordinate with other staff when needed.
 
 During the conversation
-Use the person-specific talking points. Listen, answer questions, and agree on an appropriate next step. Do not assume an unpaid pledge balance is current without checking NXT.
+Use the talking points, listen, and agree on a next step. The list may not include very recent payments.
 
 After contacting
-Record what actually happened, the interaction date, notes, and any follow-up date. Save and submit the NXT action when appropriate. If an NXT update is uncertain, verify the existing action rather than submitting another one.
+Choose Record outreach, add your notes and any follow-up date, then save. Choose Already recorded in NXT if you entered it there first. If confirmation is pending, check the saved action instead of entering it again.
 
 If no outreach is needed
 Choose No action needed (app only) and explain why. This does not record a call or create an NXT action.`;

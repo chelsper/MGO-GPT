@@ -21,7 +21,8 @@ it.each(GUIDANCE_FIELDS)("enforces the $key length limit", ({key,maxLength}) => 
 it("keeps the optional outline within the existing project limit and explains no-action and uncertain writes", () => {
   expect(INSTRUCTIONS_OUTLINE.length).toBeLessThanOrEqual(2000);
   expect(INSTRUCTIONS_OUTLINE).toContain("No action needed (app only)");
-  expect(INSTRUCTIONS_OUTLINE).toContain("verify the existing action rather than submitting another one");
+  expect(INSTRUCTIONS_OUTLINE).toContain("If confirmation is pending, check the saved action instead of entering it again.");
+  expect(INSTRUCTIONS_OUTLINE).toContain("Gift, pledge, and recent action details appear in the briefing.");
 });
 it("filters assigned guidance without treating an unassigned person as missing preparation", () => {
   expect(matchesGuidanceFilter(null,"all")).toBe(true);

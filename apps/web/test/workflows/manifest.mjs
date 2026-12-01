@@ -15,6 +15,8 @@ export const workflowGroups = {
     "src/utils/outreachCallQueue.test.js",
     "src/utils/outreachCallSummary.test.js",
     "src/utils/outreachStatus.test.js",
+    "src/utils/outreachBriefing.test.js",
+    "src/components/OutreachBriefing.test.jsx",
     "src/components/OutreachCallSummary.test.jsx",
     "src/components/ProjectOutreachCalls.test.jsx",
     "src/components/ProjectOutreachOutcomes.test.jsx",
