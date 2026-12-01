@@ -17,7 +17,10 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
   expect(screen.getByText("$230,000.00")).toBeVisible();
   expect(screen.getByText("$500,000.00")).toBeVisible();
   expect(screen.getAllByText(/Saved 10\/1[89]\/2026/)).toHaveLength(2);
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", "51.6% of goal; $3,355,000.00 received toward $6,500,000.00");
+  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", "51.6% of goal; $3,355,000.00 counted toward $6,500,000.00");
+  expect(screen.getByText("Cash counted toward goal")).toBeVisible();
+  expect(screen.queryByText("CASH BASIS")).not.toBeInTheDocument();
+  expect(screen.queryByText("Cash received to date")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Budget-relieving cash received" })).toHaveAttribute("href", "#budget-cash-heading");
 });
 it("does not show a misleading full total or progress when a query is missing", () => {
@@ -30,9 +33,20 @@ it("does not show a misleading full total or progress when a query is missing", 
 it("clamps the visual progress bar but reports the actual surplus and percentage", () => {
   render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 400000000, groups: [{ key: "impact", receivedCents: 0 }] }} now={now} />);
   expect(screen.getByText("$530,000.00 above goal")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getAllByText("$0.00", { selector: "dd" })).toHaveLength(2);
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getAllByText("$0.00", { selector: "dd" })).toHaveLength(3);
   expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuenow", "100");
   expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("108.2%"));
+});
+it("labels expected manual amounts separately without changing the headline or adding them twice to the pledge projection", () => {
+  const classified = { ...config, fixedContributions: [{ key: "r", label: "Received contribution", cents: 100000, status: "received" }, { key: "e", label: "Expected contribution", cents: 200000, status: "expected" }] };
+  render(<UnrestrictedGoalSummary config={classified} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 50000, groups: [{ key: "impact", receivedCents: 0 }] }}
+    pledgeSnapshot={{ period: { startsOn: config.startsOn, endsOn: config.endsOn }, outstandingCents: 25000, fundTotals: [{ fundName: "Other Scholarship", countableCents: 25000 }] }} now={now} />);
+  expect(screen.getByText("$3,500.00")).toBeVisible();
+  expect(screen.getByText("$3,750.00")).toBeVisible();
+  const status = document.querySelector('[aria-label="Receipt status of cash counted toward goal"]');
+  expect(status).toHaveTextContent("Received counted toward goal$1,500.00");
+  expect(status).toHaveTextContent("Expected manual contributions$2,000.00");
+  expect(screen.queryByText("Manual status needs review")).not.toBeInTheDocument();
 });
 it("keeps FY27 labeled and requires a new configuration rather than carrying cash forward", () => {
   render(<UnrestrictedGoalSummary config={config} {...snapshots} now={new Date("2027-07-02T12:00:00Z")} />);

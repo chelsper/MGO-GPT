@@ -250,6 +250,7 @@ export const workflowGroups = {
     "src/app/reports/executive-team-standings/PeriodComparisons.test.jsx",
     "src/utils/refreshRevenueSources.test.js",
     "src/utils/unrestrictedRevenueGoal.test.js",
+    "src/utils/manualRevenueContributions.test.js",
     "src/utils/salaryRevenueGoal.test.js",
     "src/app/api/utils/fyRevenueAdjustments.test.js",
     "src/app/api/utils/fyBudgetPledges.test.js",

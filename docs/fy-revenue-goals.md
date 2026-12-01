@@ -193,7 +193,16 @@ Implementation: `fyBudgetPledges.js` in shared and API utilities, `BudgetPledgeP
 
 Validation before deployment: **7,147 tests passed / 192 existing environment-dependent skips**. This includes isolated PostgreSQL checkpoint/publication tests and page integration confirming that refreshing installments changes only the projection, not received cash. Typecheck, production build, release-worktree check and diff whitespace check passed. Candidate and live release/asset/auth checks passed. JU settings and all five schedules were preserved; sandbox and all other deployments were unchanged. See `ju-fy-budget-pledges-release-2026-10-19.md`.
 
-## Local Goal Adjustments And Manual Cash
+## Manual Contribution Receipt Status (December 1, 2026)
+
+- The unrestricted headline is **Cash counted toward goal**, with **GOAL TRACKING** instead of **CASH BASIS**. By staff request, active manual contributions remain included whether Received or Expected. Separate receipt-status subtotals distinguish received amounts, expected manual contributions, and older entries needing review.
+- **Manual goal contributions** lets authorized managers choose Received or Expected when adding, editing, or restoring an item. Received requires an actual in-year date no later than today (the existing original-entry optional-date exception remains). Expected permits an optional in-year expected date. Changing status clears the inapplicable date and requires renewed duplicate-count confirmation.
+- Older entries without an explicit status remain **Needs review**, not silently treated as received. Their amounts, saved dates, notes, and audit history are preserved. Reading the dashboard does not migrate or write the ledger. No live items are reclassified by this release.
+- Moving Expected to Received changes the status subtotals, not the counted headline or remaining goal. The pledge projection adds eligible installments only once to that headline; it does not add expected manual entries again. Managers must confirm that manual entries do not overlap any dashboard query, including pledge installments.
+- Existing role checks, fiscal-year boundaries, revision-based conflict protection, history limits, archive/restore behavior, salary allocation, and pledge adjustments remain. Status changes are recorded in the same before/after audit history. Stale clients without the status selector are instructed to reload rather than silently save as received.
+- This change requires no schema migration and performs no NXT writes or source refreshes.
+
+## Local Goal Adjustments And Manual Cash (Original Workflow)
 
 Deployed to JU on October 19, 2026: `dpl_HQB8RYYStXn7xNvURobS8z8kkE3Q`, source `76072ec8ce5c8863794884e90b30ebfc37d669df`. See `ju-fy-revenue-adjustments-release-2026-10-19.md` for live verification and rollback considerations.
 

@@ -19,6 +19,18 @@ describe("FY27 unrestricted cash goal", () => {
     expect(goal.salary.allocatedCents).toBe(42500000);
     expect(goal.percent).toBeCloseTo(51.615385);
   });
+  it("keeps expected manual contributions in the headline but separate from received amounts", () => {
+    const statuses = { ...config, fixedContributions: [{ key: "r", cents: 10000, status: "received" }, { key: "e", cents: 20000, status: "expected" }, { key: "u", cents: 30000 }] };
+    const goal = unrestrictedRevenueGoal(statuses, { receivedCents: 0 }, cashSnapshot(5000), now);
+    expect(goal).toMatchObject({ totalCents: 65000, receivedCents: 15000, manual: { receivedCents: 10000, expectedCents: 20000, unclassifiedCents: 30000 } });
+    const received = unrestrictedRevenueGoal({ ...statuses, fixedContributions: statuses.fixedContributions.map(item => item.key === "e" ? { ...item, status: "received" } : item) }, { receivedCents: 0 }, cashSnapshot(5000), now);
+    expect(received.totalCents).toBe(goal.totalCents);
+    expect(received.remainingCents).toBe(goal.remainingCents);
+    expect(received).toMatchObject({ receivedCents: 35000, manual: { expectedCents: 0 } });
+  });
+  it("rejects an unsafe manual aggregate before rounding it into the goal total", () => {
+    expect(unrestrictedRevenueGoal({ ...config, fixedContributions: [{ cents: Number.MAX_SAFE_INTEGER }, { cents: 1 }] }, { receivedCents: 0 }, cashSnapshot(0), now)).toMatchObject({ totalCents: null, receivedCents: null, overflow: true });
+  });
   it("never uses the optional 90% display figure or adds the entire eligible amount", () => {
     const goal = unrestrictedRevenueGoal(config, { receivedCents: 100000000, projectedCents: 90000000 }, cashSnapshot(50000000), now);
     expect(goal.totalCents).toBe(353000000);

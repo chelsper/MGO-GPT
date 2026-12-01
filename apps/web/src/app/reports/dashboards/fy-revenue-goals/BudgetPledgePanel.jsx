@@ -49,7 +49,7 @@ export default function BudgetPledgePanel({ goalConfig, onDataChange, refreshRes
         if (operation === "reload") { setAppliedSearch(term); if (!data) setDraft(result.job?.source || result.source || newSource()); }
         else { setDraft(result.job?.source || result.source || newSource()); setSetup(false); setSearch(""); setAppliedSearch(""); }
         if (operation !== "reload" && !(result.job && (result.job.status === "running" || (result.job.status === "paused" && result.job.resumeAfter)))) setAutomatic(false);
-        if (["adjust", "reset-adjustment"].includes(operation)) { setAdjustment(null); setSavedNotice("Saved. Received + expected now uses the counted amount. Cash received and NXT are unchanged."); }
+        if (["adjust", "reset-adjustment"].includes(operation)) { setAdjustment(null); setSavedNotice("Saved. Received + expected now uses the counted amount. Cash counted toward goal and NXT are unchanged."); }
       }
     } catch (e) {
       if (e.name !== "AbortError") {

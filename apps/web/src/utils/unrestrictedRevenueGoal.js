@@ -1,5 +1,6 @@
 import { projectionCents } from "./fyRevenueGoals";
 import { getStandingsPeriods } from "./standingsPeriods";
+import { manualContributionTotals } from "./manualRevenueContributions";
 
 export function salaryCashAllocation(config, cashSnapshot, fundNames, reinvestmentSnapshot) {
   if (!config.salaryGoal) return null;
@@ -26,7 +27,8 @@ export function salaryCashAllocation(config, cashSnapshot, fundNames, reinvestme
 export function unrestrictedRevenueGoal(config, reinvestmentSnapshot, cashSnapshot, now = new Date(), fundNames) {
   const period = getStandingsPeriods(now).fiscalYear;
   const activeFiscalYear = period.startsOn === config.startsOn && period.endsOn === config.endsOn;
-  const fixedTotalCents = config.fixedContributions.reduce((sum, item) => sum + item.cents, 0);
+  const manual = manualContributionTotals(config.fixedContributions);
+  const fixedTotalCents = manual.totalCents;
   const eligible = reinvestmentSnapshot?.receivedCents;
   const cash = cashSnapshot?.receivedCents;
   // Always take the 10% set-aside, even if the detail panel displays the optional 90% remainder.
@@ -36,17 +38,19 @@ export function unrestrictedRevenueGoal(config, reinvestmentSnapshot, cashSnapsh
   const budgetCashCents = salary ? salary.budgetCashCents : Number.isSafeInteger(cash) ? cash : null;
   const missing = [reinvestmentCents === null && "gift re-investment", budgetCashCents === null &&
     (Number.isSafeInteger(cash) && salary ? "Impact Fund allocation" : "budget-relieving cash")].filter(Boolean);
-  let totalCents = null, remainingCents = null, aboveGoalCents = null, percent = null, overflow = false;
-  if (activeFiscalYear && !missing.length) {
+  let totalCents = null, receivedCents = null, remainingCents = null, aboveGoalCents = null, percent = null, overflow = manual.overflow;
+  if (activeFiscalYear && !missing.length && !overflow) {
     const total = BigInt(fixedTotalCents) + BigInt(unrestrictedReinvestmentCents) + BigInt(budgetCashCents);
+    const received = BigInt(manual.receivedCents) + BigInt(unrestrictedReinvestmentCents) + BigInt(budgetCashCents);
     const remaining = BigInt(config.cents) - total;
-    overflow = !Number.isSafeInteger(Number(total)) || !Number.isSafeInteger(Number(remaining));
+    overflow = !Number.isSafeInteger(Number(total)) || !Number.isSafeInteger(Number(remaining)) || !Number.isSafeInteger(Number(received));
     if (!overflow) {
       totalCents = Number(total);
+      receivedCents = Number(received);
       remainingCents = Number(remaining > 0n ? remaining : 0n);
       aboveGoalCents = Number(remaining < 0n ? -remaining : 0n);
       percent = totalCents / config.cents * 100;
     }
   }
-  return { activeFiscalYear, fixedTotalCents, reinvestmentCents, unrestrictedReinvestmentCents, budgetCashCents, salary, missing, overflow, totalCents, remainingCents, aboveGoalCents, percent };
+  return { activeFiscalYear, fixedTotalCents, manual, receivedCents, reinvestmentCents, unrestrictedReinvestmentCents, budgetCashCents, salary, missing, overflow, totalCents, remainingCents, aboveGoalCents, percent };
 }

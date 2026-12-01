@@ -98,7 +98,7 @@ export default function FYRevenueGoalsPage() {
   const formula = mode === "remaining" ? "Eligible gifts received minus 10% (90% remaining)" : "Eligible gifts received multiplied by 10% (amount set aside)";
   return <main className={styles.page}><div className={styles.content}>
     <SharedReportHeader compact activeReportKey={FY_REVENUE_KEY} reportSection="dashboards"
-      title={data?.title || "FY Revenue Goals"} description="Cash received, expected pledge installments, and progress toward the salary and unrestricted revenue goals."
+      title={data?.title || "FY Revenue Goals"} description="Cash counted toward goals, receipt status, expected pledge installments, and progress toward the salary and unrestricted revenue goals."
       dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing} aria-controls="revenue-source" onClick={() => setSetup(!editing)}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>

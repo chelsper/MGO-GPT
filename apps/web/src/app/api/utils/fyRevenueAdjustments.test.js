@@ -7,7 +7,7 @@ import { unrestrictedExpectedGoal, suggestPledgeColumns } from "@/utils/fyBudget
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 const now = new Date("2026-10-19T15:00:00Z"), user = { id: 7, name: "Test Administrator" };
 const period = { label: "FY27", startsOn: "2026-07-01", endsOn: "2027-06-30" };
-const cashInput = { key: null, label: "Example receipt A", amount: "125.01", receivedDate: "2026-10-18", reason: "Separate receipt verified", confirmed: true };
+const cashInput = { key: null, label: "Example receipt A", amount: "125.01", status: "received", receivedDate: "2026-10-18", reason: "Separate receipt verified", confirmed: true };
 const row = { key: "1:11", giftId: "1", installmentId: "11", name: "Fictional Donor", fundName: "Example fund", dueDate: "2026-12-01", scheduledCents: 100000, outstandingCents: 100000 };
 function fixture(state = { revision: null }) {
   let stored = structuredClone(state);
@@ -39,13 +39,56 @@ it("edits, archives, and restores the same original entry with retained history"
   goal = await saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "archive", input: { key: "lovett", reason: "Now included in source", confirmed: false } });
   expect(goal.fixedContributions.some(item => item.key === "lovett")).toBe(false);
   expect(goal.manual.entries.find(item => item.key === "lovett").archived).toBe(true);
-  goal = await saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "restore", input: { key: "lovett", reason: "Receipt remains separate", confirmed: true } });
+  goal = await saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "restore", input: { key: "lovett", status: "received", receivedDate: "", reason: "Receipt remains separate", confirmed: true } });
   expect(goal.fixedContributions.find(item => item.key === "lovett").cents).toBe(24000000); expect(goal.manual.historyCount).toBe(3);
 });
-it.each([{ confirmed: false }, { label: " " }, { label: "PARMELEE ESTATE" }, { amount: "0" }, { amount: "-1" },
+it.each([{ confirmed: false }, { status: undefined }, { status: "" }, { status: "unclassified" }, { status: "other" }, { expectedDate: "2026-11-01" }, { label: " " }, { label: "PARMELEE ESTATE" }, { amount: "0" }, { amount: "-1" },
   { receivedDate: "2025-10-18" }, { receivedDate: "2026-10-20" }, { receivedDate: "" }, { reason: "" }, { userId: 123 }, { key: "missing" }])("rejects unsafe cash entry %j without writing", async changes => {
   const f = fixture(); await expect(saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, ...changes } })).rejects.toThrow();
   expect(f.db).toHaveBeenCalledTimes(1);
+});
+it("leaves older contributions unclassified without changing stored values or history", () => {
+  const original = { revision: "old", period: period.startsOn, entries: [{ key: "existing", label: "Existing contribution", cents: 25000, receivedDate: "2026-10-01", reason: "Old note" }], history: [] };
+  const before = structuredClone(original), goal = manualGoalConfig(original);
+  expect(goal.manual.entries[0]).toMatchObject({ status: "unclassified", receivedDate: "2026-10-01", reason: "Old note" });
+  expect(goal.fixedContributions[0]).toMatchObject({ cents: 25000, status: "unclassified" });
+  expect(original).toEqual(before);
+});
+it.each(["", "2026-10-01", "2027-06-30"])("accepts an expected contribution with optional/in-year expected date %s", async expectedDate => {
+  const f = fixture();
+  const goal = await saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, status: "expected", receivedDate: "", expectedDate } });
+  const added = goal.manual.entries.at(-1);
+  expect(added).toMatchObject({ status: "expected", receivedDate: null, expectedDate: expectedDate || null, cents: 12501 });
+  expect(manualGoalConfig(f.state())).toEqual(goal);
+  const rollup = unrestrictedRevenueGoal(goal, { receivedCents: 0 }, { receivedCents: 20000, groups: [{ key: "impact", receivedCents: 0 }] }, now);
+  expect(rollup).toMatchObject({ totalCents: 303032501, receivedCents: 20000, manual: { expectedCents: 12501, unclassifiedCents: 303000000 } });
+});
+it.each([{ expectedDate: "2026-06-30" }, { expectedDate: "2027-07-01" }, { expectedDate: "2027-02-30" }, { receivedDate: "2026-10-01" }])("rejects inconsistent expected details %j without writing", async patch => {
+  const f = fixture();
+  await expect(saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, status: "expected", receivedDate: "", expectedDate: "", ...patch } })).rejects.toThrow();
+  expect(f.db).toHaveBeenCalledTimes(1);
+});
+it("moves the same item from expected to received without increasing its counted amount and audits the change", async () => {
+  const f = fixture();
+  let goal = await saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, status: "expected", receivedDate: "", expectedDate: "2026-12-01" } });
+  const entry = goal.manual.entries.at(-1), firstTotal = goal.fixedContributions.reduce((sum, item) => sum + item.cents, 0);
+  goal = await saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "save", input: { ...cashInput, key: entry.key } });
+  expect(goal.manual.entries.at(-1)).toMatchObject({ key: entry.key, status: "received", receivedDate: cashInput.receivedDate, expectedDate: null });
+  expect(goal.fixedContributions.reduce((sum, item) => sum + item.cents, 0)).toBe(firstTotal);
+  expect(goal.manual.history[0]).toMatchObject({ before: { status: "expected", expectedDate: "2026-12-01" }, after: { status: "received", expectedDate: null }, userId: user.id });
+  await expect(saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "save", input: { ...cashInput, key: entry.key, status: undefined } })).rejects.toThrow("Choose Received or Expected");
+});
+it("archives without reclassifying, restores the expected status explicitly and retains its audit history", async () => {
+  const f = fixture();
+  const input = { ...cashInput, status: "expected", receivedDate: "", expectedDate: "2027-05-01" };
+  let goal = await saveManualGoalEntry({ ...f, operation: "save", input });
+  const key = goal.manual.entries.at(-1).key;
+  goal = await saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "archive", input: { key, status: "received", reason: "Temporary removal" } });
+  expect(goal.fixedContributions).toHaveLength(3);
+  expect(goal.manual.entries.at(-1)).toMatchObject({ archived: true, status: "expected" });
+  goal = await saveManualGoalEntry({ ...f, revision: goal.manual.revision, operation: "restore", input: { ...input, key } });
+  expect(goal.manual.entries.at(-1)).toMatchObject({ archived: false, status: "expected", expectedDate: "2027-05-01" });
+  expect(goal.manual.historyCount).toBe(3);
 });
 it("refuses wrong-fiscal-year entries, overflow and out-of-date goal configuration", async () => {
   expect(() => manualGoalConfig({ revision: null, period: "2025-07-01", entries: [] })).toThrow("another fiscal year");
