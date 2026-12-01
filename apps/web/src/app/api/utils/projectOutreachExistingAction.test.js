@@ -2,9 +2,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ api: vi.fn(), fundraisers: vi.fn() }));
 vi.mock("./blackbaud", () => ({ blackbaudApiFetch: mocks.api }));
 vi.mock("./actionFundraisers", () => ({ resolveActionFundraiserIds: mocks.fundraisers }));
-import { checkedExistingAction, existingOutreachAction } from "./projectOutreachExistingAction";
+import { checkedExistingAction, existingOutreachAction, recentOutreachActions } from "./projectOutreachExistingAction";
 import { ids, report, snapshot } from "../../../../test/fixtures/projectOutreach";
-const c = { user: { id: 8, role: "mgo" }, origin: "https://app.test", report };
+const c = { user: { id: 8, role: "mgo", name: "Fictional Caller" }, origin: "https://app.test", report };
 const target = { constituent_id: "123" };
 const record = { id: "909", constituent_id: "123", completed: true, date: "2026-11-19T00:00:00Z",
   completed_date: "2026-11-20T00:00:00Z", category: "Phone Call", type: "Solicitation", summary: "Fictional year-end call",
@@ -14,7 +14,8 @@ const today = "2026-11-20";
 let store;
 beforeEach(() => {
   vi.clearAllMocks(); mocks.api.mockResolvedValue(record); mocks.fundraisers.mockResolvedValue(["88"]);
-  store = { existingActionTarget: vi.fn().mockResolvedValue(target), linkExistingAction: vi.fn().mockResolvedValue({id:ids.event}) };
+  store = { recentActionTarget: vi.fn().mockResolvedValue({...target,linked_action_ids:[]}),
+    existingActionTarget: vi.fn().mockResolvedValue(target), linkExistingAction: vi.fn().mockResolvedValue({id:ids.event}) };
 });
 const check = patch => existingOutreachAction(c, {}, store, { ...body, ...patch }, today);
 const link = patch => existingOutreachAction(c, {}, store, { ...body, eventId:ids.event, outcome:"reached", stage:"complete", nextDate:"", confirm:true,
@@ -73,4 +74,66 @@ it.each(["api","fundraisers"])("redacts %s failures and never falls back to shar
 });
 it.each(["0","-123","../actions","9?x=1",123])( "rejects unsafe action IDs %s without provider calls",async actionId=>{
   await expect(check({actionId})).rejects.toThrow(); expect(mocks.api).not.toHaveBeenCalled();
+});
+
+const recentBody = { taskId:ids.task, version:1, settingsVersion:1, snapshotAt:snapshot.generatedAt };
+const recent = (patch = {}) => recentOutreachActions(c, {}, store, { ...recentBody, ...patch }, today);
+it("lists only this constituent's completed credited actions without writes or per-row reads",async()=>{
+  mocks.api.mockResolvedValue({count:1,value:[record]});
+  const value=await recent();
+  expect(value).toEqual({constituentId:"123",limit:20,limited:false,actions:[{
+    id:"909",actionDate:"2026-11-19",completedDate:today,category:"Phone Call",type:"Solicitation",
+    summary:record.summary,creditedFundraiser:"Fictional Caller"}]});
+  expect(mocks.api).toHaveBeenCalledExactlyOnceWith("/constituent/v1/constituents/123/actions",{
+    userId:8,authUserId:8,origin:c.origin,method:"GET",maxRetries:0,timeoutMs:12000});
+  expect(store.recentActionTarget).toHaveBeenCalledTimes(2);
+  expect(store.recentActionTarget).toHaveBeenLastCalledWith(c,{},recentBody,["909"]);
+  expect(store.linkExistingAction).not.toHaveBeenCalled();
+  expect(JSON.stringify(value)).not.toContain("fingerprint");
+  expect(JSON.stringify(value)).not.toContain(record.description);
+});
+it("excludes incomplete, future, wrong-person, wrong-fundraiser, already-linked and app-created actions",async()=>{
+  const patches=[{completed:false},{fundraisers:["89"]},{constituent_id:"456"},{date:"2027-01-01"},
+    {description:"Outreach reference: JU-PO-123"},{completed_date:null},{type:""}];
+  mocks.api.mockResolvedValue({value:[...patches.map((p,i)=>({...record,id:String(100+i),...p})),record,{...record,id:"910"}]});
+  store.recentActionTarget.mockResolvedValue({...target,linked_action_ids:["910"]});
+  expect((await recent()).actions.map(a=>a.id)).toEqual(["909"]);
+});
+it("deduplicates identical rows but excludes contradictory rows sharing an ID",async()=>{
+  mocks.api.mockResolvedValue([record,record,{...record,id:"910"},{...record,id:"910",description:"Conflicting"},
+    {...record,id:"911"},{...record,id:"911",completed:false}]);
+  expect((await recent()).actions.map(a=>a.id)).toEqual(["909"]);
+});
+it("sorts newest first and caps the picker without following next links",async()=>{
+  const rows=Array.from({length:30},(_,i)=>({...record,id:String(900+i),date:`2026-10-${String(i+1).padStart(2,"0")}`}));
+  mocks.api.mockResolvedValue({count:300,value:rows,next_link:"https://untrusted.test/other-actions"});
+  const value=await recent();
+  expect(value.actions).toHaveLength(20); expect(value.actions[0].id).toBe("929"); expect(value.limited).toBe(true);
+  expect(mocks.api).toHaveBeenCalledOnce();
+});
+it.each([{value:[],count:2},{value:[],next_link:"/next"}])("signals a partial empty response honestly: %j",async payload=>{
+  mocks.api.mockResolvedValue(payload); expect(await recent()).toMatchObject({actions:[],limited:true});
+});
+it.each([null,{}, {value:{}}, {value:Array(2001).fill(record)}])("rejects malformed or oversized collections",async payload=>{
+  mocks.api.mockResolvedValue(payload); await expect(recent()).rejects.toMatchObject({status:503});
+});
+it("returns empty matching results without claiming an error",async()=>{
+  mocks.api.mockResolvedValue({value:[],count:0}); expect(await recent()).toMatchObject({actions:[],limited:false});
+});
+it.each(["version","settingsVersion","taskId","snapshotAt"])("validates %s before any reads",async key=>{
+  await expect(recent({[key]:null})).rejects.toThrow();
+  expect(store.recentActionTarget).not.toHaveBeenCalled();expect(mocks.api).not.toHaveBeenCalled();
+});
+it("checks assignment access before NXT reads and again before returning results",async()=>{
+  store.recentActionTarget.mockRejectedValue(new Error("Access revoked"));
+  await expect(recent()).rejects.toThrow("Access revoked"); expect(mocks.api).not.toHaveBeenCalled();
+  expect(mocks.fundraisers).not.toHaveBeenCalled();
+  store.recentActionTarget.mockResolvedValueOnce(target);
+  mocks.api.mockResolvedValue({value:[record]});
+  await expect(recent()).rejects.toThrow("Access revoked"); expect(store.linkExistingAction).not.toHaveBeenCalled();
+});
+it.each(["api","fundraisers"])("redacts recent-action %s failure without using shared credentials",async method=>{
+  mocks[method].mockRejectedValue(new Error("secret credential"));
+  await expect(recent()).rejects.toMatchObject({status:503,message:expect.not.stringContaining("secret")});
+  expect(store.linkExistingAction).not.toHaveBeenCalled();
 });

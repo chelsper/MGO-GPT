@@ -14,7 +14,7 @@ import {
 } from "@/utils/projectOutreach";
 import { validActionDate } from "@/utils/actionEntryOptions";
 import { validateOutreachGuidance, normalizeGuidance } from "@/utils/outreachGuidance";
-import { validateExistingActionRequest } from "@/utils/outreachExistingAction";
+import { validateExistingActionRequest, validateExistingActionTarget } from "@/utils/outreachExistingAction";
 
 const managerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['admin','advancement_services','reviewer','advancement_admin']`;
 const writerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['mgo','admin','advancement_services','reviewer','advancement_admin']`;
@@ -75,21 +75,27 @@ export function createProjectOutreachStore(db = sql) {
     if (!saved?.length) throw changed();
     return saved[0];
   }
-  const existingEligible = `SELECT t.* FROM project_outreach_tasks t
+  const existingTaskEligible = `SELECT t.* FROM project_outreach_tasks t
     WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.assignee_id=$3::bigint
       AND t.revision=$6::integer AND t.stage<>'complete' AND t.no_action_needed IS NULL
       AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
       AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
       AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
-      AND NOT EXISTS(SELECT 1 FROM project_outreach_events WHERE task_id=t.id AND state<>'confirmed')
+      AND NOT EXISTS(SELECT 1 FROM project_outreach_events WHERE task_id=t.id AND state<>'confirmed')`;
+  const existingEligible = `${existingTaskEligible}
       AND NOT EXISTS(SELECT 1 FROM project_outreach_action_links WHERE origin=$2 AND action_id=$11)
       AND NOT EXISTS(SELECT 1 FROM project_outreach_events e JOIN project_outreach_tasks other ON other.id=e.task_id
         WHERE other.origin=$2 AND e.action_id=$11)`;
+  function existingTargetValues(state, body) {
+    const error = validateExistingActionTarget(body);
+    if (error) throw listError(error);
+    if (state.identity.error || !state.snapshot?.generatedAt || body.snapshotAt !== state.snapshot.generatedAt) throw changed();
+    return [body.taskId, body.version, state.identity.ids, state.keys.snapshot, body.snapshotAt, body.settingsVersion];
+  }
   function existingValues(state, body) {
     const error = validateExistingActionRequest(body);
     if (error) throw listError(error);
-    if (state.identity.error || !state.snapshot?.generatedAt || body.snapshotAt !== state.snapshot.generatedAt) throw changed();
-    return [body.taskId, body.version, state.identity.ids, state.keys.snapshot, body.snapshotAt, body.settingsVersion, body.actionId];
+    return [...existingTargetValues(state, body), body.actionId];
   }
   async function changeDisposition(c, state, body, reopen) {
     const error = validateOutreachDisposition(body, reopen);
@@ -129,6 +135,19 @@ export function createProjectOutreachStore(db = sql) {
       : "No action needed saved in the app only. No call or NXT action was recorded." };
   }
   return {
+    async recentActionTarget(c, state, body, actionIds = []) {
+      if (!canWrite(c.user)) throw listError("Only the assigned caller can check recent actions.", 403);
+      // Only return exclusion IDs internally, never another project's details.
+      const [target] = await query(`WITH allowed AS (${access} AND ${writerRole})
+        SELECT t.*, to_json(ARRAY(
+          SELECT action_id FROM project_outreach_action_links WHERE origin=$2 AND action_id=ANY($11::text[])
+          UNION SELECT e.action_id FROM project_outreach_events e JOIN project_outreach_tasks other ON other.id=e.task_id
+          WHERE other.origin=$2 AND e.action_id=ANY($11::text[])
+        )) AS linked_action_ids FROM (${existingTaskEligible}) t`,
+        [...base(c), ...existingTargetValues(state, body), actionIds]);
+      if (!target) throw changed();
+      return target;
+    },
     async existingActionTarget(c, state, body) {
       if (!canWrite(c.user)) throw listError("Only the assigned caller can link an action.", 403);
       const [target] = await query(`WITH allowed AS (${access} AND ${writerRole}) ${existingEligible}`,

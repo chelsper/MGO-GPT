@@ -8,7 +8,7 @@ import { listError } from "@/app/api/utils/listConfigurations";
 import { projectTagSnapshot } from "@/app/api/utils/projectProspectingTags";
 import { createProjectOutreachStore } from "@/app/api/utils/projectOutreachStore";
 import { submitOutreachAction } from "@/app/api/utils/projectOutreachActions";
-import { existingOutreachAction } from "@/app/api/utils/projectOutreachExistingAction";
+import { existingOutreachAction, recentOutreachActions } from "@/app/api/utils/projectOutreachExistingAction";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { isMgoRole, canManageWorkspaceRole } from "@/utils/workspaceRoles";
 
@@ -70,6 +70,7 @@ export async function POST(request, { params }) {
       submit: ["eventId", "confirm"],
       verify: ["eventId", "actionId"],
       checkExisting: ["taskId", "version", "settingsVersion", "snapshotAt", "actionId"],
+      recentActions: ["taskId", "version", "settingsVersion", "snapshotAt"],
       linkExisting: ["taskId", "version", "settingsVersion", "snapshotAt", "actionId", "eventId", "fingerprint", "outcome", "stage", "nextDate", "confirm"],
     };
     if (
@@ -87,6 +88,8 @@ export async function POST(request, { params }) {
     if (["instructions", "guidance"].includes(body.operation) && !canManageWorkspaceRole(context.user.role))
       throw listError("Only project managers can edit outreach instructions.", 403);
     const state = await projectTagSnapshot(context);
+    if (body.operation === "recentActions")
+      return listResponse(await recentOutreachActions(context, state, store, body, getStandingsPeriods().asOf));
     if (["checkExisting", "linkExisting"].includes(body.operation)) {
       return listResponse(await existingOutreachAction(context, state, store, body,
         getStandingsPeriods().asOf, body.operation === "linkExisting"));

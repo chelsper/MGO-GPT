@@ -193,6 +193,7 @@ function OutcomeForm({
   onSave,
   onCloseWithoutAction,
   onCheckExisting,
+  onRecentActions,
   onLinkExisting,
   onContinueExisting,
   onCancel,
@@ -257,7 +258,7 @@ function OutcomeForm({
     return () => window.removeEventListener("beforeunload", warn);
   }, [readOnly]);
   if (existing && !readOnly) return <OutreachExistingAction task={task} saved={saved} busy={busy} unavailable={unavailable || pendingNxt}
-    guided={guided} onCheck={onCheckExisting} onLink={onLinkExisting} onContinue={onContinueExisting}
+    guided={guided} onRecent={onRecentActions} onCheck={onCheckExisting} onLink={onLinkExisting} onContinue={onContinueExisting}
     onBack={() => setExisting(false)} onCancel={cancel} />;
   if (noActionNeeded(task)) return <section className={styles.brief}>
     <h3>No action needed (app only)</h3>
@@ -822,15 +823,17 @@ export default function ProjectOutreachPanel({
       if (!signal.aborted) setSaving(false);
     }
   }
-  async function checkExisting(body) {
+  async function readExisting(body, operation) {
     if (previewUserId || writing.current || loading || refreshing || error) throw new Error("Reload saved outreach before checking an action.");
     writing.current = true;
     setSaving(true);
     try {
       return await requestProjectOutreach(endpoint, { signal: controller.current.signal, method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, operation: "checkExisting", revision: report.revision }) });
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, operation, revision: report.revision }) });
     } finally { writing.current = false; if (!controller.current.signal.aborted) setSaving(false); }
   }
+  const checkExisting = body => readExisting(body, "checkExisting");
+  const recentActions = body => readExisting(body, "recentActions");
   function continueExisting(attempt, data = saved) {
     if (!verifiedExistingLink(data, attempt)) return;
     if (callMode) advanceCall(data, attempt.taskId);
@@ -1382,7 +1385,7 @@ export default function ProjectOutreachPanel({
                     unavailable={callUnavailable}
                     onSave={record}
                     onCloseWithoutAction={changeDisposition}
-                    onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
+                    onRecentActions={recentActions} onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
                     onCancel={stopCalls}
                     guided
                   />
@@ -1669,7 +1672,7 @@ export default function ProjectOutreachPanel({
                   busy={blocked}
                   onSave={record}
                   onCloseWithoutAction={changeDisposition}
-                  onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
+                  onRecentActions={recentActions} onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
                   unavailable={callUnavailable}
                   onCancel={() => setEditing(null)}
                 />

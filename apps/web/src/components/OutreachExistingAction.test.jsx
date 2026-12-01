@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Panel from "./ProjectOutreachPanel";
+import ExistingAction from "./OutreachExistingAction";
 import { report, saved, snapshot, result } from "../../test/fixtures/projectOutreach";
 let state, requests, reply, readReply;
 const checked = {fingerprint:"a".repeat(64),action:{id:"909",constituentId:"123",actionDate:"2026-11-19",completedDate:"2026-11-20",
   category:"Phone Call",type:"Solicitation",summary:"Fictional recorded call",description:"Existing fictional NXT notes"}};
+const recent = {constituentId:"123",limit:20,limited:false,actions:[{...checked.action,creditedFundraiser:"Fictional Caller"}]};
 function persist(body) {
   const task=state.tasks.find(t=>t.id===body.taskId);
   task.version++; task.stage=body.stage; if(body.nextDate) task.dueDate=body.nextDate;
@@ -17,6 +19,7 @@ beforeEach(()=>{
     if(options.method!=="POST") return readReply ? readReply() : Response.json(state);
     const body=JSON.parse(options.body); requests.push(body);
     if(reply) return reply(body);
+    if(body.operation==="recentActions") return Response.json(recent);
     if(body.operation==="checkExisting") return Response.json(checked);
     persist(body); return Response.json({state:"confirmed",id:body.eventId,actionId:body.actionId});
   }));
@@ -28,6 +31,8 @@ async function open(guided=false) {
   fireEvent.click(screen.getByRole("button",{name:"Already recorded in NXT",exact:true}));
 }
 async function check() {
+  const details=screen.getByText("Use an action system record ID instead").closest("details");
+  if(!details.open) fireEvent.click(within(details).getByText("Use an action system record ID instead"));
   fireEvent.change(screen.getByLabelText(/NXT action system record ID/),{target:{value:"909"}});
   fireEvent.click(screen.getByRole("button",{name:"Check existing action"}));
   await screen.findByRole("region",{name:"Verified action details"});
@@ -38,7 +43,8 @@ function confirm() {
 }
 it("checks without writing and requires explicit confirmation before linking",async()=>{
   await open();
-  expect(screen.getByRole("button",{name:"Check existing action"})).toBeDisabled();
+  expect(screen.getByRole("button",{name:"Show my recent NXT actions"})).toBeEnabled();
+  expect(requests).toEqual([]);
   await check();
   expect(requests.map(b=>b.operation)).toEqual(["checkExisting"]);
   expect(screen.getByText("Existing fictional NXT notes")).toBeInTheDocument();
@@ -111,4 +117,86 @@ it("blocks duplicate link clicks while saving",async()=>{
   fireEvent.click(button); fireEvent.click(button); expect(requests).toHaveLength(2);
   finish(Response.json({error:"Changed; reload"},{status:409}));
   await waitFor(()=>expect(screen.queryByRole("region",{name:"Existing action link status"})).not.toBeInTheDocument());
+});
+
+async function loadRecent() {
+  fireEvent.click(screen.getByRole("button",{name:"Show my recent NXT actions"}));
+  return screen.findByRole("list",{name:"Recent completed actions"});
+}
+it("loads on demand, reviews the selected action, and only links with explicit confirmation",async()=>{
+  await open(true); expect(requests).toEqual([]);
+  await loadRecent();
+  expect(requests[0]).toMatchObject({operation:"recentActions",taskId:state.tasks[0].id,version:1,settingsVersion:1});
+  expect(requests[0]).not.toHaveProperty("actionId");expect(requests[0]).not.toHaveProperty("constituentId");
+  expect(screen.getByText(/Credited to: Fictional Caller/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:/Review action 909/}));
+  await screen.findByRole("region",{name:"Verified action details"});
+  await waitFor(()=>expect(screen.getByRole("heading",{name:"Fictional recorded call"})).toHaveFocus());
+  expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting"]);
+  const link=screen.getByRole("button",{name:"Link existing action & next"});expect(link).toBeDisabled();
+  confirm();fireEvent.click(link);await screen.findByRole("heading",{name:"No more people ready in this session"});
+  expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting","linkExisting"]);
+});
+it("removes old confirmation when choosing another action and does not refetch unnecessarily",async()=>{
+  await open();await loadRecent();fireEvent.click(screen.getByRole("button",{name:/Review action 909/}));
+  await screen.findByRole("region",{name:"Verified action details"});confirm();
+  fireEvent.click(screen.getByRole("button",{name:"Choose a different action"}));
+  expect(screen.queryByRole("button",{name:"Link existing action",exact:true})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:/Review action 909/}));
+  await screen.findByRole("region",{name:"Verified action details"});
+  expect(screen.getByLabelText(/I reviewed the action/)).not.toBeChecked();
+  expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting","checkExisting"]);
+});
+it("explains empty or limited results and keeps manual lookup usable",async()=>{
+  reply=body=>Response.json(body.operation==="recentActions"?{...recent,actions:[],limited:true}:checked);
+  await open();await loadRecent();
+  expect(screen.getByText(/No matching completed actions/)).toBeInTheDocument();
+  expect(screen.getByText(/limited set of results, not the full history/)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await check();expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting"]);
+});
+it("allows manual fallback after a list failure, without automatic retries",async()=>{
+  reply=body=>body.operation==="recentActions"?Response.json({error:"NXT connection unavailable"},{status:503}):Response.json(checked);
+  await open();fireEvent.click(screen.getByRole("button",{name:"Show my recent NXT actions"}));
+  await screen.findByText("NXT connection unavailable");expect(requests).toHaveLength(1);
+  await check();expect(requests).toHaveLength(2);
+});
+it("blocks repeat list clicks while loading",async()=>{
+  let finish;reply=()=>new Promise(resolve=>{finish=resolve;});
+  await open();const button=screen.getByRole("button",{name:"Show my recent NXT actions"});
+  fireEvent.click(button);fireEvent.click(button);expect(requests).toHaveLength(1);
+  finish(Response.json(recent));await screen.findByRole("list",{name:"Recent completed actions"});
+});
+it("does not show a response that arrives after assignment context changes",async()=>{
+  let finish;const onRecent=vi.fn(()=>new Promise(resolve=>{finish=resolve;}));
+  const props={task:saved.tasks[0],saved,busy:false,onRecent,onCheck:vi.fn()};
+  const view=render(<ExistingAction {...props}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Show my recent NXT actions"}));
+  view.rerender(<ExistingAction {...props} task={{...props.task,version:2}}/>);
+  finish(recent);
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Show my recent NXT actions"})).toBeEnabled());
+  expect(screen.queryByRole("button",{name:/Review action 909/})).not.toBeInTheDocument();
+});
+it.each([{constituentId:"456"},{actions:null},{actions:[recent.actions[0],recent.actions[0]]}])("rejects an invalid recent-action response %j",async patch=>{
+  reply=()=>Response.json({...recent,...patch});await open();
+  fireEvent.click(screen.getByRole("button",{name:"Show my recent NXT actions"}));
+  await screen.findByText(/recent-action list was incomplete/);
+  expect(screen.queryByRole("button",{name:/Review action 909/})).not.toBeInTheDocument();
+});
+it("keeps a manager's read-only MGO preview unable to fetch or link NXT actions",async()=>{
+  state.canRecord=false;state.canManage=false;state.canManageAccounts=false;
+  state.workspace={id:8,name:"Fictional Caller",readOnly:true};
+  render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={8}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Preview call details"}));
+  expect(screen.queryByRole("button",{name:"Show my recent NXT actions"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"Link existing action",exact:true})).not.toBeInTheDocument();
+  expect(requests).toEqual([]);
+});
+it("refuses a selected action that became unavailable instead of linking stale details",async()=>{
+  reply=body=>body.operation==="recentActions"?Response.json(recent):Response.json({error:"Action is already linked. Reload saved outreach."},{status:409});
+  await open();await loadRecent();fireEvent.click(screen.getByRole("button",{name:/Review action 909/}));
+  await screen.findByText("Action is already linked. Reload saved outreach.");
+  expect(screen.queryByRole("region",{name:"Verified action details"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:/Review action 909/})).not.toBeInTheDocument();
+  expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting"]);
 });

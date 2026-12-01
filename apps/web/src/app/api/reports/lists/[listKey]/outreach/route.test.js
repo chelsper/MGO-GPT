@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   state: vi.fn(),
   submit: vi.fn(),
   existing: vi.fn(),
+  recent: vi.fn(),
   store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn(), instructions: vi.fn(), guidance: vi.fn() },
 }));
 vi.mock("@/app/api/utils/constituentListContext", async (original) => ({
@@ -20,7 +21,7 @@ vi.mock("@/app/api/utils/projectOutreachActions", () => ({
   submitOutreachAction: mocks.submit,
 }));
 import { GET, POST } from "./route";
-vi.mock("@/app/api/utils/projectOutreachExistingAction", () => ({ existingOutreachAction: mocks.existing }));
+vi.mock("@/app/api/utils/projectOutreachExistingAction", () => ({ existingOutreachAction: mocks.existing, recentOutreachActions: mocks.recent }));
 const params = { params: { listKey: "list-fictional-outreach" } };
 const request = (body, origin = "https://app.test") =>
   new Request(
@@ -41,12 +42,26 @@ beforeEach(() => {
   mocks.store.read.mockResolvedValue({ tasks: [] });
   mocks.submit.mockResolvedValue({ state: "confirmed" });
   mocks.existing.mockResolvedValue({ action: { id: "909" } });
+  mocks.recent.mockResolvedValue({actions:[]});
 });
 describe("outreach endpoint boundaries", () => {
+  it("requires an authorized, same-origin, revision-checked request for the recent picker",async()=>{
+    const response=await POST(request({operation:"recentActions"}),params);
+    expect(response.status).toBe(200);expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.recent).toHaveBeenCalledWith(expect.anything(),{},mocks.store,expect.objectContaining({operation:"recentActions"}),expect.any(String));
+    mocks.recent.mockClear();
+    for(const patch of [{constituentId:"456"},{userId:9},{actionId:"909"},{limit:500},{revision:"stale"}])
+      expect((await POST(request({operation:"recentActions",...patch}),params)).status).toBeGreaterThanOrEqual(400);
+    expect((await POST(request({operation:"recentActions"},"https://other.test"),params)).status).toBe(403);
+    mocks.context.mockResolvedValue({user:{id:8,role:"executive"},report:{revision:"r1"}});
+    expect((await POST(request({operation:"recentActions"}),params)).status).toBe(403);
+    expect(mocks.recent).not.toHaveBeenCalled();expect(mocks.existing).not.toHaveBeenCalled();expect(mocks.submit).not.toHaveBeenCalled();
+  });
   it.each(["checkExisting", "linkExisting"])("routes %s separately with strict access and input boundaries",async operation=>{
     expect((await POST(request({operation}),params)).status).toBe(200);
     expect(mocks.existing).toHaveBeenCalledWith(expect.anything(),{},mocks.store,expect.objectContaining({operation}),expect.any(String),operation==="linkExisting");
     expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.recent).not.toHaveBeenCalled();
     mocks.existing.mockClear();
     for(const patch of [{actorId:99},{notes:"forged"},{revision:"stale"},{payload:{}}])
       expect((await POST(request({operation,...patch}),params)).status).toBeGreaterThanOrEqual(400);
