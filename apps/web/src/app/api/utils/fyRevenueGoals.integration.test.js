@@ -6,6 +6,7 @@ import { aggregateBudgetCashCsv, BUDGET_CASH_CACHE_KEY, readBudgetCashState, ref
 import { defaultBudgetFundNames } from "@/utils/fyBudgetCash";
 import { readBudgetPledgeState, startBudgetPledgeRefresh, continueBudgetPledgeRefresh, publicBudgetPledgeState, savePledgeAdjustment } from "./fyBudgetPledges";
 import { readManualGoalConfig, saveManualGoalEntry } from "./fyRevenueAdjustments";
+import { manualContributionTotals } from "@/utils/manualRevenueContributions";
 import { suggestPledgeColumns } from "@/utils/fyBudgetPledges";
 const modulePath = process.env.CAMPAIGN_PGLITE_MODULE;
 const suite = modulePath ? describe : describe.skip;
@@ -94,10 +95,28 @@ suite("FY revenue snapshot compare-and-swap in isolated PostgreSQL", () => {
     await expect(savePledgeAdjustment(args)).rejects.toMatchObject({ status: 409 });
     expect(await readRevenueState(db)).toEqual(revenueBefore); expect(await readBudgetCashState(db)).toEqual(cashBefore);
   });
+  it("persists expected-to-received changes, keeps the total stable, and isolates all source snapshots", async () => {
+    const before = await readManualGoalConfig(db), revenueBefore = await readRevenueState(db), cashBefore = await readBudgetCashState(db), pledgeBefore = await readBudgetPledgeState(db);
+    const original = before.manual.entries.find(item => item.key === "parmelee");
+    expect(original.status).toBe("unclassified");
+    const args = { db, user: { id: 7, name: "Test Admin" }, now: new Date("2026-10-19T15:00:00Z"), operation: "save", revision: before.manual.revision,
+      input: { key: original.key, label: original.label, amount: (original.cents / 100).toFixed(2), status: "expected", receivedDate: "", expectedDate: "2026-12-01", reason: "Expected this fiscal year, separate from queries", confirmed: true } };
+    const expected = await saveManualGoalEntry(args);
+    expect(await readManualGoalConfig(db)).toEqual(expected);
+    expect(manualContributionTotals(expected.fixedContributions)).toMatchObject({ totalCents: 303000000, receivedCents: 0, expectedCents: original.cents });
+    await expect(saveManualGoalEntry(args)).rejects.toMatchObject({ status: 409 });
+    const received = await saveManualGoalEntry({ ...args, revision: expected.manual.revision, input: { ...args.input, status: "received", receivedDate: "2026-10-19", expectedDate: "", reason: "Receipt verified, still separate" } });
+    expect(await readManualGoalConfig(db)).toEqual(received);
+    expect(manualContributionTotals(received.fixedContributions)).toMatchObject({ totalCents: 303000000, receivedCents: original.cents, expectedCents: 0 });
+    expect(received.manual.history[0]).toMatchObject({ before: { status: "expected", receivedDate: null, expectedDate: "2026-12-01" }, after: { status: "received", receivedDate: "2026-10-19", expectedDate: null }, userId: 7 });
+    expect(await readRevenueState(db)).toEqual(revenueBefore); expect(await readBudgetCashState(db)).toEqual(cashBefore); expect(await readBudgetPledgeState(db)).toEqual(pledgeBefore);
+    // Reset only this isolated test ledger so the original seed/CAS test stays independent.
+    await pg.query("DELETE FROM report_snapshots_cache WHERE report_key = $1", ["report:fy-revenue-goals:manual-cash:v1"]);
+  });
   it("seeds manual contributions once, retains history, and prevents concurrent lost updates", async () => {
     const before = await readManualGoalConfig(db), revenueBefore = await readRevenueState(db), pledgeBefore = await readBudgetPledgeState(db);
     const args = { db, user: { id: 7, name: "Test Admin" }, now: new Date("2026-10-19T15:00:00Z"), operation: "save", revision: before.manual.revision,
-      input: { key: null, label: "Fictional additional receipt", amount: "123.45", receivedDate: "2026-10-18", reason: "Verified separate", confirmed: true } };
+      input: { key: null, label: "Fictional additional receipt", amount: "123.45", status: "received", receivedDate: "2026-10-18", reason: "Verified separate", confirmed: true } };
     const result = await saveManualGoalEntry(args); expect(result.fixedContributions).toHaveLength(4);
     expect(await readManualGoalConfig(db)).toEqual(result);
     await expect(saveManualGoalEntry(args)).rejects.toMatchObject({ status: 409 });

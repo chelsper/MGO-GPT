@@ -5,6 +5,7 @@ import { UNRESTRICTED_GOAL_CONFIG } from "./fyUnrestrictedGoal";
 import { revenueError } from "@/utils/fyRevenueGoals";
 import { installmentDate } from "@/utils/fyBudgetPledges";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
+import { contributionReceiptStatus, manualContributionTotals } from "@/utils/manualRevenueContributions";
 
 export const MANUAL_GOAL_CACHE_KEY = "report:fy-revenue-goals:manual-cash:v1";
 export const readManualGoalState = (db = sql) => readRevenueState(db, MANUAL_GOAL_CACHE_KEY);
@@ -24,16 +25,16 @@ export function adjustmentAudit(history = [], { operation, before, after, reason
   return [...history, { operation, before, after, reason, by: String(user.name || `User ${user.id}`).slice(0, 200), userId: user.id, at: now.toISOString() }];
 }
 const seedEntries = () => UNRESTRICTED_GOAL_CONFIG.fixedContributions.map(item => ({ ...item, receivedDate: null, origin: "initial", archived: false,
-  reason: "Previously confirmed cash received, separate from budget-relieving cash query 31075." }));
+  reason: "Original goal contribution, separate from budget-relieving cash query 31075. Receipt status needs review." }));
 function entriesFor(state) {
   if (state.entries && state.period !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("The saved manual entries belong to another fiscal year. Update the fiscal-year configuration before continuing.", 409);
   return state.entries || seedEntries();
 }
 export function manualGoalConfig(state) {
-  const entries = entriesFor(state), active = entries.filter(item => !item.archived);
-  const total = active.reduce((sum, item) => sum + BigInt(item.cents), 0n);
-  if (!Number.isSafeInteger(Number(total))) throw revenueError("Manual cash entries exceed the supported reporting range.", 422);
-  return { ...UNRESTRICTED_GOAL_CONFIG, fixedContributions: active.map(({ key, label, cents }) => ({ key, label, cents })),
+  const entries = entriesFor(state).map(item => ({ ...item, status: contributionReceiptStatus(item) }));
+  const active = entries.filter(item => !item.archived);
+  if (manualContributionTotals(active).overflow) throw revenueError("Manual contributions exceed the supported reporting range.", 422);
+  return { ...UNRESTRICTED_GOAL_CONFIG, fixedContributions: active.map(({ key, label, cents, status }) => ({ key, label, cents, status })),
     manual: { revision: state.revision, entries, history: (state.history || []).slice(-25).reverse(), historyCount: state.history?.length || 0 } };
 }
 export const readManualGoalConfig = async (db = sql) => manualGoalConfig(await readManualGoalState(db));
@@ -41,29 +42,42 @@ export const readManualGoalConfig = async (db = sql) => manualGoalConfig(await r
 export async function saveManualGoalEntry({ operation, input, revision, user, db = sql, now = new Date() }) {
   const previous = await readManualGoalState(db), period = getStandingsPeriods(now).fiscalYear;
   if (previous.revision !== revision) throw revenueError("Manual entries changed. Reload them before saving so another person's changes are kept.", 409);
-  if (period.startsOn !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Update this dashboard's fiscal-year goal before changing manual cash entries.", 409);
-  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["key", "label", "amount", "receivedDate", "reason", "confirmed"].includes(key))) throw revenueError("Invalid manual cash entry.");
-  if (!["save", "archive", "restore"].includes(operation)) throw revenueError("Unknown manual cash operation.");
+  if (period.startsOn !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Update this dashboard's fiscal-year goal before changing manual contributions.", 409);
+  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["key", "label", "amount", "status", "receivedDate", "expectedDate", "reason", "confirmed"].includes(key))) throw revenueError("Invalid manual contribution.");
+  if (!["save", "archive", "restore"].includes(operation)) throw revenueError("Unknown manual contribution operation.");
   const entries = structuredClone(entriesFor(previous));
   const index = input.key ? entries.findIndex(item => item.key === input.key) : -1;
-  if ((input.key && index < 0) || (operation !== "save" && index < 0)) throw revenueError("This cash entry was not found. Reload the entries.", 409);
+  if ((input.key && index < 0) || (operation !== "save" && index < 0)) throw revenueError("This contribution was not found. Reload the entries.", 409);
   const before = index >= 0 ? entries[index] : null, reason = adjustmentReason(input.reason);
-  if (operation !== "archive" && input.confirmed !== true) throw revenueError("Confirm this is received cash not already counted by either query or another manual entry.");
+  if (operation !== "archive" && input.confirmed !== true) throw revenueError("Confirm the receipt status and that this contribution is not already counted in a query or another manual entry.");
   let after;
   if (operation === "save") {
     if (before?.archived) throw revenueError("Restore the archived entry before editing it.", 409);
     if (!before && entries.length >= 1000) throw revenueError("This fiscal year supports up to 1,000 manual entries.", 422);
     if (typeof input.label !== "string" || !input.label.trim() || input.label.trim().length > 150) throw revenueError("Enter a description of up to 150 characters.");
     const cents = adjustmentAmount(input.amount);
-    if (cents <= 0) throw revenueError("Received cash must be greater than zero. Archive an entry to remove it from the total.");
-    const receivedDate = installmentDate(input.receivedDate);
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-    if (!(before?.origin === "initial" && input.receivedDate === "") && (!receivedDate || receivedDate < period.startsOn || receivedDate > period.endsOn || receivedDate > today))
-      throw revenueError("Use an actual receipt date in this fiscal year, no later than today.");
-    after = { key: before?.key || randomUUID(), label: input.label.trim(), cents, receivedDate, origin: before?.origin || "manual", archived: false, reason };
+    if (cents <= 0) throw revenueError("The contribution must be greater than zero. Archive an entry to remove it from the total.");
+    after = { key: before?.key || randomUUID(), label: input.label.trim(), cents, origin: before?.origin || "manual", archived: false, reason };
   } else {
     if (before.archived === (operation === "archive")) throw revenueError("That entry already has this status. Reload the entries.", 409);
     after = { ...before, archived: operation === "archive", reason };
+  }
+  if (operation !== "archive") {
+    if (!["received", "expected"].includes(input.status)) throw revenueError("Choose Received or Expected. Reload the dashboard if this choice is not shown.");
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    if (input.status === "received") {
+      if (input.expectedDate != null && input.expectedDate !== "") throw revenueError("Use the actual receipt date for a received contribution, not an expected date.");
+      const receivedDate = installmentDate(input.receivedDate);
+      if (!(before?.origin === "initial" && input.receivedDate === "") && (!receivedDate || receivedDate < period.startsOn || receivedDate > period.endsOn || receivedDate > today))
+        throw revenueError("Use an actual receipt date in this fiscal year, no later than today.");
+      after = { ...after, status: "received", receivedDate, expectedDate: null };
+    } else {
+      if (input.receivedDate != null && input.receivedDate !== "") throw revenueError("An expected contribution cannot have an actual receipt date.");
+      const expectedDate = input.expectedDate == null || input.expectedDate === "" ? null : installmentDate(input.expectedDate);
+      if (input.expectedDate != null && input.expectedDate !== "" && (!expectedDate || expectedDate < period.startsOn || expectedDate > period.endsOn))
+        throw revenueError("Use an expected date in this fiscal year, or leave it blank if not known.");
+      after = { ...after, status: "expected", receivedDate: null, expectedDate };
+    }
   }
   const normalized = value => value.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (!after.archived && entries.some(item => item.key !== after.key && !item.archived && normalized(item.label) === normalized(after.label)))

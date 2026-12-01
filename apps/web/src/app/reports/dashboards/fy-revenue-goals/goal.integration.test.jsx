@@ -100,18 +100,64 @@ it("rolls a manual receipt immediately into both projections without refreshing 
   const config = { ...UNRESTRICTED_GOAL_CONFIG, manual: { revision: null, entries: UNRESTRICTED_GOAL_CONFIG.fixedContributions.map(item => ({ ...item, archived: false, origin: "initial", receivedDate: null, reason: "Existing" })), history: [], historyCount: 0 } };
   fetch.mockImplementation(async url => json(url === PLEDGE_API ? initialPledges : url === CASH_API ? initialCash : { ...initialRevenue, goal: config }));
   render(<Page />); await waitFor(() => expect(goal().getByText("$3,530,000.00")).toBeVisible());
-  fireEvent.click(screen.getByRole("button", { name: "Add cash received" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add contribution" }));
   expect(screen.getByRole("button", { name: "Refresh all dashboard sources" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Description or receipt reference"), { target: { value: "Additional receipt" } });
-  fireEvent.change(screen.getByLabelText("Cash received amount"), { target: { value: "1000" } });
+  fireEvent.change(screen.getByLabelText("Contribution amount"), { target: { value: "1000" } });
+  fireEvent.change(screen.getByLabelText("Receipt status"), { target: { value: "received" } });
   fireEvent.change(screen.getByLabelText("Receipt date"), { target: { value: "2026-10-18" } });
   fireEvent.change(screen.getByLabelText("Reason or source note"), { target: { value: "Separate receipt" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fetch.mockResolvedValueOnce(json({ goal: { ...config, fixedContributions: [...config.fixedContributions, { key: "extra", label: "Additional receipt", cents: 100000 }] } }));
-  fireEvent.click(screen.getByRole("button", { name: "Save cash entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save contribution" }));
   await waitFor(() => expect(goal().getByText("$3,531,000.00")).toBeVisible());
   expect(goal().getByText("$3,631,000.00")).toBeVisible(); expect(fetch).toHaveBeenCalledTimes(4);
   expect(fetch.mock.calls[3][0]).toBe(`${API}/manual-cash`);
+});
+
+it("reclassifies a manual item without changing either roll-up or refreshing NXT sources", async () => {
+  const item = { key: "separate", label: "Fictional separate contribution", cents: 100000, archived: false, origin: "manual", receivedDate: "2026-10-01", reason: "Previously entered" };
+  const makeGoal = (entry, revision) => ({ ...UNRESTRICTED_GOAL_CONFIG, fixedContributions: [entry],
+    manual: { revision, entries: [entry], history: [], historyCount: 0 } });
+  const config = makeGoal(item, "manual-one");
+  fetch.mockImplementation(async url => json(url === PLEDGE_API ? initialPledges : url === CASH_API ? initialCash : { ...initialRevenue, goal: config }));
+  render(<Page />);
+  await waitFor(() => expect(goal().getByText("$501,000.00")).toBeVisible());
+  const assertTotals = () => {
+    expect(goal().getByText("$501,000.00")).toBeVisible();
+    expect(goal().getByText("$601,000.00")).toBeVisible();
+    expect(goal().getByText("$5,999,000.00")).toBeVisible();
+  };
+  const statusAmount = label => goal().getByText(label).nextElementSibling.textContent;
+  expect(statusAmount("Manual status needs review")).toBe("$1,000.00");
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${item.label}` }));
+  fireEvent.change(screen.getByLabelText("Receipt status"), { target: { value: "expected" } });
+  fireEvent.change(screen.getByLabelText("Expected date (optional)"), { target: { value: "2026-12-01" } });
+  fireEvent.change(screen.getByLabelText("Reason or source note"), { target: { value: "Confirmed expected, separate from queries" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  const expected = { ...item, status: "expected", receivedDate: null, expectedDate: "2026-12-01" };
+  fetch.mockResolvedValueOnce(json({ goal: makeGoal(expected, "manual-two") }));
+  fireEvent.click(screen.getByRole("button", { name: "Save contribution" }));
+  await waitFor(() => expect(goal().queryByText("Manual status needs review")).not.toBeInTheDocument());
+  assertTotals();
+  expect(statusAmount("Received counted toward goal")).toBe("$500,000.00");
+  expect(statusAmount("Expected manual contributions")).toBe("$1,000.00");
+  expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({ revision: "manual-one", input: { key: item.key, status: "expected", receivedDate: "", expectedDate: "2026-12-01" } });
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${item.label}` }));
+  fireEvent.change(screen.getByLabelText("Receipt status"), { target: { value: "received" } });
+  fireEvent.change(screen.getByLabelText("Receipt date"), { target: { value: "2026-10-19" } });
+  fireEvent.change(screen.getByLabelText("Reason or source note"), { target: { value: "Receipt verified, still separate from queries" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  const received = { ...expected, status: "received", receivedDate: "2026-10-19", expectedDate: null };
+  fetch.mockResolvedValueOnce(json({ goal: makeGoal(received, "manual-three") }));
+  fireEvent.click(screen.getByRole("button", { name: "Save contribution" }));
+  await waitFor(() => expect(statusAmount("Expected manual contributions")).toBe("$0.00"));
+  expect(statusAmount("Received counted toward goal")).toBe("$501,000.00");
+  expect(goal().getByText("Cash counted toward goal").nextElementSibling).toHaveTextContent("$501,000.00");
+  expect(goal().getByText("$601,000.00")).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[4][1].body)).toMatchObject({ revision: "manual-two", input: { key: item.key, status: "received", receivedDate: "2026-10-19", expectedDate: "" } });
+  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch.mock.calls.slice(3).map(([url]) => url)).toEqual([`${API}/manual-cash`, `${API}/manual-cash`]);
 });
 
 const allButton = () => screen.getByRole("button", { name: "Refresh all dashboard sources" });
