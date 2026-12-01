@@ -18,6 +18,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function open() {
   render(<Panel report={report} snapshot={snapshot} />);
   fireEvent.click(await screen.findByRole("button", {name:"Record outcome",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach",exact:true}));
   return screen.getByRole("form", {name:"Record outcome for Fictional Avery"});
 }
 const select = name => fireEvent.click(screen.getByRole("radio", {name, exact:true}));

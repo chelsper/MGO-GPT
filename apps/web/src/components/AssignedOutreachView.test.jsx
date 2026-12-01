@@ -93,6 +93,7 @@ it("opens contact context before outcome entry and returns to the originating as
   mount(); fireEvent.click(await screen.findByRole("button", { name: "Open call details" }));
   expect(screen.getByRole("region", { name: "Current call details" })).toHaveTextContent("Do not call");
   expect(screen.getByRole("heading", { name: "Fictional Avery" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Fictional unsaved note" } });
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
@@ -104,6 +105,7 @@ it("opens contact context before outcome entry and returns to the originating as
 });
 it("saves locally and keeps the unfinished NXT update reachable without another call", async () => {
   mount(); fireEvent.click(await screen.findByRole("button", { name: "Start my next call" }));
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
   fireEvent.change(screen.getByLabelText("Next step"), { target: { value: "complete" } });
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Fictional completed conversation" } });
@@ -139,6 +141,7 @@ it("does not expose old saved work while the list reload is failing", async () =
 it("stops after uncertain NXT submission and keeps verification separate from new calls", async () => {
   submitUncertain = true;
   mount(); fireEvent.click(await screen.findByRole("button", { name: "Start my next call" }));
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
   fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Fictional completed conversation"}});

@@ -62,7 +62,7 @@ it("advances the guided queue only after the exact saved link is confirmed",asyn
   state.tasks.push({...state.tasks[0],events:[],id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});
   await open(true); await check(); confirm();
   fireEvent.click(screen.getByRole("button",{name:"Link existing action & next"}));
-  await screen.findByRole("form",{name:"Record outcome for Fictional Blake"});
+  await screen.findByRole("region",{name:"Choose outreach activity for Fictional Blake"});
   expect(requests).toHaveLength(2);
 });
 it("requires an appropriate follow-up date and stores it only in the link request",async()=>{
@@ -76,12 +76,15 @@ it("requires an appropriate follow-up date and stores it only in the link reques
   expect(requests[1]).toMatchObject({stage:"follow_up",nextDate:"2026-12-01"});
 });
 it("clears confirmation when the ID changes and preserves the original interaction draft",async()=>{
-  await open(); fireEvent.click(screen.getByRole("button",{name:"Back to interaction"}));
+  await open(); fireEvent.click(screen.getByRole("button",{name:"Change activity"}));
+  fireEvent.click(screen.getByRole("button",{name:"Record outreach"}));
   fireEvent.change(screen.getByLabelText("Notes"),{target:{value:"Unsaved original notes"}});
+  fireEvent.click(screen.getByRole("button",{name:"Change activity"}));
   fireEvent.click(screen.getByRole("button",{name:"Already recorded in NXT"}));
   await check(); confirm(); fireEvent.change(screen.getByLabelText(/NXT action system record ID/),{target:{value:"910"}});
   expect(screen.queryByRole("button",{name:"Link existing action",exact:true})).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:"Back to interaction"}));
+  fireEvent.click(screen.getByRole("button",{name:"Change activity"}));
+  fireEvent.click(screen.getByRole("button",{name:"Record outreach"}));
   expect(screen.getByLabelText("Notes")).toHaveValue("Unsaved original notes");
   expect(requests.map(b=>b.operation)).toEqual(["checkExisting"]);
 });

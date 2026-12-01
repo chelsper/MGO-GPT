@@ -9,10 +9,29 @@ Project Outreach extends explicitly shared Project Prospecting constituent lists
 3. Open Outreach assignments. Save the name/contact columns, project deadline, caller instructions and NXT action type. Changing the project deadline does not silently change existing assignments.
 4. Select people individually or in batches of up to 100, choose an active project member and due date, review, then confirm. Reassignments preserve history. One caller per constituent per project; different projects may have separate assignments.
 5. MGOs open Tasks and choose Start / continue my calls or View my assignments. The dedicated caller workspace shows only their own assignments and their unfinished NXT updates, even if the caller is also a manager. Review current NXT contact preferences before calling; saved query contact data may be stale. Blank restriction fields never imply permission.
-6. Record an outcome, actual date and notes. Choose completion or a follow-up date. Save outcome only keeps the result locally; Save & submit NXT action saves first and then attempts the NXT action using the recording user's own NXT connection and verified fundraiser ID.
+6. Start with **Record outreach**, **Already recorded in NXT**, or **No action needed**. Only the selected path's fields appear. For Record outreach, enter an outcome, actual date and notes, then choose completion or a follow-up date. Save outcome only keeps the result locally; Save & submit NXT action saves first and then attempts the NXT action using the recording user's own NXT connection and verified fundraiser ID.
 7. NXT confirmation is separate from outreach completion. An unsubmitted/unconfirmed action stays visible in Open outreach even if outreach is complete. Reopen recorded outcomes to submit a saved draft or verify an existing action. Verification never creates, resends or edits an action.
 
 ## Security and durability
+
+### Three-choice activity entry
+
+Each person's call details starts with three explicit choices, not a preselected
+interaction form. Selecting a choice only changes the display; even the existing
+action picker waits for an explicit lookup. **Change activity** returns to the
+choices, restores keyboard focus and keeps unsaved interaction notes, app-only
+reasons and existing-action selections for that person during this open session.
+Only the selected path's explicit save applies. Cancel warns before discarding
+unsaved work, including a hidden existing-action selection. A fresh choice screen
+alone does not raise an unsaved-work warning.
+
+Busy or unavailable assignments cannot switch into a new path. Pending NXT work
+still blocks existing-action links and app-only closures. An uncertain link keeps
+its recovery screen rather than offering a replacement outcome. The next person
+starts with fresh choices after the existing saved-result verification succeeds.
+Read-only MGO previews can navigate the same choices, but all data-entry, NXT
+lookup and save controls remain disabled. There are no schema, permission,
+assignment, NXT-write or provider-request changes in this display improvement.
 
 ### Personal priorities overview
 

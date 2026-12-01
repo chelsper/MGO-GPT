@@ -239,6 +239,9 @@ it.each([false,true])("shows guidance and practical instructions without manager
   expect(screen.queryByRole("combobox",{name:"Outreach details"})).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("How to complete this assignment"));
   expect(screen.getByText(/Manager guidance is not an outcome/)).toBeVisible();
+  expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"Record outreach",exact:true}));
   expect(screen.getByLabelText("Notes")).toHaveValue("");
+  if (preview) expect(screen.getByLabelText("Notes")).toBeDisabled();
   expect(requests).toEqual([]);
 });

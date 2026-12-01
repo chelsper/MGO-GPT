@@ -100,11 +100,12 @@ async function start() {
   fireEvent.click(
     await screen.findByRole("button", { name: "Start my next call" }),
   );
-  return screen.findByRole("form", {
-    name: "Record outcome for Fictional Blake",
+  return screen.findByRole("region", {
+    name: "Choose outreach activity for Fictional Blake",
   });
 }
 function fill(nextDate = "") {
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   fireEvent.click(screen.getByRole("radio", { name: "Contact issue" }));
   if (nextDate)
     fireEvent.change(screen.getByLabelText("Follow-up date"), {
@@ -123,7 +124,7 @@ it("opens the Tasks shortcut once using saved priority, keeps contact warnings a
   state.canManage = true;
   const handled = vi.fn();
   render(<StrictMode><Panel report={report} snapshot={snapshot} startCalls onStartCallsHandled={handled} /></StrictMode>);
-  await screen.findByRole("form", { name: "Record outcome for Fictional Blake" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Blake" });
   await waitFor(() => expect(screen.getByRole("heading", { name: "Fictional Blake" })).toHaveFocus());
   expect(screen.getByText(/Review contact restrictions: Do not call/)).toBeInTheDocument();
   expect(screen.getByText("Outreach setup", {exact:true})).not.toBeVisible();
@@ -155,7 +156,7 @@ it("ignores other callers and resumes from saved outcomes rather than the first 
   state.tasks[1].assigneeId = 9;
   state.tasks.unshift({ ...structuredClone(state.tasks[0]), id:"44444444-4444-4444-8444-444444444444", stage:"complete" });
   render(<Panel report={report} snapshot={snapshot} startCalls />);
-  await screen.findByRole("form", { name: "Record outcome for Fictional Avery" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Avery" });
   expect(screen.queryByRole("heading", { name: "Fictional Blake" })).not.toBeInTheDocument();
   expect(requests).toHaveLength(0);
 });
@@ -193,7 +194,7 @@ it("waits for query refresh and matching saved revisions before opening the shor
   expect(handled).not.toHaveBeenCalled();
   expect(screen.queryByRole("region", { name: "Guided call workspace" })).not.toBeInTheDocument();
   view.rerender(<Panel report={report} snapshot={snapshot} startCalls onStartCallsHandled={handled} />);
-  await screen.findByRole("form", { name: "Record outcome for Fictional Blake" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Blake" });
   expect(handled).toHaveBeenCalledTimes(1);
   expect(requests).toHaveLength(0);
 });
@@ -207,7 +208,7 @@ it.each(["failed read", "stale revision", "stale snapshot"])("does not open or c
   expect(screen.queryByRole("region", { name: "Guided call workspace" })).not.toBeInTheDocument();
   get = null;
   fireEvent.click(screen.getByRole("button", { name: "Reload saved status", exact:true }));
-  await screen.findByRole("form", { name: "Record outcome for Fictional Blake" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Blake" });
   expect(handled).toHaveBeenCalledTimes(1);
   expect(requests).toHaveLength(0);
 });
@@ -244,7 +245,7 @@ it("uses only the caller's queue despite project overview and search filters", a
   });
   fireEvent.click(startButton);
   expect(
-    screen.getByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.getByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
   expect(screen.getByLabelText("Find a person or caller")).toHaveValue("Blake");
@@ -267,14 +268,14 @@ it("waits for the saved read before advancing and double-clicks save only once",
   fireEvent.click(save);
   await waitFor(() => expect(resolveRead).toBeTypeOf("function"));
   expect(
-    screen.queryByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.queryByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).not.toBeInTheDocument();
   resolveRead();
-  await screen.findByRole("form", {
-    name: "Record outcome for Fictional Avery",
+  await screen.findByRole("region", {
+    name: "Choose outreach activity for Fictional Avery",
   });
   expect(requests.map((r) => r.operation)).toEqual(["record"]);
-  expect(screen.getByLabelText("Notes")).toHaveValue("");
+  expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
   expect(
     screen.getByRole("heading", { name: "Fictional Avery" }),
   ).toHaveFocus();
@@ -283,8 +284,8 @@ it("saves then submits exactly one NXT action before advancing", async () => {
   await start();
   fill();
   fireEvent.click(screen.getByRole("button", { name: "Save, submit & next" }));
-  await screen.findByRole("form", {
-    name: "Record outcome for Fictional Avery",
+  await screen.findByRole("region", {
+    name: "Choose outreach activity for Fictional Avery",
   });
   expect(requests.map((r) => r.operation)).toEqual(["record", "submit"]);
   expect(requests[1].eventId).toBe(requests[0].result.eventId);
@@ -354,8 +355,8 @@ it("stops on uncertain NXT response and requires exact verification then explici
   fireEvent.click(
     screen.getByRole("button", { name: "Continue to next person" }),
   );
-  await screen.findByRole("form", {
-    name: "Record outcome for Fictional Avery",
+  await screen.findByRole("region", {
+    name: "Choose outreach activity for Fictional Avery",
   });
   expect(requests.map((r) => r.operation)).toEqual([
     "record",
@@ -385,8 +386,8 @@ it("recovers a lost local-save response without repeating the record", async () 
   });
   await waitFor(() => expect(next).toBeEnabled());
   fireEvent.click(next);
-  await screen.findByRole("form", {
-    name: "Record outcome for Fictional Avery",
+  await screen.findByRole("region", {
+    name: "Choose outreach activity for Fictional Avery",
   });
   expect(requests).toHaveLength(1);
 });
@@ -412,8 +413,8 @@ it("preserves form data and event ID when a save fails without a persisted resul
   fireEvent.click(
     screen.getByRole("button", { name: "Save & next (local only)" }),
   );
-  await screen.findByRole("form", {
-    name: "Record outcome for Fictional Avery",
+  await screen.findByRole("region", {
+    name: "Choose outreach activity for Fictional Avery",
   });
   expect(requests[1].result.eventId).toBe(requests[0].result.eventId);
 });
@@ -428,7 +429,7 @@ it("does not advance when a successful save cannot be reloaded", async () => {
   );
   await screen.findByRole("alert");
   expect(
-    screen.queryByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.queryByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).not.toBeInTheDocument();
   get = null;
   fireEvent.click(
@@ -525,7 +526,7 @@ it("holds a successful acknowledgement when the persisted result differs", async
     screen.getByRole("button", { name: "Continue to next person" }),
   ).toBeDisabled();
   expect(
-    screen.queryByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.queryByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).not.toBeInTheDocument();
   expect(requests).toHaveLength(1);
 });
@@ -563,7 +564,7 @@ it("offers a rejected unsaved call again after reload and cancel", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Start my next call" }));
   expect(
-    screen.getByRole("form", { name: "Record outcome for Fictional Blake" }),
+    screen.getByRole("region", { name: "Choose outreach activity for Fictional Blake" }),
   ).toBeInTheDocument();
   expect(screen.getByText("0 handled this session")).toBeInTheDocument();
   expect(requests).toHaveLength(1);
@@ -646,9 +647,9 @@ it("counts a recovered saved outcome as handled when returning directly to the l
     screen.queryByText(/paused after an unconfirmed save/),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Resume my calls" }));
-  await screen.findByRole("form", { name: "Record outcome for Fictional Avery" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Avery" });
   expect(
-    screen.getByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.getByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).toBeInTheDocument();
   expect(screen.getByText("1 handled this session")).toBeInTheDocument();
   expect(requests).toHaveLength(1);
@@ -676,7 +677,7 @@ it("pauses ambiguous save attempts without counting them as handled", async () =
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Start my next call" }));
   expect(
-    screen.getByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.getByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).toBeInTheDocument();
   expect(screen.getByText("0 handled this session")).toBeInTheDocument();
   expect(requests).toHaveLength(1);
@@ -727,7 +728,7 @@ it("offers newly reloaded work after the session queue was exhausted", async () 
   ).not.toBeInTheDocument();
   fireEvent.click(next);
   expect(
-    screen.getByRole("form", { name: "Record outcome for Fictional Avery" }),
+    screen.getByRole("region", { name: "Choose outreach activity for Fictional Avery" }),
   ).toBeInTheDocument();
   expect(requests).toHaveLength(1);
 });
@@ -757,7 +758,7 @@ it("restores today's summary after returning and resumes without repeating a sam
   view.unmount();
   render(<Panel report={report} snapshot={snapshot} />);
   fireEvent.click(await screen.findByRole("button", { name: "Resume my calls" }));
-  await screen.findByRole("form", { name: "Record outcome for Fictional Avery" });
+  await screen.findByRole("region", { name: "Choose outreach activity for Fictional Avery" });
   expect(requests).toHaveLength(0);
 });
 it.each(["reassigned", "read failure", "completed"])("reloads saved assignments before resuming after %s", async scenario => {
