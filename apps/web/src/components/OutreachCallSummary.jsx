@@ -31,7 +31,7 @@ export default function OutreachCallSummary({ summary, today, busy, onReview }) 
       <ul className={styles.summaryList}>
         {entries.slice(0, limit).map(({ task, event }) => <li key={event.id}>
           <div><strong>{task.name}</strong><span>{OUTREACH_OUTCOMES[event.result.outcome] || "Saved outcome"} / {event.result.actionDate}</span>
-            <span>{event.state === "confirmed" ? "Confirmed in NXT" : event.state === "draft" ? "Saved in app only" : "Awaiting verification"}</span>
+            <span>{event.result.source === "nxt_existing" ? "Existing NXT action linked" : event.state === "confirmed" ? "Confirmed in NXT" : event.state === "draft" ? "Saved in app only" : "Awaiting verification"}</span>
             {event.result.stage === "follow_up" && event.result.nextDate && <span>Follow-up: {event.result.nextDate}</span>}
           </div>
           <button disabled={busy} onClick={e => onReview(task.id, e.currentTarget)}>Review<span className={styles.srOnly}> saved outcomes for {task.name}</span></button>

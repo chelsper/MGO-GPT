@@ -8,6 +8,7 @@ import { listError } from "@/app/api/utils/listConfigurations";
 import { projectTagSnapshot } from "@/app/api/utils/projectProspectingTags";
 import { createProjectOutreachStore } from "@/app/api/utils/projectOutreachStore";
 import { submitOutreachAction } from "@/app/api/utils/projectOutreachActions";
+import { existingOutreachAction } from "@/app/api/utils/projectOutreachExistingAction";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { isMgoRole, canManageWorkspaceRole } from "@/utils/workspaceRoles";
 
@@ -68,6 +69,8 @@ export async function POST(request, { params }) {
       guidance: ["taskId", "version", "guidance", "settingsVersion", "snapshotAt"],
       submit: ["eventId", "confirm"],
       verify: ["eventId", "actionId"],
+      checkExisting: ["taskId", "version", "settingsVersion", "snapshotAt", "actionId"],
+      linkExisting: ["taskId", "version", "settingsVersion", "snapshotAt", "actionId", "eventId", "fingerprint", "outcome", "stage", "nextDate", "confirm"],
     };
     if (
       !body ||
@@ -84,6 +87,10 @@ export async function POST(request, { params }) {
     if (["instructions", "guidance"].includes(body.operation) && !canManageWorkspaceRole(context.user.role))
       throw listError("Only project managers can edit outreach instructions.", 403);
     const state = await projectTagSnapshot(context);
+    if (["checkExisting", "linkExisting"].includes(body.operation)) {
+      return listResponse(await existingOutreachAction(context, state, store, body,
+        getStandingsPeriods().asOf, body.operation === "linkExisting"));
+    }
     if (body.operation === "submit" || body.operation === "verify") {
       if (body.operation === "submit" && body.confirm !== true)
         throw listError("Confirm submission of this saved outcome to NXT.");

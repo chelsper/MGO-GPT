@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   state: vi.fn(),
   submit: vi.fn(),
+  existing: vi.fn(),
   store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn(), instructions: vi.fn(), guidance: vi.fn() },
 }));
 vi.mock("@/app/api/utils/constituentListContext", async (original) => ({
@@ -19,6 +20,7 @@ vi.mock("@/app/api/utils/projectOutreachActions", () => ({
   submitOutreachAction: mocks.submit,
 }));
 import { GET, POST } from "./route";
+vi.mock("@/app/api/utils/projectOutreachExistingAction", () => ({ existingOutreachAction: mocks.existing }));
 const params = { params: { listKey: "list-fictional-outreach" } };
 const request = (body, origin = "https://app.test") =>
   new Request(
@@ -38,8 +40,21 @@ beforeEach(() => {
   mocks.state.mockResolvedValue({});
   mocks.store.read.mockResolvedValue({ tasks: [] });
   mocks.submit.mockResolvedValue({ state: "confirmed" });
+  mocks.existing.mockResolvedValue({ action: { id: "909" } });
 });
 describe("outreach endpoint boundaries", () => {
+  it.each(["checkExisting", "linkExisting"])("routes %s separately with strict access and input boundaries",async operation=>{
+    expect((await POST(request({operation}),params)).status).toBe(200);
+    expect(mocks.existing).toHaveBeenCalledWith(expect.anything(),{},mocks.store,expect.objectContaining({operation}),expect.any(String),operation==="linkExisting");
+    expect(mocks.submit).not.toHaveBeenCalled();
+    mocks.existing.mockClear();
+    for(const patch of [{actorId:99},{notes:"forged"},{revision:"stale"},{payload:{}}])
+      expect((await POST(request({operation,...patch}),params)).status).toBeGreaterThanOrEqual(400);
+    expect((await POST(request({operation},"https://other.test"),params)).status).toBe(403);
+    mocks.context.mockResolvedValue({user:{id:8,role:"executive"},report:{revision:"r1"}});
+    expect((await POST(request({operation}),params)).status).toBe(403);
+    expect(mocks.existing).not.toHaveBeenCalled();
+  });
   it("reads saved results without NXT and rechecks authorization", async () => {
     const response = await GET(new Request("https://app.test"), params);
     expect(response.status).toBe(200);

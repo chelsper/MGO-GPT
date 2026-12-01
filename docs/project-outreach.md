@@ -207,7 +207,45 @@ Both operations recheck explicit active project access, caller ownership, task r
 
 The additive startup migration adds nullable `project_outreach_tasks.no_action_needed` JSONB. Existing rows are unchanged. Closure records reason, actor, timestamp and previous stage there; closure and reopening also append to `project_outreach_audits` in the same transaction. An audit failure rolls back the status change. Stale or duplicate requests are refused with 409 rather than replayed. The UI disables repeat writes and advances only after reloading the exact saved disposition; uncertain responses require a saved-status reload. No automatic resubmission is added.
 
-This is not yet an "already recorded in NXT" linking feature. Use the existing receipt verification workflow for previously submitted app actions.
+Use **Already recorded in NXT** for interactions entered directly in NXT, as described below. Use the existing receipt verification workflow for previously submitted app actions.
+
+## Already recorded in NXT
+
+In call details, the signed-in assigned caller can enter an existing **action system
+record ID** and choose **Check existing action**. This is a manual, bounded lookup,
+not a scan or background sync. No NXT write occurs. Their own NXT connection and
+directly verified active fundraiser mapping are required; names, shared reporting
+credentials and workspace previews cannot substitute for that identity.
+
+The check requires the same constituent, completed status, valid non-future action
+and completion dates, and the caller among the credited fundraisers. The caller
+reviews the original date, category, type and notes, selects the actual outcome
+and an app-only next step, then explicitly confirms that the interaction belongs
+to this project. No project relationship is inferred from a fundraiser or date
+alone. Missing action details fail closed. This first version needs the action ID;
+it does not yet offer a recent-action picker.
+
+**Link existing action** rereads NXT and rejects changed details using a server
+fingerprint. Persisted access, sharing, assignment ownership, task/settings/report
+revisions and current query membership are rechecked. Completed or app-only-closed
+tasks, missing query members and any unconfirmed outcome block a new link. An
+action carrying the app's outreach reference must use existing receipt recovery,
+not this path. Managers cannot link on another caller's behalf.
+
+The additive `project_outreach_action_links` table has a unique app-origin/action-ID
+key and a unique event reference. Transactional locking serializes competing links
+across projects; existing app-submitted event action IDs are also checked. Linking
+inserts one confirmed event, preserves the checked NXT details as a snapshot,
+updates the assignment's stage/due date and records an audit atomically. Audit or
+uniqueness failure rolls everything back. No NXT create receipt, action, message,
+follow-up action, portfolio assignment or notification is created or modified.
+
+The UI advances only after the exact link is present in reloaded saved status.
+An uncertain save stops for a status reload and explicit continuation; it never
+automatically retries. Linked events are labeled **Existing NXT action linked**
+and keep their original interaction date. The link is a checked-at-link-time
+snapshot, not continuous synchronization of later NXT edits or deletions. The
+existing app submission and exact receipt-verification workflow is unchanged.
 
 ## Manager instructions and person-specific guidance
 
