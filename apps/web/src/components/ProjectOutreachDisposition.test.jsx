@@ -29,22 +29,31 @@ async function open(callerMode = false) {
   fireEvent.click(screen.getByRole("button", {name: "No action needed", exact: true}));
   return screen.getByRole("form", {name: "No action needed for Fictional Avery"});
 }
-const reason = () => screen.getByLabelText("Reason no action is needed");
+const reason = () => screen.getByRole("textbox", {name:/^(Additional notes \(optional\)|Explanation \(required\))$/});
+const chooseReason = name => fireEvent.click(screen.getByRole("radio", {name,exact:true}));
 const chooseStatus = status => fireEvent.change(screen.getByLabelText("Status"), {target:{value:status}});
 
 it("requires a reason, saves only a local disposition, and keeps a separate discoverable closed view", async () => {
   const form = await open();
   const save = within(form).getByRole("button", {name:"Save no action needed (app only)"});
   expect(save).toBeDisabled();
+  expect(screen.getAllByRole("radio").every(radio => !radio.checked)).toBe(true);
+  expect(screen.getByRole("radio", {name:"Already handled",exact:true})).toHaveFocus();
   expect(within(form).queryByLabelText("Interaction date")).not.toBeInTheDocument();
   expect(within(form).queryByLabelText(/contact preferences/)).not.toBeInTheDocument();
+  chooseReason("Other");
+  expect(reason()).toBeRequired();
   fireEvent.change(reason(), {target:{value:"   "}});
   expect(save).toBeDisabled();
-  fireEvent.change(reason(), {target:{value:"  Already handled by another team  "}});
+  expect(screen.getByText("Explain why no action is needed when choosing Other.")).toBeInTheDocument();
+  chooseReason("Assigned to another team");
+  expect(reason()).not.toBeRequired();
+  fireEvent.change(reason(), {target:{value:"  The fictional project team is handling this.  "}});
+  expect(requests).toEqual([]);
   fireEvent.click(save);
   await waitFor(() => expect(screen.queryByRole("form", {name:"No action needed for Fictional Avery"})).not.toBeInTheDocument());
   expect(requests).toEqual([{
-    operation:"closeWithoutAction",taskId:saved.tasks[0].id,version:1,reason:"Already handled by another team",
+    operation:"closeWithoutAction",taskId:saved.tasks[0].id,version:1,reason:"Assigned to another team\n\nThe fictional project team is handling this.",
     settingsVersion:1,snapshotAt:snapshot.generatedAt,revision:report.revision,
   }]);
   expect(state.tasks[0].events).toEqual([]);
@@ -52,7 +61,7 @@ it("requires a reason, saves only a local disposition, and keeps a separate disc
   chooseStatus("complete");
   expect(screen.queryByRole("heading", {name:"Fictional Avery",exact:true})).not.toBeInTheDocument();
   chooseStatus("no_action_needed");
-  expect(screen.getByText("Already handled by another team")).toBeInTheDocument();
+  expect(screen.getByText("Assigned to another team The fictional project team is handling this.")).toBeInTheDocument();
   expect(screen.getByText(/Saved by Fictional Caller/)).toBeInTheDocument();
   expect(screen.getByText(/Saved by Fictional Caller/)).toHaveTextContent("Nov 20, 2026, 10:00 AM EST");
   expect(screen.getByRole("button", {name:"Reopen assignment"})).toBeEnabled();
@@ -64,7 +73,7 @@ it("advances guided calling only after the exact saved disposition is reloaded",
   render(<Panel report={report} snapshot={snapshot} callerMode />);
   fireEvent.click((await screen.findAllByRole("button", {name:"Open call details",exact:true}))[0]);
   fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
-  fireEvent.change(reason(), {target:{value:"No outreach appropriate"}});
+  chooseReason("Not appropriate now");
   fireEvent.click(screen.getByRole("button", {name:"Save no action needed & next"}));
   await screen.findByRole("region", {name:"Choose outreach activity for Fictional Blake"});
   expect(requests.map(item => item.operation)).toEqual(["closeWithoutAction"]);
@@ -97,6 +106,7 @@ it.each(["draft","processing","review"])("does not hide a %s NXT action with an 
 it("does not advance or resubmit on an acknowledged but unverified closure", async () => {
   reply = () => Response.json({id:saved.tasks[0].id});
   await open(true);
+  chooseReason("Other");
   fireEvent.change(reason(), {target:{value:"Not needed"}});
   fireEvent.click(screen.getByRole("button", {name:"Save no action needed & next"}));
   expect(await screen.findByRole("alert")).toHaveTextContent(/saved status changed/);
@@ -107,10 +117,12 @@ it("does not advance or resubmit on an acknowledged but unverified closure", asy
 it("keeps the reason and prevents automatic retries after an uncertain response", async () => {
   reply = () => { throw new Error("Change may still be finishing. Reload saved outreach."); };
   await open();
+  chooseReason("Other");
   fireEvent.change(reason(), {target:{value:"Needs no outreach"}});
   fireEvent.click(screen.getByRole("button", {name:"Save no action needed (app only)"}));
   await screen.findByRole("alert");
   expect(reason()).toHaveValue("Needs no outreach");
+  expect(screen.getByRole("radio", {name:"Other",exact:true})).toBeChecked();
   expect(screen.getByRole("button", {name:"Save no action needed (app only)"})).toBeDisabled();
   expect(requests).toHaveLength(1);
 });
@@ -118,6 +130,7 @@ it("keeps the reason and prevents automatic retries after an uncertain response"
 it("preserves unsaved interaction details when switching modes and does nothing on cancel", async () => {
   vi.spyOn(window,"confirm").mockReturnValue(true);
   await open();
+  chooseReason("Duplicate outreach");
   fireEvent.change(reason(), {target:{value:"Reason draft"}});
   fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
   fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
@@ -125,6 +138,8 @@ it("preserves unsaved interaction details when switching modes and does nothing 
   fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
   fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
   expect(reason()).toHaveValue("Reason draft");
+  expect(screen.getByRole("radio", {name:"Duplicate outreach",exact:true})).toBeChecked();
+  expect(screen.getByRole("radio", {name:"Duplicate outreach",exact:true})).toHaveFocus();
   fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
   fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
   expect(screen.getByLabelText("Notes")).toHaveValue("Interaction draft");
@@ -136,6 +151,7 @@ it("disables duplicate clicks while the local save is in progress", async () => 
   let finish;
   reply = () => new Promise(resolve => { finish = resolve; });
   await open();
+  chooseReason("Not appropriate now");
   fireEvent.change(reason(), {target:{value:"Not appropriate"}});
   const save = screen.getByRole("button", {name:"Save no action needed (app only)"});
   fireEvent.click(save);
@@ -154,8 +170,73 @@ it("keeps another caller's read-only preview unable to close or reopen assignmen
   render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={8} />);
   fireEvent.click(await screen.findByRole("button", {name:"Preview call details"}));
   fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
-  expect(screen.getByLabelText("Reason no action is needed")).toBeDisabled();
+  expect(reason()).toBeDisabled();
+  for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
   expect(screen.getByRole("button", {name:"Save no action needed & next"})).toBeDisabled();
   expect(screen.queryByRole("button", {name:"Reopen assignment"})).not.toBeInTheDocument();
+  expect(requests).toEqual([]);
+});
+
+it.each(["Already handled", "Duplicate outreach", "Assigned to another team", "Not appropriate now"])("saves %s without requiring notes and without an NXT operation", async label => {
+  await open();
+  chooseReason(label);
+  expect(reason()).not.toBeRequired();
+  expect(reason()).toHaveValue("");
+  expect(requests).toEqual([]);
+  const save = screen.getByRole("button", {name:"Save no action needed (app only)"});
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() => expect(screen.queryByRole("form", {name:"No action needed for Fictional Avery"})).not.toBeInTheDocument());
+  expect(requests).toEqual([expect.objectContaining({operation:"closeWithoutAction",reason:label})]);
+  expect(state.tasks[0].noActionNeeded.reason).toBe(label);
+  expect(state.tasks[0].events).toEqual([]);
+});
+
+it("saves an Other explanation verbatim apart from outer whitespace", async () => {
+  await open(); chooseReason("Other");
+  fireEvent.change(reason(), {target:{value:"  Fictional explanation.\nAdditional detail.  "}});
+  fireEvent.click(screen.getByRole("button", {name:"Save no action needed (app only)"}));
+  await waitFor(() => expect(screen.queryByRole("form", {name:"No action needed for Fictional Avery"})).not.toBeInTheDocument());
+  expect(requests).toEqual([expect.objectContaining({operation:"closeWithoutAction",reason:"Other\n\nFictional explanation.\nAdditional detail."})]);
+});
+
+it("preserves notes when changing reasons and blocks an oversized combined reason without truncating", async () => {
+  await open(); chooseReason("Other");
+  const notes = "x".repeat(2000 - "Other\n\n".length);
+  fireEvent.change(reason(), {target:{value:notes}});
+  const save = screen.getByRole("button", {name:"Save no action needed (app only)"});
+  expect(save).toBeEnabled();
+  chooseReason("Assigned to another team");
+  expect(reason()).toHaveValue(notes);
+  expect(reason()).toHaveAttribute("aria-invalid", "true");
+  expect(reason()).toHaveAccessibleDescription(/Shorten the notes/);
+  expect(save).toBeDisabled(); fireEvent.click(save);
+  expect(requests).toEqual([]);
+  chooseReason("Other");
+  expect(reason()).toHaveValue(notes);
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() => expect(screen.queryByRole("form", {name:"No action needed for Fictional Avery"})).not.toBeInTheDocument());
+  expect(requests[0].reason).toBe(`Other\n\n${notes}`);
+  expect(requests[0].reason).toHaveLength(2000);
+});
+
+it("does not accept notes without a selected reason or save when the form is submitted", async () => {
+  const form = await open();
+  fireEvent.change(reason(), {target:{value:"Fictional note"}});
+  expect(screen.getByRole("button", {name:"Save no action needed (app only)"})).toBeDisabled();
+  fireEvent.submit(form);
+  chooseReason("Duplicate outreach");
+  fireEvent.submit(form);
+  expect(requests).toEqual([]);
+});
+
+it("warns before discarding a reason-only draft and keeps it when cancel is declined", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  await open(); chooseReason("Duplicate outreach");
+  expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(false);
+  fireEvent.click(screen.getByRole("button", {name:"Cancel",exact:true}));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByRole("radio", {name:"Duplicate outreach",exact:true})).toBeChecked();
   expect(requests).toEqual([]);
 });

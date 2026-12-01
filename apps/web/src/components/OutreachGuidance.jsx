@@ -11,7 +11,7 @@ export function CallerInstructions({ instructions }) {
       <ol className={styles.instructionSteps}>
         <li>Read this person's outreach details and check current NXT contact preferences before contacting them.</li>
         <li>Choose <strong>Record outreach</strong> to enter what actually happened, the date, notes, and any follow-up date. Manager guidance is not an outcome.</li>
-        <li>If you already entered the interaction in NXT, choose <strong>Already recorded in NXT</strong> to find and link it without creating another action. If no outreach is needed, choose <strong>No action needed</strong> and give an app-only reason instead of recording a call.</li>
+        <li>If you already entered the interaction in NXT, choose <strong>Already recorded in NXT</strong> to find and link it without creating another action. If no outreach is needed, choose <strong>No action needed</strong>, select a quick reason and add notes if helpful. Other requires an explanation. This closes only the app assignment instead of recording a call.</li>
         <li><strong>Save, submit &amp; next</strong> also submits an NXT action. <strong>Save &amp; next (local only)</strong> keeps an outcome in the app for later submission. If an NXT update is unconfirmed, verify the saved action; do not create another one.</li>
       </ol>
     </details>

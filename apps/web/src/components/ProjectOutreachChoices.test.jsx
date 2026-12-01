@@ -49,7 +49,7 @@ it("starts with three clear choices and no preselected form or provider request"
   }
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("Reason no action is needed")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", {name:"Reason no action is needed"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"Show my recent NXT actions"})).not.toBeInTheDocument();
   expect(screen.getByRole("region", {name:"Current call details"})).toHaveTextContent("Fictional test only.");
   expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(true);
@@ -65,15 +65,16 @@ it.each(["Record outreach", "Already recorded in NXT", "No action needed"])("ope
   if (name === "Record outreach") {
     expect(screen.getByRole("radio", {name:"Reached",exact:true})).toHaveFocus();
     expect(screen.getByLabelText("Notes")).toBeVisible();
-    expect(screen.queryByLabelText("Reason no action is needed")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", {name:"Reason no action is needed"})).not.toBeInTheDocument();
   } else if (name === "No action needed") {
-    expect(screen.getByLabelText("Reason no action is needed")).toHaveFocus();
+    expect(screen.getByRole("radio", {name:"Already handled",exact:true})).toHaveFocus();
+    expect(screen.getByLabelText("Additional notes (optional)")).toBeVisible();
     expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Interaction date")).not.toBeInTheDocument();
   } else {
     expect(screen.getByRole("button", {name:"Show my recent NXT actions"})).toHaveFocus();
     expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Reason no action is needed")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", {name:"Reason no action is needed"})).not.toBeInTheDocument();
   }
   change();
   expect(screen.getByRole("button", {name,exact:true})).toHaveFocus();
@@ -84,7 +85,8 @@ it.each(["Record outreach", "Already recorded in NXT", "No action needed"])("ope
 it("retains separate drafts and submits only the explicitly selected path", async () => {
   await open(); fillRecord(); change();
   choose("No action needed");
-  fireEvent.change(screen.getByLabelText("Reason no action is needed"), {target:{value:"Unsaved app-only reason"}});
+  fireEvent.click(screen.getByRole("radio", {name:"Other",exact:true}));
+  fireEvent.change(screen.getByLabelText("Explanation (required)"), {target:{value:"Unsaved app-only reason"}});
   change(); await checkExisting();
   fireEvent.change(screen.getByLabelText("Recorded interaction outcome"), {target:{value:"voicemail"}});
   fireEvent.click(screen.getByLabelText(/I reviewed the action/));
@@ -93,7 +95,8 @@ it("retains separate drafts and submits only the explicitly selected path", asyn
   expect(screen.getByRole("radio", {name:"Reached",exact:true})).toBeChecked();
   expect(screen.getByLabelText(/I reviewed contact preferences/)).toBeChecked();
   change(); choose("No action needed");
-  expect(screen.getByLabelText("Reason no action is needed")).toHaveValue("Unsaved app-only reason");
+  expect(screen.getByLabelText("Explanation (required)")).toHaveValue("Unsaved app-only reason");
+  expect(screen.getByRole("radio", {name:"Other",exact:true})).toBeChecked();
   change(); choose("Already recorded in NXT");
   expect(screen.getByRole("heading", {name:"Fictional completed call"})).toHaveFocus();
   expect(screen.getByLabelText("Recorded interaction outcome")).toHaveValue("voicemail");
@@ -112,7 +115,8 @@ it.each(["record", "reason", "existing"])("warns before leaving a hidden %s draf
   if (kind === "record") fillRecord();
   if (kind === "reason") {
     choose("No action needed");
-    fireEvent.change(screen.getByLabelText("Reason no action is needed"), {target:{value:"Fictional reason"}});
+    fireEvent.click(screen.getByRole("radio", {name:"Other",exact:true}));
+    fireEvent.change(screen.getByLabelText("Explanation (required)"), {target:{value:"Fictional reason"}});
   }
   if (kind === "existing") await checkExisting();
   change();
@@ -140,7 +144,8 @@ it("allows all three read-only previews but no data entry, provider lookups or w
   expect(screen.getByLabelText(/NXT action system record ID/)).toBeDisabled();
   expect(screen.getByRole("button", {name:"Check existing action"})).toBeDisabled();
   change(); choose("No action needed");
-  expect(screen.getByLabelText("Reason no action is needed")).toBeDisabled();
+  expect(screen.getByLabelText("Additional notes (optional)")).toBeDisabled();
+  for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
   expect(screen.getByRole("button", {name:"Save no action needed & next"})).toBeDisabled();
   expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(true);
   expect(requests).toEqual([]);
