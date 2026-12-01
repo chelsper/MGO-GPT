@@ -14,6 +14,7 @@ import {
 } from "@/utils/projectOutreach";
 import { validActionDate } from "@/utils/actionEntryOptions";
 import { validateOutreachGuidance, normalizeGuidance } from "@/utils/outreachGuidance";
+import { validateExistingActionRequest } from "@/utils/outreachExistingAction";
 
 const managerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['admin','advancement_services','reviewer','advancement_admin']`;
 const writerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['mgo','admin','advancement_services','reviewer','advancement_admin']`;
@@ -41,7 +42,7 @@ export function createProjectOutreachStore(db = sql) {
     c,
     text,
     values,
-    { manager = false, snapshotKey = "", otherUserId = null } = {},
+    { manager = false, snapshotKey = "", otherUserId = null, actionId = null } = {},
   ) {
     if (manager ? !canManageWorkspaceRole(c.user.role) : !canWrite(c.user))
       throw listError("This account cannot change project outreach.", 403);
@@ -62,6 +63,7 @@ export function createProjectOutreachStore(db = sql) {
           "SELECT report_key FROM report_snapshots_cache WHERE report_key=$1 FOR SHARE",
           [snapshotKey],
         ),
+        ...(actionId ? [query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`outreach-link:${c.origin}:${actionId}`])] : []),
         query(
           `WITH allowed AS (${access} AND ${manager ? managerRole : writerRole}) ${text}`,
           [...lockValues, ...values],
@@ -69,8 +71,25 @@ export function createProjectOutreachStore(db = sql) {
       ],
       { isolationLevel: "ReadCommitted" },
     );
-    if (!result[3]?.length) throw changed();
-    return result[3][0];
+    const saved = result.at(-1);
+    if (!saved?.length) throw changed();
+    return saved[0];
+  }
+  const existingEligible = `SELECT t.* FROM project_outreach_tasks t
+    WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.assignee_id=$3::bigint
+      AND t.revision=$6::integer AND t.stage<>'complete' AND t.no_action_needed IS NULL
+      AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
+      AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
+      AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
+      AND NOT EXISTS(SELECT 1 FROM project_outreach_events WHERE task_id=t.id AND state<>'confirmed')
+      AND NOT EXISTS(SELECT 1 FROM project_outreach_action_links WHERE origin=$2 AND action_id=$11)
+      AND NOT EXISTS(SELECT 1 FROM project_outreach_events e JOIN project_outreach_tasks other ON other.id=e.task_id
+        WHERE other.origin=$2 AND e.action_id=$11)`;
+  function existingValues(state, body) {
+    const error = validateExistingActionRequest(body);
+    if (error) throw listError(error);
+    if (state.identity.error || !state.snapshot?.generatedAt || body.snapshotAt !== state.snapshot.generatedAt) throw changed();
+    return [body.taskId, body.version, state.identity.ids, state.keys.snapshot, body.snapshotAt, body.settingsVersion, body.actionId];
   }
   async function changeDisposition(c, state, body, reopen) {
     const error = validateOutreachDisposition(body, reopen);
@@ -110,6 +129,37 @@ export function createProjectOutreachStore(db = sql) {
       : "No action needed saved in the app only. No call or NXT action was recorded." };
   }
   return {
+    async existingActionTarget(c, state, body) {
+      if (!canWrite(c.user)) throw listError("Only the assigned caller can link an action.", 403);
+      const [target] = await query(`WITH allowed AS (${access} AND ${writerRole}) ${existingEligible}`,
+        [...base(c), ...existingValues(state, body)]);
+      if (!target) throw listError("This assignment changed, has unfinished NXT updates, or the action is already linked. Reload saved outreach; no replacement action is needed.", 409);
+      return target;
+    },
+    async linkExistingAction(c, state, body, checked) {
+      const error = validateExistingActionRequest(body, true);
+      if (error) throw listError(error);
+      const a = checked.action;
+      if (body.actionId !== a.id || body.fingerprint !== checked.fingerprint) throw changed();
+      const result = { eventId: body.eventId, taskId: body.taskId, version: body.version,
+        outcome: body.outcome, stage: body.stage, nextDate: body.nextDate, actionDate: a.actionDate,
+        notes: a.description || a.summary, interactionType: a.type, projectTitle: c.report.title,
+        source: "nxt_existing", fingerprint: checked.fingerprint, existingAction: a, projectConfirmed: true };
+      return mutate(c, `, eligible AS (${existingEligible} AND t.constituent_id=$16 FOR UPDATE OF t),
+        saved AS (INSERT INTO project_outreach_events(id,task_id,actor_id,result,state,action_id)
+          SELECT $12::uuid,id,$3::bigint,$13::jsonb,'confirmed',$11 FROM eligible RETURNING id,task_id),
+        linked AS (INSERT INTO project_outreach_action_links(origin,action_id,event_id)
+          SELECT $2,$11,id FROM saved RETURNING event_id),
+        updated AS (UPDATE project_outreach_tasks SET stage=$14,due_date=COALESCE($15::date,due_date),
+          revision=revision+1,updated_at=NOW() WHERE id IN (SELECT task_id FROM saved)
+          AND EXISTS(SELECT 1 FROM linked)),
+        audit AS (INSERT INTO project_outreach_audits(project_key,origin,task_id,actor_id,operation,details)
+          SELECT $1,$2,task_id,$3::bigint,'nxt_existing_linked',
+            jsonb_build_object('eventId',id,'actionId',$11::text,'fingerprint',$17::text,'previousVersion',$6::integer)
+          FROM saved WHERE EXISTS(SELECT 1 FROM linked)) SELECT id FROM saved`,
+        [...existingValues(state, body), body.eventId, JSON.stringify(result), body.stage, body.nextDate || null, a.constituentId, checked.fingerprint],
+        { snapshotKey: state.keys.snapshot, actionId: body.actionId });
+    },
     async read(c, state) {
       const [project] = await query(
         "SELECT settings, revision FROM project_outreach_projects WHERE project_key=$1 AND origin=$2",

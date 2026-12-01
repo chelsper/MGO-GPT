@@ -66,6 +66,12 @@ beforeEach(() => {
   );
 });
 describe("outreach action safety", () => {
+  it.each([false,true])("never submits or edits an already linked external action (verify=%s)",async verify=>{
+    event={...event,state:"confirmed",action_id:"909",payload:null,result:{...event.result,source:"nxt_existing"}};
+    expect(await submitOutreachAction(context,store,event.id,{verify})).toEqual({state:"confirmed",actionId:"909"});
+    expect(mocks.api).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled();
+    expect(store.claim).not.toHaveBeenCalled(); expect(store.confirm).not.toHaveBeenCalled();
+  });
   it("builds a completed call attributed to its author with a unique project reference", () => {
     expect(payload).toMatchObject({
       constituent_id: "123",

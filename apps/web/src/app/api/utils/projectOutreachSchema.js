@@ -28,6 +28,11 @@ export default async function projectOutreachSchema(db) {
     );
     ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS no_action_needed JSONB;
     ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS outreach_guidance JSONB;
+    CREATE TABLE IF NOT EXISTS project_outreach_action_links (
+      origin TEXT NOT NULL, action_id TEXT NOT NULL CHECK(action_id ~ '^[1-9][0-9]{0,18}$'),
+      event_id UUID NOT NULL UNIQUE REFERENCES project_outreach_events(id),
+      PRIMARY KEY(origin, action_id)
+    );
     CREATE UNIQUE INDEX IF NOT EXISTS project_outreach_one_unresolved
       ON project_outreach_events(task_id) WHERE state IN ('processing','review');
     CREATE TABLE IF NOT EXISTS project_outreach_audits (
@@ -37,5 +42,6 @@ export default async function projectOutreachSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS project_outreach_task_assignee ON project_outreach_tasks(origin, assignee_id);
     CREATE INDEX IF NOT EXISTS project_outreach_event_task ON project_outreach_events(task_id, created_at);
+    CREATE INDEX IF NOT EXISTS project_outreach_event_action ON project_outreach_events(action_id) WHERE action_id IS NOT NULL;
   END $project_outreach_schema$`;
 }

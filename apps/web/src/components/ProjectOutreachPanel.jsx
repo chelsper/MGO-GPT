@@ -26,6 +26,8 @@ import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
 import { outreachCallSummary, outreachResumeQueue } from "@/utils/outreachCallSummary";
 import { matchesOutreachProgress } from "@/utils/outreachProgress";
+import OutreachExistingAction from "./OutreachExistingAction";
+import { verifiedExistingLink } from "@/utils/outreachExistingAction";
 import {
   outreachCallLabel,
   recordedCallOutcome,
@@ -190,6 +192,9 @@ function OutcomeForm({
   busy: working,
   onSave,
   onCloseWithoutAction,
+  onCheckExisting,
+  onLinkExisting,
+  onContinueExisting,
   onCancel,
   guided = false,
   unavailable = false,
@@ -197,6 +202,7 @@ function OutcomeForm({
 }) {
   const busy = working || readOnly;
   const [localOnly, setLocalOnly] = useState(false);
+  const [existing, setExisting] = useState(false);
   const [reason, setReason] = useState("");
   const pendingNxt = task.events.some(event => event.state !== "confirmed");
   const [result, setResult] = useState(() => ({
@@ -250,6 +256,9 @@ function OutcomeForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [readOnly]);
+  if (existing && !readOnly) return <OutreachExistingAction task={task} saved={saved} busy={busy} unavailable={unavailable || pendingNxt}
+    guided={guided} onCheck={onCheckExisting} onLink={onLinkExisting} onContinue={onContinueExisting}
+    onBack={() => setExisting(false)} onCancel={cancel} />;
   if (noActionNeeded(task)) return <section className={styles.brief}>
     <h3>No action needed (app only)</h3>
     <p className={styles.notes}>{task.noActionNeeded.reason}</p>
@@ -284,12 +293,15 @@ function OutcomeForm({
       <h3>{readOnly ? "What the assigned caller can record" : `Record outcome: ${task.name}`}</h3>
       {readOnly && <p>Preview only. These fields show the caller's workflow; nothing can be entered, saved, or submitted here.</p>}
       {task.stage !== "complete" && <div className={styles.brief}>
+        <button type="button" disabled={busy || unavailable || pendingNxt} onClick={() => setExisting(true)}>
+          Already recorded in NXT
+        </button>{" "}
         <button type="button" disabled={busy || unavailable || pendingNxt} onClick={() => setLocalOnly(true)}>
           No action needed (app only)
         </button>
         <p className={styles.help}>{pendingNxt
           ? "Finish or verify the existing NXT updates before closing this assignment without action. Saved outcomes are kept."
-          : "No outreach to record? Close this assignment with a reason, without creating an NXT action."}</p>
+          : "Already logged the interaction? Link it without creating another action. If no outreach is needed, close the assignment with an app-only reason."}</p>
       </div>}
       <fieldset className={styles.outcomePicker} disabled={busy}>
         <legend>What happened?</legend>
@@ -423,7 +435,7 @@ function EventActions({ event, own, busy, run }) {
   const [actionId, setActionId] = useState("");
   if (event.state === "confirmed")
     return (
-      <p className={styles.positive}>NXT action confirmed: {event.actionId}</p>
+      <p className={styles.positive}>{event.result?.source === "nxt_existing" ? "Existing NXT action linked" : "NXT action confirmed"}: {event.actionId}</p>
     );
   if (!own)
     return (
@@ -751,7 +763,7 @@ export default function ProjectOutreachPanel({
       setLoading(false);
     }
   }
-  async function run(body, afterSave) {
+  async function run(body, afterSave, throwFailure = false) {
     if (previewUserId || writing.current || loading || refreshing || error) return;
     writing.current = true;
     setSaving(true);
@@ -804,10 +816,33 @@ export default function ProjectOutreachPanel({
         setNotice("");
         setError(e.message);
       }
+      if (throwFailure) throw e;
     } finally {
       writing.current = false;
       if (!signal.aborted) setSaving(false);
     }
+  }
+  async function checkExisting(body) {
+    if (previewUserId || writing.current || loading || refreshing || error) throw new Error("Reload saved outreach before checking an action.");
+    writing.current = true;
+    setSaving(true);
+    try {
+      return await requestProjectOutreach(endpoint, { signal: controller.current.signal, method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, operation: "checkExisting", revision: report.revision }) });
+    } finally { writing.current = false; if (!controller.current.signal.aborted) setSaving(false); }
+  }
+  function continueExisting(attempt, data = saved) {
+    if (!verifiedExistingLink(data, attempt)) return;
+    if (callMode) advanceCall(data, attempt.taskId);
+    else setEditing(null);
+  }
+  async function linkExisting(body) {
+    const data = await run({ ...body, operation: "linkExisting" }, null, true);
+    if (!verifiedExistingLink(data, body)) {
+      const message = "The saved action link could not be confirmed. Reload saved outreach before continuing; do not record a replacement outcome.";
+      setError(message); setNotice(""); throw new Error(message);
+    }
+    continueExisting(body, data);
   }
   async function record(result, send) {
     if (writing.current || loading || refreshing || error) return;
@@ -1347,6 +1382,7 @@ export default function ProjectOutreachPanel({
                     unavailable={callUnavailable}
                     onSave={record}
                     onCloseWithoutAction={changeDisposition}
+                    onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
                     onCancel={stopCalls}
                     guided
                   />
@@ -1633,6 +1669,7 @@ export default function ProjectOutreachPanel({
                   busy={blocked}
                   onSave={record}
                   onCloseWithoutAction={changeDisposition}
+                  onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
                   unavailable={callUnavailable}
                   onCancel={() => setEditing(null)}
                 />
