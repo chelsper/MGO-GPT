@@ -11,14 +11,14 @@ const makeSummary = () => outreachCallSummary({ ...saved, tasks: [{ ...saved.tas
 it("distinguishes saved results from NXT confirmation and offers read-only review", () => {
   const review = vi.fn();
   render(<OutreachCallSummary summary={makeSummary()} today={saved.today} onReview={review} />);
-  expect(screen.getByText(/0 confirmed in NXT/)).toBeInTheDocument();
-  expect(screen.getByText(/1 saved in app only/)).toBeInTheDocument();
+  expect(screen.getByText(/0 Confirmed in NXT/)).toBeInTheDocument();
+  expect(screen.getByText(/1 Saved in app only/)).toBeInTheDocument();
   fireEvent.click(screen.getByText(/Review saved outcomes/));
   fireEvent.click(screen.getByRole("button", { name: "Review saved outcomes for Fictional Avery" }));
   expect(review).toHaveBeenCalledWith(saved.tasks[0].id, expect.any(HTMLElement));
   fireEvent.change(screen.getByLabelText("Show saved outcomes"), { target: { value: "unfinished" } });
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
-  expect(screen.getByText("Awaiting verification")).toBeInTheDocument();
+  expect(screen.getByText("Needs NXT verification")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /submit/i })).not.toBeInTheDocument();
 });
 it("disables review while a workflow is busy", () => {
@@ -42,4 +42,23 @@ it("shows a non-error empty summary with no invented completion", () => {
   render(<OutreachCallSummary summary={outreachCallSummary(saved)} today={saved.today} onReview={vi.fn()} />);
   expect(within(screen.getByRole("region", { name: "Your call summary" })).getByText(/No outcomes recorded today/)).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("distinguishes newly confirmed and linked actions, and never treats an unconfirmed source marker as a link", () => {
+  const events = [
+    {id:"1",state:"confirmed",result},
+    {id:"2",state:"confirmed",result:{...result,source:"nxt_existing"}},
+    {id:"3",state:"review",result:{...result,source:"nxt_existing"}},
+  ].map(event => ({...event,actorId:8,createdAt:"2026-11-20T15:00:00Z"}));
+  const summary = outreachCallSummary({...saved,tasks:[{...saved.tasks[0],events}]});
+  render(<OutreachCallSummary summary={summary} today={saved.today} onReview={vi.fn()} />);
+  fireEvent.click(screen.getByText(/Review saved outcomes/));
+  const rows = screen.getAllByRole("listitem");
+  expect(within(rows[0]).getByText("Confirmed in NXT")).toBeInTheDocument();
+  expect(within(rows[1]).getByText("Existing NXT action linked")).toBeInTheDocument();
+  expect(within(rows[2]).getByText("Needs NXT verification")).toBeInTheDocument();
+  expect(screen.getByText(/2 Confirmed in NXT/)).toBeInTheDocument();
+  expect(screen.getByText(/including linked actions/)).toBeInTheDocument();
+  expect(summary.unfinished).toHaveLength(1);
+  expect(screen.queryByRole("button", {name:/submit/i})).not.toBeInTheDocument();
 });

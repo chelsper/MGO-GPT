@@ -85,8 +85,8 @@ export default function ProjectOutreachProgress({
         ))}
       </div>
       <p className={styles.help}>
-        Completed outreach is not the same as an NXT-confirmed action. Drafts
-        and verification counts are actions, not unique people; opening a count
+        Outreach complete is not the same as Confirmed in NXT. Saved in app only
+        and Needs NXT verification counts are actions, not unique people; opening a count
         may show fewer people. Only the recording user can submit or verify
         their saved action. This view makes no NXT requests and does not
         reassign anyone.

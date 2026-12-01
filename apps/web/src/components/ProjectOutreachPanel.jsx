@@ -31,6 +31,7 @@ import { outreachCallSummary, outreachResumeQueue } from "@/utils/outreachCallSu
 import { matchesOutreachProgress } from "@/utils/outreachProgress";
 import OutreachExistingAction from "./OutreachExistingAction";
 import { verifiedExistingLink } from "@/utils/outreachExistingAction";
+import { outreachEventStatus, outreachEventNotice } from "@/utils/outreachStatus";
 import {
   outreachCallLabel,
   recordedCallOutcome,
@@ -497,23 +498,21 @@ function OutcomeForm({
 
 function EventActions({ event, own, busy, run }) {
   const [actionId, setActionId] = useState("");
+  const status = outreachEventStatus(event);
   if (event.state === "confirmed")
     return (
-      <p className={styles.positive}>{event.result?.source === "nxt_existing" ? "Existing NXT action linked" : "NXT action confirmed"}: {event.actionId}</p>
+      <p className={styles.positive}>{status.label}: {event.actionId}. {status.description}</p>
     );
   if (!own)
     return (
-      <p>
-        NXT:{" "}
-        {event.state === "draft"
-          ? "Not submitted"
-          : "Needs verification by the staff member who recorded it"}
-        .
+      <p className={event.state === "draft" ? styles.help : styles.warning}>
+        {status.label}. {status.description}{" "}
+        Only the staff member who recorded it can {event.state === "draft" ? "submit this saved outcome" : "verify this action"}.
       </p>
     );
   return event.state === "draft" ? (
     <div className={styles.tools}>
-      <span>Outcome saved; NXT not submitted.</span>
+      <span>{outreachEventNotice(event)}</span>
       <button
         disabled={busy}
         onClick={() =>
@@ -526,8 +525,7 @@ function EventActions({ event, own, busy, run }) {
   ) : (
     <div className={styles.warning}>
       <p>
-        Outcome saved. The action may already exist in NXT. Do not submit a
-        replacement.
+        {status.label}. Your outcome is saved in the app. {status.description}
       </p>
       <label>
         Existing NXT action system ID (if not already saved)
@@ -844,13 +842,6 @@ export default function ProjectOutreachPanel({
       if (signal.aborted) return;
       acknowledged = true;
       if (afterSave) await afterSave(result, signal);
-      const message =
-        result.message ||
-        (result.state === "confirmed"
-          ? "NXT action confirmed. Nothing was sent to the constituent."
-          : result.state === "processing"
-            ? "Submission is still protected. Reload saved status; do not submit it again."
-            : "Changes saved. Portfolio ownership is unchanged.");
       const data = await load(signal);
       if (!signal.aborted) {
         if (
@@ -866,7 +857,14 @@ export default function ProjectOutreachPanel({
           throw new Error(
             "NXT confirmation is not present in saved status. Reload saved outreach before continuing; do not submit a replacement.",
           );
-        setNotice(message);
+        const eventOperation = ["record", "submit", "verify", "linkExisting"].includes(body.operation);
+        const savedEvent = eventOperation && data.tasks.flatMap(task => task.events)
+          .find(event => event.id === (body.eventId || body.result?.eventId));
+        setNotice(eventOperation
+          ? savedEvent
+            ? outreachEventNotice(savedEvent, result.message)
+            : "Saved outcome not yet verified. Reload saved outreach before continuing; do not record a replacement."
+          : result.message || "Changes saved. Portfolio ownership is unchanged.");
         return data;
       }
     } catch (e) {
@@ -1498,7 +1496,7 @@ export default function ProjectOutreachPanel({
                   ["Follow-up", counts.followUp],
                   ["Outreach complete", counts.complete],
                   ["No action needed", counts.noActionNeeded],
-                  ["NXT not confirmed", counts.pendingNxt],
+                  ["NXT updates to finish", counts.pendingNxt],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <span>{label}</span>

@@ -14,6 +14,7 @@ export function CallerInstructions({ instructions }) {
         <li>If you already entered the interaction in NXT, choose <strong>Already recorded in NXT</strong> to find and link it without creating another action. If no outreach is needed, choose <strong>No action needed</strong>, select a quick reason and add notes if helpful. Other requires an explanation. This closes only the app assignment instead of recording a call.</li>
         <li><strong>Save, submit &amp; next</strong> also submits an NXT action. <strong>Save &amp; next (local only)</strong> keeps an outcome in the app for later submission. If an NXT update is unconfirmed, verify the saved action; do not create another one.</li>
       </ol>
+      <p className={styles.help}>Saved in app only means no NXT submission. Confirmed in NXT means the action is confirmed there. Existing NXT action linked means no new action was created. Needs NXT verification means check the existing action before continuing, not record a replacement. No action needed closes only the app assignment.</p>
     </details>
   </section>;
 }
