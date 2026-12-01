@@ -51,7 +51,7 @@ const parse = (text) =>
                   ? true
                   : v === "f"
                     ? false
-                    : ["settings", "payload", "result", "no_action_needed", "outreach_guidance", "details"].includes(k)
+                    : ["settings", "payload", "result", "no_action_needed", "outreach_guidance", "details", "linked_action_ids"].includes(k)
                       ? JSON.parse(v)
                       : v,
             ]),
@@ -196,6 +196,8 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
         category:"Phone Call",type:"Solicitation",summary:"Fictional call",description:"Fictional existing notes",fundraisers:["88"]}};
     });
     it("atomically saves a confirmed link, task progress and audit, without create receipts",async()=>{
+      const {actionId, ...listBody}=body;
+      await expect(store.recentActionTarget(caller,state,listBody)).resolves.toMatchObject({constituent_id:"123",linked_action_ids:[]});
       await expect(store.existingActionTarget(caller,state,body)).resolves.toMatchObject({constituent_id:"123"});
       expect((await execute("SELECT count(*) AS n FROM project_outreach_events"))[0].n).toBe("0");
       await store.linkExistingAction(caller,state,body,checked);
@@ -211,11 +213,13 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     it("keeps follow-up due in the app without opening unconfirmed NXT paperwork",async()=>{
       await store.linkExistingAction(caller,state,{...body,stage:"follow_up",nextDate:"2026-12-02"},checked);
       expect((await store.read(caller,state)).tasks[0]).toMatchObject({stage:"follow_up",dueDate:"2026-12-02",version:2});
+      expect((await store.recentActionTarget(caller,state,{...body,version:2},["909","910"])).linked_action_ids).toEqual(["909"]);
     });
     it.each(["draft","processing","review"])("refuses to conceal a %s action from any recorder",async pending=>{
       await record();
       await execute(`UPDATE project_outreach_events SET state=${literal(pending)},actor_id=9; UPDATE project_outreach_tasks SET stage='follow_up'`);
       body.version=2;
+      await expect(store.recentActionTarget(caller,state,body)).rejects.toThrow();
       await expect(store.existingActionTarget(caller,state,body)).rejects.toThrow();
       await expect(store.linkExistingAction(caller,state,body,checked)).rejects.toThrow();
       expect((await execute("SELECT count(*) AS n FROM project_outreach_action_links"))[0].n).toBe("0");
@@ -234,12 +238,17 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
       "DELETE FROM report_snapshots_cache",
     ])("rechecks persisted eligibility at commit: %s",async sql=>{
       await store.existingActionTarget(caller,state,body);
+      await store.recentActionTarget(caller,state,body);
       await execute(sql);
+      await expect(store.recentActionTarget(caller,state,body)).rejects.toThrow();
       await expect(store.existingActionTarget(caller,state,body)).rejects.toThrow();
       await expect(store.linkExistingAction(caller,state,body,checked)).rejects.toThrow();
       expect((await execute("SELECT count(*) AS n FROM project_outreach_events"))[0].n).toBe("0");
     });
     it("denies managers linking for another caller, cross-origin and wrong constituent",async()=>{
+      await expect(store.recentActionTarget(manager,state,body)).rejects.toThrow();
+      await expect(store.recentActionTarget({...caller,origin:"https://other.test"},state,body)).rejects.toThrow();
+      await expect(store.recentActionTarget(caller,{...state,identity:{ids:["456"]}},body)).rejects.toThrow();
       await expect(store.existingActionTarget(manager,state,body)).rejects.toThrow();
       await expect(store.existingActionTarget({...caller,origin:"https://other.test"},state,body)).rejects.toThrow();
       await expect(store.linkExistingAction(caller,{...state,identity:{ids:["456"]}},body,checked)).rejects.toThrow();
@@ -248,6 +257,7 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     it("does not link an action already present on an app-created outcome",async()=>{
       await record({stage:"follow_up",nextDate:"2026-12-01"});
       await execute("UPDATE project_outreach_events SET state='confirmed',action_id='909'");
+      expect((await store.recentActionTarget(caller,state,{...body,version:2},["909","910"])).linked_action_ids).toEqual(["909"]);
       await expect(store.existingActionTarget(caller,state,{...body,version:2})).rejects.toThrow();
     });
     it("rolls everything back if auditing fails",async()=>{
@@ -275,6 +285,21 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
       expect(attempts.filter(a=>a.status==="fulfilled")).toHaveLength(1);
       expect((await execute("SELECT count(*) AS n FROM project_outreach_events"))[0].n).toBe("1");
       expect((await execute("SELECT count(*) AS n FROM project_outreach_action_links"))[0].n).toBe("1");
+    });
+    it("masks action IDs already used in another project without returning its donor details",async()=>{
+      const otherManager={...manager,report:{...report,key:"list-other-outreach"}};
+      const otherCaller={...otherManager,user:caller.user};
+      await execute(`INSERT INTO report_configurations SELECT 'list-other-outreach',configuration_kind,title,active,visibility,specific_user_ids,data_configuration,updated_at FROM report_configurations`);
+      await store.settings(otherManager,state,{settings,settingsVersion:0});await assign(undefined,{},otherManager);
+      const otherTask=(await store.read(otherCaller,state)).tasks[0];
+      await store.linkExistingAction(otherCaller,state,{...body,taskId:otherTask.id},checked);
+      const target=await store.recentActionTarget(caller,state,body,["909","910"]);
+      expect(target.linked_action_ids).toEqual(["909"]);expect(target.project_key).toBe(report.key);
+      expect((await store.recentActionTarget(caller,state,body,["910"])).linked_action_ids).toEqual([]);
+      await store.settings({...otherManager,origin:"https://other.test"},state,{settings,settingsVersion:0});
+      await execute("UPDATE project_outreach_action_links SET origin='https://other.test'; UPDATE project_outreach_tasks SET origin='https://other.test' WHERE project_key='list-other-outreach'");
+      expect((await store.recentActionTarget(caller,state,body,["909"])).linked_action_ids).toEqual([]);
+      expect((await execute("SELECT count(*) AS n FROM project_outreach_events"))[0].n).toBe("1");
     });
   });
   it("persists optional contact mappings with existing settings concurrency and manager access checks",async()=>{

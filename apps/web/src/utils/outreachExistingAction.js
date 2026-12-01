@@ -2,10 +2,16 @@ import { OUTREACH_OUTCOMES, outreachUuid, outreachVersion } from "./projectOutre
 import { projectConstituentId } from "./projectProspecting";
 import { validActionDate } from "./actionEntryOptions";
 
-export function validateExistingActionRequest(body, linking = false) {
+export function validateExistingActionTarget(body) {
   if (!outreachUuid(body.taskId) || !outreachVersion(body.version) ||
       !outreachVersion(body.settingsVersion) || typeof body.snapshotAt !== "string")
     return "Reload the assignment before checking an existing action.";
+  return null;
+}
+
+export function validateExistingActionRequest(body, linking = false) {
+  const error = validateExistingActionTarget(body);
+  if (error) return error;
   if (!projectConstituentId(body.actionId) || projectConstituentId(body.actionId) !== body.actionId)
     return "Enter the NXT action system record ID, not the constituent ID.";
   if (!linking) return null;

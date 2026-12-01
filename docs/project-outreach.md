@@ -211,9 +211,12 @@ Use **Already recorded in NXT** for interactions entered directly in NXT, as des
 
 ## Already recorded in NXT
 
-In call details, the signed-in assigned caller can enter an existing **action system
-record ID** and choose **Check existing action**. This is a manual, bounded lookup,
-not a scan or background sync. No NXT write occurs. Their own NXT connection and
+In call details, the signed-in assigned caller chooses **Already recorded in NXT**,
+then **Show my recent NXT actions**. Up to 20 eligible completed actions appear
+newest first, with date, summary and the credited caller. **Review this action**
+rereads the selected action and opens its details; selecting it does not link it.
+**Use an action system record ID instead** retains the single-action fallback.
+Nothing loads automatically and no NXT write occurs. Their own NXT connection and
 directly verified active fundraiser mapping are required; names, shared reporting
 credentials and workspace previews cannot substitute for that identity.
 
@@ -222,8 +225,26 @@ and completion dates, and the caller among the credited fundraisers. The caller
 reviews the original date, category, type and notes, selects the actual outcome
 and an app-only next step, then explicitly confirms that the interaction belongs
 to this project. No project relationship is inferred from a fundraiser or date
-alone. Missing action details fail closed. This first version needs the action ID;
-it does not yet offer a recent-action picker.
+alone. Missing action details fail closed.
+
+The picker makes one action-list GET to `/constituent/v1/constituents/{id}/actions`
+after verifying the caller's fundraiser. The ID comes from the authorized saved
+assignment, never from a client-supplied constituent ID. The single-constituent
+endpoint has no documented limit/date filter; the app validates a maximum of
+2,000 returned rows and offers manual lookup for oversized/malformed responses.
+It does not scan all actions, follow `next_link`, fetch each row separately, or
+cache donor actions across people. Matching results are sorted locally and capped
+at 20. Partial results and empty matches have distinct, non-alarming explanations.
+The cap is a display limit, not an assertion that NXT returned only 20 records.
+See the [Blackbaud Interactions connector contract](https://learn.microsoft.com/en-us/connectors/blackbaudinteraction/#list-constituent-actions).
+
+Persisted access, ownership, revisions, current query membership and pending
+outcomes are checked both before and after provider reads. Already-linked actions
+and conflicting duplicate IDs are excluded. Full notes and fingerprints are not
+returned in the picker. Selecting an action uses the unchanged exact-action
+verification path; final linking still performs a fresh NXT check. Stale responses
+are hidden if the assignment, report, snapshot or viewer changes. Read-only MGO
+workspace previews cannot load or link actions. No new schema is required.
 
 **Link existing action** rereads NXT and rejects changed details using a server
 fingerprint. Persisted access, sharing, assignment ownership, task/settings/report
