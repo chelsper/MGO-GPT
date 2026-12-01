@@ -1,4 +1,5 @@
 import { validActionDate } from "./actionEntryOptions";
+import { noActionNeeded } from "./projectOutreach";
 
 export const OUTREACH_PROGRESS_METRICS = Object.freeze({
   assigned: "Assigned",
@@ -6,6 +7,7 @@ export const OUTREACH_PROGRESS_METRICS = Object.freeze({
   overdue: "Overdue",
   today: "Due today",
   complete: "Complete",
+  no_action_needed: "No action needed",
   attention: "Assignment needs review",
   draft: "NXT drafts",
   uncertain: "NXT verification needed",
@@ -24,7 +26,9 @@ function assignmentMatches(task, metric, today) {
     case "not_started":
       return task.stage === "not_started";
     case "complete":
-      return !open;
+      return !open && !noActionNeeded(task);
+    case "no_action_needed":
+      return noActionNeeded(task);
     case "overdue":
       return (
         open &&

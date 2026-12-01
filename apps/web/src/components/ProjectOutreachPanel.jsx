@@ -9,6 +9,9 @@ import {
   OUTREACH_OUTCOMES,
   validateOutreachOutcome,
   validateOutreachSettings,
+  validateOutreachDisposition,
+  noActionNeeded,
+  outreachTaskStatus,
 } from "@/utils/projectOutreach";
 import { projectIdentity } from "@/utils/projectProspecting";
 import { requestProjectOutreach } from "@/utils/projectOutreachRequest";
@@ -39,7 +42,15 @@ const stageLabel = {
   not_started: "Not started",
   follow_up: "Follow-up needed",
   complete: "Outreach complete",
+  no_action_needed: "No action needed (app only)",
 };
+
+function savedDispositionTime(value) {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime())
+    ? date.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" })
+    : "Time unavailable";
+}
 
 function Setup({ saved, headers, report, snapshot, busy, onSave }) {
   const [settings, setSettings] = useState(saved.settings || emptySettings);
@@ -176,12 +187,16 @@ function OutcomeForm({
   saved,
   busy: working,
   onSave,
+  onCloseWithoutAction,
   onCancel,
   guided = false,
   unavailable = false,
   readOnly = false,
 }) {
   const busy = working || readOnly;
+  const [localOnly, setLocalOnly] = useState(false);
+  const [reason, setReason] = useState("");
+  const pendingNxt = task.events.some(event => event.state !== "confirmed");
   const [result, setResult] = useState(() => ({
     eventId: crypto.randomUUID(),
     taskId: task.id,
@@ -209,6 +224,7 @@ function OutcomeForm({
   function cancel() {
     const dirty =
       result.outcome ||
+      reason ||
       result.notes ||
       result.nextDate ||
       result.contactReviewed ||
@@ -232,6 +248,31 @@ function OutcomeForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [readOnly]);
+  if (noActionNeeded(task)) return <section className={styles.brief}>
+    <h3>No action needed (app only)</h3>
+    <p className={styles.notes}>{task.noActionNeeded.reason}</p>
+    <p>No call or NXT action was created. Reopen this assignment from the No action needed view if further work is required.</p>
+    {!readOnly && <button type="button" disabled={busy} onClick={onCancel}>Back to assignments</button>}
+  </section>;
+  if (localOnly) return <form className={styles.form} aria-label={`No action needed for ${task.name}`}
+    onSubmit={event => event.preventDefault()}>
+    <h3>No action needed: {task.name}</h3>
+    <p>Close this project assignment in the app only. This does not record a call, create an NXT action, or change portfolio ownership. You can reopen it later.</p>
+    <label>Reason no action is needed
+      <textarea value={reason} maxLength={2000} required autoFocus disabled={busy}
+        onChange={event => setReason(event.target.value)}
+        placeholder="For example: handled by another team, duplicate outreach, or no outreach appropriate for this project" />
+    </label>
+    <div className={styles.tools}>
+      <button type="button" className={styles.primary}
+        disabled={busy || unavailable || pendingNxt || !!validateOutreachDisposition({taskId:task.id,version:task.version,reason})}
+        onClick={() => onCloseWithoutAction(task, reason)}>
+        {guided ? "Save no action needed & next" : "Save no action needed (app only)"}
+      </button>
+      <button type="button" disabled={busy} onClick={() => setLocalOnly(false)}>Back to interaction</button>
+      <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+    </div>
+  </form>;
   return (
     <form
       className={styles.form}
@@ -240,6 +281,14 @@ function OutcomeForm({
     >
       <h3>{readOnly ? "What the assigned caller can record" : `Record outcome: ${task.name}`}</h3>
       {readOnly && <p>Preview only. These fields show the caller's workflow; nothing can be entered, saved, or submitted here.</p>}
+      {task.stage !== "complete" && <div className={styles.brief}>
+        <button type="button" disabled={busy || unavailable || pendingNxt} onClick={() => setLocalOnly(true)}>
+          No action needed (app only)
+        </button>
+        <p className={styles.help}>{pendingNxt
+          ? "Finish or verify the existing NXT updates before closing this assignment without action. Saved outcomes are kept."
+          : "No outreach to record? Close this assignment with a reason, without creating an NXT action."}</p>
+      </div>}
       <fieldset className={styles.outcomePicker} disabled={busy}>
         <legend>What happened?</legend>
         <div className={styles.outcomeOptions}>
@@ -775,6 +824,30 @@ export default function ProjectOutreachPanel({
       }
     }
   }
+  async function changeDisposition(task, reason, reopen = false) {
+    const data = await run({
+      operation: reopen ? "reopen" : "closeWithoutAction",
+      taskId: task.id, version: task.version,
+      ...(!reopen ? { reason: reason.trim() } : {}),
+      settingsVersion: saved.settingsVersion, snapshotAt: saved.snapshotAt,
+    });
+    if (!data) return;
+    const current = data.tasks.find(item => item.id === task.id);
+    const verified = current?.version === task.version + 1 && current.assigneeId === saved.viewerId &&
+      (reopen ? !noActionNeeded(current) && current.stage !== "complete"
+        : noActionNeeded(current) && current.stage === "complete" &&
+          current.noActionNeeded.reason === reason.trim() && current.noActionNeeded.actorId === saved.viewerId);
+    if (!verified) {
+      setNotice("");
+      setError("The assignment's saved status changed. Reload saved outreach before continuing; do not repeat the change.");
+      return;
+    }
+    if (reopen) {
+      setStatus("open");
+      setPage(0);
+    } else if (callMode) advanceCall(data, task.id);
+    else setEditing(null);
+  }
   function advanceCall(data, taskId) {
     const handled = [...new Set([...handledCalls, taskId])];
     setHandledCalls(handled);
@@ -872,12 +945,12 @@ export default function ProjectOutreachPanel({
         )) &&
       (callerMode ? (status === "all" || (status === "nxt" && ownPending) ||
         (status === "open" && ((ownTask && t.stage !== "complete") || ownPending)) ||
-        (ownTask && status === t.stage)) : (status === "all" ||
+        (ownTask && status === outreachTaskStatus(t))) : (status === "all" ||
         (status === "unassigned" && !t) ||
         (status === "open" &&
           (t?.stage !== "complete" ||
             t.events.some((e) => e.state !== "confirmed"))) ||
-        status === t?.stage ||
+        status === outreachTaskStatus(t) ||
         (status === "attention" &&
           t &&
           (!t.inCurrentQuery ||
@@ -1219,6 +1292,7 @@ export default function ProjectOutreachPanel({
                     busy={blocked}
                     unavailable={callUnavailable}
                     onSave={record}
+                    onCloseWithoutAction={changeDisposition}
                     onCancel={stopCalls}
                     guided
                   />
@@ -1267,6 +1341,7 @@ export default function ProjectOutreachPanel({
                   ["Reached", counts.reached],
                   ["Follow-up", counts.followUp],
                   ["Outreach complete", counts.complete],
+                  ["No action needed", counts.noActionNeeded],
                   ["NXT not confirmed", counts.pendingNxt],
                 ].map(([label, value]) => (
                   <div key={label}>
@@ -1309,6 +1384,7 @@ export default function ProjectOutreachPanel({
                       ["follow_up", "My follow-ups"],
                       ["nxt", "Finish my NXT updates"],
                       ["complete", "My completed outreach"],
+                      ["no_action_needed", "No action needed (app only)"],
                       ["all", "All my assignments & updates"],
                     ] : [
                       ["open", "Open outreach"],
@@ -1316,6 +1392,7 @@ export default function ProjectOutreachPanel({
                       ["unassigned", "Unassigned"],
                       ["follow_up", "Follow-up needed"],
                       ["complete", "Outreach complete"],
+                      ["no_action_needed", "No action needed (app only)"],
                       ["attention", "Needs attention"],
                     ]).map(([key, label]) => (
                       <option key={key} value={key}>
@@ -1481,11 +1558,13 @@ export default function ProjectOutreachPanel({
                   saved={saved}
                   busy={blocked}
                   onSave={record}
+                  onCloseWithoutAction={changeDisposition}
+                  unavailable={callUnavailable}
                   onCancel={() => setEditing(null)}
                 />
               )}
               <p className={styles.help}>
-                {visible.length} people shown. Contact details are from the
+                {visible.length} {visible.length === 1 ? "person" : "people"} shown. Contact details are from the
                 saved query. Check current NXT contact preferences before
                 calling; blank or missing restriction columns are not proof of
                 permission.
@@ -1537,10 +1616,21 @@ export default function ProjectOutreachPanel({
                             </div>
                           </div>
                           <span>
-                            {task ? stageLabel[task.stage] : "Unassigned"}
+                            {task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
                           </span>
                         </div>
-                        <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && saved.canRecord && task?.assigneeId === saved.viewerId && task.inCurrentQuery && task.assigneeAvailable} />
+                        <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && task?.assigneeId === saved.viewerId && task.inCurrentQuery && task.assigneeAvailable} />
+                        {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
+                          <p className={styles.notes}>{task.noActionNeeded.reason}</p>
+                          <p className={styles.help}>Saved by {task.noActionNeeded.actorName || "staff"}. {savedDispositionTime(task.noActionNeeded.closedAt)}. No NXT action required for this decision.</p>
+                          {!previewUserId && saved.canRecord && task.assigneeId === saved.viewerId && <button type="button"
+                            disabled={blocked || !!editing || !task.inCurrentQuery || !task.assigneeAvailable || !!identity.error ||
+                              task.events.some(event => event.state !== "confirmed")}
+                            onClick={() => {
+                              if (window.confirm(`Reopen ${task.name}'s assignment? The due date stays ${task.dueDate}. Its previous reason is kept in the audit history; nothing is sent to NXT.`))
+                                changeDisposition(task, "", true);
+                            }}>Reopen assignment</button>}
+                        </section>}
                         {person.restrictions.length > 0 && (
                           <p className={styles.warning}>
                             Review contact restrictions:{" "}
@@ -1596,7 +1686,7 @@ export default function ProjectOutreachPanel({
                             Preview call details
                           </button>}
                           {task?.assigneeId === saved.viewerId &&
-                            saved.canRecord && (
+                            saved.canRecord && !noActionNeeded(task) && (
                               <button
                                 ref={node => { if (node && callReturnTaskId.current === task.id) callReturnRef.current = node; }}
                                 disabled={

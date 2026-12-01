@@ -62,6 +62,8 @@ export async function POST(request, { params }) {
         "snapshotAt",
       ],
       record: ["result", "settingsVersion", "snapshotAt"],
+      closeWithoutAction: ["taskId", "version", "reason", "settingsVersion", "snapshotAt"],
+      reopen: ["taskId", "version", "settingsVersion", "snapshotAt"],
       submit: ["eventId", "confirm"],
       verify: ["eventId", "actionId"],
     };
