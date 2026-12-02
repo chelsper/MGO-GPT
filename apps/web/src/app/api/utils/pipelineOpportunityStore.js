@@ -1,8 +1,8 @@
 import sql from "./sql";
 import { pipelineError } from "./pipelineOpportunityValues";
 
-export async function loadPipelineCopies(id) {
-  return sql`
+export async function loadPipelineCopies(id, db = sql) {
+  return db`
     WITH RECURSIVE linked AS (
       SELECT id, blackbaud_opportunity_id, shared_opportunity_key FROM prospect_opportunities WHERE id = ${id}::bigint
       UNION
