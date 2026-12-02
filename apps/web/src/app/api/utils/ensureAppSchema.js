@@ -1404,11 +1404,13 @@ export default async function ensureAppSchema() {
         state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'complete', 'rejected')),
         patch JSONB NOT NULL,
         before_remote JSONB NOT NULL,
+        funding_gift JSONB,
         copies JSONB NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         completed_at TIMESTAMPTZ
       )
     `;
+    await sql`ALTER TABLE opportunity_change_receipts ADD COLUMN IF NOT EXISTS funding_gift JSONB`;
     await sql`CREATE UNIQUE INDEX IF NOT EXISTS opportunity_change_pending_nxt
       ON opportunity_change_receipts(nxt_id) WHERE state = 'pending'`;
     // An older editor may already be in flight when a pipeline change claims

@@ -3,6 +3,7 @@ import { blackbaudApiFetch } from "./blackbaud";
 import { normalizeLinkedOpportunity } from "./prospectOpportunityRefresh";
 import { buildPipelinePatch, pipelineError, pipelinePatchConfirmed, pipelineVersion, remoteOpportunityValues, requirePipelineEditor } from "./pipelineOpportunityValues";
 import { claimPipelineChange, completePipelineChange, copySnapshot, getPipelineReceipt, loadPipelineCopies, rejectPipelineChange } from "./pipelineOpportunityStore";
+import { verifyPipelineFundingGift } from "./pipelineFundingGifts";
 
 const pendingMessage = "NXT confirmation is still needed. Your change is saved for verification and will not be sent again. Check sync status in a few minutes; NXT changes can take time to appear.";
 const pending = () => ({ state: "pending", message: pendingMessage });
@@ -49,7 +50,7 @@ async function verify(receipt, copies, actor, origin) {
     next.close_date = remote.funded_date === undefined ? saved.close_date : values.funded_date;
   }
   await completePipelineChange(receipt, next);
-  return { state: "complete", message: receipt.operation === "archive" ? "Archived in NXT and all linked app workspaces. History was retained." : "Saved and verified in NXT and all linked app workspaces." };
+  return { state: "complete", message: receipt.funding_gift ? "Funded in NXT and the app. The selected gift is linked in the app only; link it to the opportunity in NXT separately if needed." : receipt.operation === "archive" ? "Archived in NXT and all linked app workspaces. History was retained." : "Saved and verified in NXT and all linked app workspaces." };
 }
 
 export async function verifyPipelineChange({ id, actor, origin }) {
@@ -68,9 +69,10 @@ export async function savePipelineChange({ id, actor, origin, body }) {
   const before = remoteOpportunityValues(await provider(identity, actor, origin), identity);
   const patch = buildPipelinePatch(body, before);
   if (body.version !== pipelineVersion(copies, before)) throw pipelineError("This opportunity changed in the app or NXT. Close and reopen the editor to review the latest values before saving.");
+  const fundingGift = await verifyPipelineFundingGift(body.fundingGift, { identity, actor, origin, body, patch, before });
   if (!Object.keys(patch).length) return { state: "unchanged", message: "No fields changed." };
   const receipt = { id: randomUUID(), opportunity_id: id, nxt_id: identity.nxtId, constituent_id: identity.constituentId,
-    actor_id: actor.id, operation: body.operation, patch, before_remote: before, copies: copySnapshot(copies) };
+    actor_id: actor.id, operation: body.operation, patch, before_remote: before, copies: copySnapshot(copies), funding_gift: fundingGift };
   await claimPipelineChange(receipt);
   try {
     await provider(identity, actor, origin, "PATCH", patch);

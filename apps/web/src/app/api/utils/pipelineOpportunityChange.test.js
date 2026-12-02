@@ -6,6 +6,7 @@ vi.mock("./pipelineOpportunityStore", async (original) => ({ ...(await original(
 vi.mock("./sql", () => ({ default: vi.fn() }));
 import { getPipelineEditor, savePipelineChange, verifyPipelineChange } from "./pipelineOpportunityChange";
 import { buildPipelinePatch, pipelineVersion, remoteOpportunityValues } from "./pipelineOpportunityValues";
+import { fundingGiftValues, fundingGiftVersion } from "./pipelineFundingGifts";
 
 const copy = (id, user) => ({ id, user_id: user, blackbaud_opportunity_id: "900", blackbaud_constituent_id: "100", revision: "2026-09-01 10:00:00+00", checked_revision: null,
   current_stage: "Cultivation", opportunity_status: "Active", closed_amount: null, close_date: null });
@@ -57,6 +58,24 @@ describe("pipeline role and edit validation", () => {
 });
 
 describe("durable NXT update and reconciliation", () => {
+  it("persists the verified gift before funding and recovers it without a second NXT write", async () => {
+    const rawGift = { id: "555", constituent_id: "100", amount: { value: 500 }, date: "2026-12-02", type: "PledgePayment" };
+    const request = input(); request.body = { ...request.body, confirmFunding: true,
+      fundingGift: { id: "555", version: fundingGiftVersion(fundingGiftValues(rawGift, "100")) },
+      fields: { status: "Funded", funded_amount: "250", funded_date: "2026-12-02" } };
+    mocks.provider.mockResolvedValueOnce(remote).mockResolvedValueOnce(rawGift).mockRejectedValueOnce(new Error("response lost"));
+    expect(await savePipelineChange(request)).toMatchObject({ state: "pending" });
+    const receipt = { ...mocks.claim.mock.calls[0][0], state: "pending" };
+    expect(receipt.funding_gift).toMatchObject({ id: "555", amount: 500, appliedAmount: 250, constituentId: "100" });
+    expect(receipt.patch).not.toHaveProperty("fundingGift");
+    expect(mocks.claim.mock.invocationCallOrder[0]).toBeLessThan(mocks.provider.mock.invocationCallOrder[2]);
+    mocks.load.mockResolvedValue(copies.map(copy => ({ ...copy, pipeline_change_id: receipt.id })));
+    mocks.receipt.mockResolvedValue(receipt);
+    mocks.provider.mockResolvedValue({ ...remote, status: "Funded", funded_amount: { value: 250 }, funded_date: "2026-12-02" });
+    expect(await verifyPipelineChange(input())).toMatchObject({ state: "complete", message: expect.stringContaining("app only") });
+    expect(mocks.complete).toHaveBeenCalledWith(receipt, expect.objectContaining({ closed_amount: 250 }));
+    expect(mocks.provider.mock.calls.filter(call => call[1].method === "PATCH")).toHaveLength(1);
+  });
   it("funds through the same one-PATCH verified workflow, without creating a gift", async () => {
     const request = input(); request.body = { ...request.body, confirmFunding: true, fields: { status: "Funded", funded_amount: "500", funded_date: "2026-12-02" } };
     mocks.provider.mockResolvedValueOnce(remote).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...remote, status: "Funded", funded_amount: { value: 500 }, funded_date: "2026-12-02" });

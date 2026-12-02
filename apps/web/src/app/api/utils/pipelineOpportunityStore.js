@@ -47,9 +47,10 @@ export async function claimPipelineChange(receipt) {
         AND l.owner_id::text = e.user_id AND l.nxt_constituent_id = e.constituent_id
         AND l.blackbaud_opportunity_id IS NOT DISTINCT FROM e.nxt_id AND l.shared_opportunity_key IS NOT DISTINCT FROM e.shared_key),
     receipt AS (
-      INSERT INTO opportunity_change_receipts(id, opportunity_id, nxt_id, constituent_id, actor_id, operation, patch, before_remote, copies)
+      INSERT INTO opportunity_change_receipts(id, opportunity_id, nxt_id, constituent_id, actor_id, operation, patch, before_remote, copies, funding_gift)
       SELECT ${receipt.id}::uuid, ${receipt.opportunity_id}::bigint, ${receipt.nxt_id}, ${receipt.constituent_id}, ${receipt.actor_id}::bigint,
-        ${receipt.operation}, ${JSON.stringify(receipt.patch)}::jsonb, ${JSON.stringify(receipt.before_remote)}::jsonb, ${JSON.stringify(receipt.copies)}::jsonb
+        ${receipt.operation}, ${JSON.stringify(receipt.patch)}::jsonb, ${JSON.stringify(receipt.before_remote)}::jsonb, ${JSON.stringify(receipt.copies)}::jsonb,
+        ${receipt.funding_gift ? JSON.stringify(receipt.funding_gift) : null}::jsonb
       WHERE (SELECT COUNT(*) FROM eligible) = ${receipt.copies.length} AND ${receipt.copies.length} > 0
       ON CONFLICT DO NOTHING RETURNING id
     )
@@ -86,6 +87,20 @@ export async function completePipelineChange(receipt, next) {
       WHERE po.id IN (SELECT id FROM eligible) AND (SELECT COUNT(*) FROM eligible) = ${receipt.copies.length}
         AND EXISTS (SELECT 1 FROM opportunity_change_receipts WHERE id = ${receipt.id}::uuid AND state = 'pending')
       RETURNING po.*
+    ),
+    gift_links AS (
+      INSERT INTO prospect_opportunity_gift_links(prospect_opportunity_id, blackbaud_opportunity_id, constituent_id,
+        blackbaud_gift_id, gift_date, gift_amount, gift_type, gift_fund, applied_amount, nxt_sync_state, nxt_sync_error, created_by)
+      SELECT a.id, ${receipt.nxt_id}, a.constituent_id, g->>'id', (g->>'date')::date, (g->>'amount')::numeric,
+        g->>'type', g->>'fund', (g->>'appliedAmount')::numeric, 'manual_required',
+        'Selected when funding in the app. Link this gift to the opportunity in NXT separately if needed.', ${receipt.actor_id}::bigint
+      FROM applied a CROSS JOIN (SELECT ${receipt.funding_gift ? JSON.stringify(receipt.funding_gift) : null}::jsonb AS g) gift
+      WHERE g IS NOT NULL
+      ON CONFLICT (prospect_opportunity_id, blackbaud_gift_id) DO UPDATE SET
+        blackbaud_opportunity_id = EXCLUDED.blackbaud_opportunity_id, gift_date = EXCLUDED.gift_date,
+        gift_amount = EXCLUDED.gift_amount, gift_type = EXCLUDED.gift_type, gift_fund = EXCLUDED.gift_fund,
+        applied_amount = EXCLUDED.applied_amount, updated_at = NOW()
+      RETURNING id
     ),
     totals AS (
       SELECT po.prospect_id,

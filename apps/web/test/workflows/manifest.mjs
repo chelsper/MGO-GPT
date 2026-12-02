@@ -174,6 +174,7 @@ export const workflowGroups = {
     "src/app/api/reports/opportunity-pipeline/route.test.js",
     "src/app/api/reports/opportunity-pipeline/[id]/route.test.js",
     "src/app/api/utils/pipelineOpportunityChange.test.js",
+    "src/app/api/utils/pipelineFundingGifts.test.js",
   ],
   "Constituent imports": [
     "src/utils/importPresets.test.js",

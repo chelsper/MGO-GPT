@@ -5,6 +5,7 @@ import { getReportAccessForUser } from "@/app/api/utils/reportAccess";
 import { PIPELINE_REPORT_KEY } from "@/utils/pipelineReport";
 import { getPipelineEditor, savePipelineChange, verifyPipelineChange } from "@/app/api/utils/pipelineOpportunityChange";
 import { pipelineError } from "@/app/api/utils/pipelineOpportunityValues";
+import { getPipelineFundingGifts } from "@/app/api/utils/pipelineFundingGifts";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -26,8 +27,9 @@ async function handle(request, params, action) {
       if (text.length > 16000) throw pipelineError("This edit is too large.", 413);
       try { body = JSON.parse(text); } catch { throw pipelineError("Invalid edit.", 400); }
     }
-    const input = { id: params.id, actor, origin: new URL(request.url).origin, body };
-    const result = await (action === "save" ? savePipelineChange(input) : action === "verify" ? verifyPipelineChange(input) : getPipelineEditor(input));
+    const url = new URL(request.url);
+    const input = { id: params.id, actor, origin: url.origin, body, query: url.searchParams };
+    const result = await (action === "read" && url.searchParams.get("gifts") === "1" ? getPipelineFundingGifts(input) : action === "save" ? savePipelineChange(input) : action === "verify" ? verifyPipelineChange(input) : getPipelineEditor(input));
     return Response.json(result, { status: result.state === "pending" ? 202 : 200, headers });
   } catch (error) {
     if (!error?.publicMessage) console.error("Pipeline opportunity operation failed");
