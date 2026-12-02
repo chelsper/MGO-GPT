@@ -3,7 +3,7 @@ import { unrestrictedGoalProgress } from "@/utils/unrestrictedGoalProgress";
 import styles from "./revenue.module.css";
 
 const percent = value => `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}%`;
-const labels = { received: "Received", expected: "Expected", unclassified: "Needs review", remaining: "To go" };
+const labels = { received: "Received", savings: "Realized operating savings", expected: "Expected", unclassified: "Needs review", remaining: "To go" };
 
 export default function UnrestrictedGoalProgress({ config, goal }) {
   const breakdown = unrestrictedGoalProgress(config.cents, goal);
@@ -17,7 +17,7 @@ export default function UnrestrictedGoalProgress({ config, goal }) {
       {breakdown.segments.filter(item => item.width > 0).map(item => <span key={item.key} data-status={item.key} aria-hidden="true" style={{ width: `${item.width}%` }} />)}
     </div>
     <p className={styles.progressCaption}><strong>{percent(breakdown.percent)} counted toward goal</strong><span>Goal: {revenueMoney(config.cents)}</span></p>
-    <dl className={styles.progressLegend} aria-label="Receipt status of cash counted toward goal">
+    <dl className={styles.progressLegend} aria-label={goal.operatingSavingsCents > 0 ? "Funding and savings counted toward goal" : "Receipt status of cash counted toward goal"}>
       {visible.map(item => <div key={item.key} data-status={item.key}>
         <dt><span className={styles.progressSwatch} data-status={item.key} aria-hidden="true" />{labels[item.key]}</dt>
         <dd><span>{revenueMoney(item.cents)}</span>
@@ -25,7 +25,7 @@ export default function UnrestrictedGoalProgress({ config, goal }) {
         </dd>
       </div>)}
     </dl>
-    <p className={styles.help}>This bar matches Cash counted toward goal. Expected includes manual contributions only; pledge installments stay in the separate projection below.</p>
+    <p className={styles.help}>This bar matches the headline total{goal.operatingSavingsCents > 0 && ", with realized savings shown separately from received cash"}. Expected includes manual contributions only; pledge installments and expected savings stay in the separate projection below.</p>
     {breakdown.netOnly && <p className={styles.help}>Received includes a negative adjustment. The bar shows net progress instead of colored receipt segments; the exact amounts are listed above.</p>}
     {goal.aboveGoalCents > 0 && <p className={styles.help}>The bar stops at the annual goal, with received cash counted first. The amounts above include the full surplus.</p>}
     {goal.manual.unclassifiedCount > 0 && <p className={styles.help}>Needs review is still counted toward the goal, but is not labeled received or expected. <a href="#manual-cash-heading">Choose Received or Expected for each item.</a></p>}

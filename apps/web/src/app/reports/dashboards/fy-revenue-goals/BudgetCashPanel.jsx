@@ -13,7 +13,7 @@ async function request(options) {
   if (!response.ok) throw Object.assign(new Error(data.error || "Budget cash totals could not be loaded."), { status: response.status });
   return data;
 }
-export default function BudgetCashPanel({ goalConfig, reinvestmentSnapshot, onDataChange, refreshResult, onRefreshBlockedChange } = {}) {
+export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnapshot, onDataChange, refreshResult, onRefreshBlockedChange } = {}) {
   const [data, setData] = useState(null), [draft, setDraft] = useState(newSource), [fields, setFields] = useState(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [setup, setSetup] = useState(false);
   const [notice, setNotice] = useState("");
@@ -60,7 +60,7 @@ export default function BudgetCashPanel({ goalConfig, reinvestmentSnapshot, onDa
   const snapshot = data?.snapshot;
   const period = getStandingsPeriods().fiscalYear;
   const salary = goalConfig?.startsOn === period.startsOn && goalConfig?.endsOn === period.endsOn
-    ? salaryCashAllocation(goalConfig, snapshot, data?.source?.fundNames, reinvestmentSnapshot) : null;
+    ? salaryCashAllocation(goalConfig, snapshot, data?.source?.fundNames, reinvestmentSnapshot, savings) : null;
   const groupLabel = key => data?.source?.fundNames?.[key] || BUDGET_CASH_GROUPS.find(group => group.key === key)?.label;
   const settings = source => JSON.stringify(source && { mode: source.mode, queryName: source.queryName, columns: source.columns, fundNames: source.fundNames });
   const unsaved = Boolean(data?.source && settings(draft) !== settings(data.source));
@@ -93,7 +93,7 @@ export default function BudgetCashPanel({ goalConfig, reinvestmentSnapshot, onDa
         <tbody>{BUDGET_CASH_GROUPS.map(group => {
           const saved = snapshot?.groups.find(item => item.key === group.key);
           return <tr key={group.key}><th scope="row"><span>{groupLabel(group.key)}</span>
-            {salary && group.key === goalConfig.salaryGoal.fundGroup && <small>Fills the remaining {revenueMoney(salary.targetCents)} salary goal{goalConfig.salaryGoal.includeReinvestment ? " after the 10% re-investment" : ""}; only excess counts toward the unrestricted goal.</small>}
+            {salary && group.key === goalConfig.salaryGoal.fundGroup && <small>Fills the remaining {revenueMoney(salary.targetCents)} salary goal{goalConfig.salaryGoal.includeReinvestment ? " after the 10% re-investment" : ""}{salary.savingsCents > 0 && " and realized salary savings"}; only excess counts toward the unrestricted goal.</small>}
             {saved && group.key !== "other" && !saved.fundCount && <small>No matching fund returned in the last refresh</small>}
             {canChart && <span className={styles.cashBarTrack} aria-hidden="true"><span style={{ width: `${100 * saved.receivedCents / snapshot.receivedCents}%` }} /></span>}
           </th><td>{revenueMoney(saved?.receivedCents)}</td></tr>;

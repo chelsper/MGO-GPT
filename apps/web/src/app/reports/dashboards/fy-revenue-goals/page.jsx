@@ -7,6 +7,7 @@ import BudgetCashPanel from "./BudgetCashPanel";
 import UnrestrictedGoalSummary from "./UnrestrictedGoalSummary";
 import BudgetPledgePanel from "./BudgetPledgePanel";
 import ManualCashPanel from "./ManualCashPanel";
+import ManualSavingsPanel from "./ManualSavingsPanel";
 import { refreshRevenueSources } from "@/utils/refreshRevenueSources";
 
 const API = "/api/reports/fy-revenue-goals";
@@ -27,6 +28,7 @@ export default function FYRevenueGoalsPage() {
   const [allBusy, setAllBusy] = useState(false), [allProgress, setAllProgress] = useState(""), [allResults, setAllResults] = useState(null);
   const [cashRefreshResult, setCashRefreshResult] = useState(null), [pledgeRefreshResult, setPledgeRefreshResult] = useState(null);
   const [cashBlocked, setCashBlocked] = useState(true), [pledgeBlocked, setPledgeBlocked] = useState(true), [manualBlocked, setManualBlocked] = useState(false);
+  const [savingsBlocked, setSavingsBlocked] = useState(false);
   const allActive = useRef(null), allWorking = useRef(false);
   const active = useRef(null);
   useEffect(() => {
@@ -40,10 +42,15 @@ export default function FYRevenueGoalsPage() {
     if (busy || allWorking.current) return;
     setBusy(true); setError("");
     const controller = new AbortController(); active.current = controller;
+    const savingsAtStart = data?.savings;
+    // A source response must not replace a savings edit completed during its request.
+    const acceptData = result => setData(previous => previous && previous.savings !== savingsAtStart
+      ? { ...result, savings: previous.savings, savingsError: previous.savingsError }
+      : result);
     try {
       if (operation === "reload") {
         const result = await request({ signal: controller.signal });
-        setData(result); // Keep any unsaved mapping draft so recovery does not discard edits.
+        acceptData(result); // Keep any unsaved mapping draft so recovery does not discard edits.
         return;
       }
       const result = await request({ method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
@@ -53,7 +60,7 @@ export default function FYRevenueGoalsPage() {
         setDraft(previous => ({ ...previous, queryName: result.queryName, confirmed: false,
           columns: Object.fromEntries(["giftId", "amount"].map(key => [key, result.fields.includes(previous.columns[key]) ? previous.columns[key] : result.suggested[key]])) }));
       } else {
-        setData(result); setDraft(result.source); setSetup(false);
+        acceptData(result); setDraft(result.source); setSetup(false);
       }
     } catch (e) {
       if (e.name !== "AbortError") {
@@ -66,7 +73,7 @@ export default function FYRevenueGoalsPage() {
   const snapshot = data?.snapshot;
   const editing = setup ?? !data?.source;
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
-  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked;
+  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked;
   async function refreshAll() {
     if (allWorking.current || refreshBlocked || !data?.canManage) return;
     allWorking.current = true; setAllBusy(true); setAllResults(null); setError("");
@@ -98,7 +105,7 @@ export default function FYRevenueGoalsPage() {
   const formula = mode === "remaining" ? "Eligible gifts received minus 10% (90% remaining)" : "Eligible gifts received multiplied by 10% (amount set aside)";
   return <main className={styles.page}><div className={styles.content}>
     <SharedReportHeader compact activeReportKey={FY_REVENUE_KEY} reportSection="dashboards"
-      title={data?.title || "FY Revenue Goals"} description="Cash counted toward goals, receipt status, expected pledge installments, and progress toward the salary and unrestricted revenue goals."
+      title={data?.title || "FY Revenue Goals"} description="Track funding, operating and salary savings, and expected receipts toward the salary and unrestricted revenue goals."
       dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing} aria-controls="revenue-source" onClick={() => setSetup(!editing)}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>
@@ -116,7 +123,9 @@ export default function FYRevenueGoalsPage() {
         </div>}
       </section>}
       <fieldset className={styles.refreshLock} disabled={allBusy}>
-      <UnrestrictedGoalSummary config={data.goal} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} />
+      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} />
+      <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} onRefreshBlockedChange={setSavingsBlocked}
+        onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
       <div className={styles.status}><p>{snapshot ? `Re-investment last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Ready to connect your first revenue source."}</p>
         {data.canManage && data.source && <button disabled={busy || unsaved} onClick={() => command("refresh", data.source)}>{busy ? "Working..." : "Refresh re-investment totals"}</button>}</div>
       <section id="reinvestment-totals" aria-label="Gift re-investment totals" className={styles.metrics} aria-busy={busy}>
@@ -153,7 +162,7 @@ export default function FYRevenueGoalsPage() {
         </form><p className={styles.help}>The previous successful totals stay visible while refreshing. Source settings and new totals are saved together only after all rows pass validation. Manage viewers in <a href="/report-configurations">Report configurations</a>.</p>
       </section>}
       {busy && <p role="status">Working with the shared reporting account. Previous totals stay visible; no NXT gifts are changed.</p>}
-      <BudgetCashPanel goalConfig={data.goal} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} />
+      <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} />
       <BudgetPledgePanel goalConfig={data.goal} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} />
       <ManualCashPanel config={data.goal} canManage={data.canManage} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
       </fieldset>
