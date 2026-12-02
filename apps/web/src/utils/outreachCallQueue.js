@@ -25,6 +25,7 @@ export function outreachCallQueue(saved, handledIds = []) {
       (task) =>
         task.assigneeId === saved.viewerId &&
         task.assigneeAvailable &&
+        !task.removed &&
         task.inCurrentQuery &&
         !handled.has(task.id) &&
         validActionDate(task.dueDate) &&

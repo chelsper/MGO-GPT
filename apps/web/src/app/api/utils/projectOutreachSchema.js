@@ -28,6 +28,8 @@ export default async function projectOutreachSchema(db) {
     );
     ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS no_action_needed JSONB;
     ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS outreach_guidance JSONB;
+    ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS manual_person JSONB;
+    ALTER TABLE project_outreach_tasks ADD COLUMN IF NOT EXISTS removed JSONB;
     CREATE TABLE IF NOT EXISTS project_outreach_action_links (
       origin TEXT NOT NULL, action_id TEXT NOT NULL CHECK(action_id ~ '^[1-9][0-9]{0,18}$'),
       event_id UUID NOT NULL UNIQUE REFERENCES project_outreach_events(id),
