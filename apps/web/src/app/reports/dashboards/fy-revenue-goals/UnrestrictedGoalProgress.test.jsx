@@ -22,7 +22,7 @@ it("shows named, patterned segments with always-visible amounts rather than hove
     expect(item.querySelector("dd small")).not.toBeNull();
   }
   expect(screen.getByText("Expected")).toBeVisible();
-  expect(screen.getByText(/pledge installments stay in the separate projection/)).toBeVisible();
+  expect(screen.getByText(/pledge installments and expected savings stay in the separate projection/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Choose Received or Expected for each item." })).toHaveAttribute("href", "#manual-cash-heading");
   expect(fetch).not.toHaveBeenCalled();
 });

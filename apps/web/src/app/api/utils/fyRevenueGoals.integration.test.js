@@ -7,6 +7,7 @@ import { defaultBudgetFundNames } from "@/utils/fyBudgetCash";
 import { readBudgetPledgeState, startBudgetPledgeRefresh, continueBudgetPledgeRefresh, publicBudgetPledgeState, savePledgeAdjustment } from "./fyBudgetPledges";
 import { readManualGoalConfig, saveManualGoalEntry } from "./fyRevenueAdjustments";
 import { manualContributionTotals } from "@/utils/manualRevenueContributions";
+import { readManualSavings, saveManualSavings } from "./fyRevenueSavings";
 import { suggestPledgeColumns } from "@/utils/fyBudgetPledges";
 const modulePath = process.env.CAMPAIGN_PGLITE_MODULE;
 const suite = modulePath ? describe : describe.skip;
@@ -20,6 +21,28 @@ suite("FY revenue snapshot compare-and-swap in isolated PostgreSQL", () => {
     db = async (strings, ...params) => (await pg.query(strings.reduce((s, part, i) => s + part + (i < params.length ? `$${i + 1}` : ""), ""), params)).rows;
   }, 30000);
   afterAll(async () => { await pg?.close(); });
+  it("persists savings with atomic revision checks, reversible archive and isolated source ledgers", async () => {
+    const now = new Date("2026-12-02T15:00:00Z");
+    const original = [await readRevenueState(db), await readBudgetCashState(db), await readBudgetPledgeState(db), await readManualGoalConfig(db)];
+    expect((await readManualSavings(db, now)).entries).toEqual([]);
+    const args = { db, now, user: { id: 7, name: "Fictional Admin" }, revision: null, operation: "save", input: {
+      label: "Fictional expense reduction", category: "operating", status: "expected", date: "2027-01-01", amount: "123.45", reason: "Approved plan", confirmed: true,
+    } };
+    const attempts = await Promise.allSettled([saveManualSavings(args), saveManualSavings(args)]);
+    expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.find(result => result.status === "rejected").reason.status).toBe(409);
+    const saved = attempts.find(result => result.status === "fulfilled").value;
+    expect(await readManualSavings(db, now)).toEqual(saved);
+    const key = saved.entries[0].key;
+    const edited = await saveManualSavings({ ...args, revision: saved.revision, input: { ...args.input, key, category: "salary", status: "realized", date: "2026-12-01" } });
+    expect(edited.totals.salary.realizedCents).toBe(12345); expect(edited.totals.operating.totalCents).toBe(0);
+    const archived = await saveManualSavings({ ...args, revision: edited.revision, operation: "archive", input: { key, reason: "No longer applies" } });
+    expect(archived.totals.salary.totalCents).toBe(0);
+    const restored = await saveManualSavings({ ...args, revision: archived.revision, operation: "restore", input: { key, status: "realized", date: "2026-12-01", reason: "Confirmed again", confirmed: true } });
+    expect(restored.totals.salary.realizedCents).toBe(12345); expect(restored.historyCount).toBe(4);
+    expect(await readManualSavings(db, now)).toEqual(restored);
+    expect([await readRevenueState(db), await readBudgetCashState(db), await readBudgetPledgeState(db), await readManualGoalConfig(db)]).toEqual(original);
+  });
   it("publishes initial totals once, then only replaces the exact previous version", async () => {
     expect(await readRevenueState(db)).toEqual({ revision: null, source: null, snapshot: null });
     const first = { revision: "first", source: { queryId: "31074" }, snapshot: { receivedCents: 10000 } };

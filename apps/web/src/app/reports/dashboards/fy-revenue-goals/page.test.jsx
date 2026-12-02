@@ -6,7 +6,9 @@ vi.mock("./BudgetPledgePanel", () => ({ default: () => <section aria-label="Inde
 vi.mock("./UnrestrictedGoalSummary", () => ({ default: () => <section aria-label="Unrestricted revenue goal" /> }));
 import Page from "./page";
 const source = { queryId: "31074", queryName: "Eligible gifts", columns: { giftId: "System Record ID", amount: "Gift Amount" }, projection: "remaining", confirmed: true };
-const saved = { revision: "one", title: "FY Revenue Goals", canManage: true, source,
+const savings = { revision: null, entries: [], totals: { operating: { realizedCents: 0, expectedCents: 0, totalCents: 0 }, salary: { realizedCents: 0, expectedCents: 0, totalCents: 0 } },
+  period: { label: "FY27", startsOn: "2026-07-01", endsOn: "2027-06-30" }, activeFiscalYear: true, history: [], historyCount: 0 };
+const saved = { revision: "one", title: "FY Revenue Goals", canManage: true, source, savings,
   snapshot: { receivedCents: 100000, projectedCents: 90000, giftCount: 12, rawRows: 13, duplicateRows: 1, refreshedAt: "2026-10-19T12:00:00Z" } };
 const json = (data, ok = true) => ({ ok, json: async () => data });
 beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(saved))));
@@ -28,7 +30,7 @@ it("uses a single explicit refresh with saved settings and preserves totals on f
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ operation: "refresh", revision: "one", input: source });
 });
 it("keeps unknown totals distinct from zero, loads mappings, and saves only on confirmation", async () => {
-  fetch.mockResolvedValueOnce(json({ revision: null, source: null, snapshot: null, canManage: true }));
+  fetch.mockResolvedValueOnce(json({ revision: null, source: null, snapshot: null, canManage: true, savings }));
   render(<Page />); await screen.findByRole("button", { name: "Load query fields" });
   expect(screen.getAllByText("Not refreshed")).toHaveLength(2);
   expect(screen.getByLabelText("Projected re-investment calculation")).toHaveValue("set_aside");

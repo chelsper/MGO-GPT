@@ -1,6 +1,7 @@
 export function unrestrictedGoalProgress(targetCents, goal) {
   const parts = [
     { key: "received", cents: goal?.receivedCents },
+    ...(goal?.operatingSavingsCents ? [{ key: "savings", cents: goal.operatingSavingsCents }] : []),
     { key: "expected", cents: goal?.manual?.expectedCents },
     { key: "unclassified", cents: goal?.manual?.unclassifiedCents },
   ];
