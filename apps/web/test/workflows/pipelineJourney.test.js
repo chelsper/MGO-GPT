@@ -5,18 +5,20 @@ import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { dispatchRequest } from "./dispatchRequest.mjs";
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), user: vi.fn(), sql: vi.fn(), provider: vi.fn(),
-  load: vi.fn(), claim: vi.fn(), complete: vi.fn(), receipt: vi.fn(), reject: vi.fn() }));
+  load: vi.fn(), claim: vi.fn(), complete: vi.fn(), receipt: vi.fn(), reject: vi.fn(), gifts: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/app/api/utils/ensureAppSchema", () => ({ default: vi.fn() }));
 vi.mock("@/app/api/utils/getOrCreateUser", () => ({ default: mocks.user }));
 vi.mock("@/app/api/utils/sql", () => ({ default: mocks.sql }));
-vi.mock("@/app/api/utils/blackbaud", () => ({ blackbaudApiFetch: mocks.provider }));
+vi.mock("@/app/api/utils/blackbaud", () => ({ blackbaudApiFetch: mocks.provider, listBlackbaudGifts: mocks.gifts }));
 vi.mock("@/app/api/utils/pipelineOpportunityStore", async original => ({ ...(await original()),
   loadPipelineCopies: mocks.load, claimPipelineChange: mocks.claim, completePipelineChange: mocks.complete,
   getPipelineReceipt: mocks.receipt, rejectPipelineChange: mocks.reject }));
 import { GET as list } from "@/app/api/reports/opportunity-pipeline/route";
 import { GET, PATCH, POST } from "@/app/api/reports/opportunity-pipeline/[id]/route";
 import OpportunityEditor from "@/app/reports/opportunity-pipeline/OpportunityEditor";
+import { GET as summary } from "@/app/api/reports/opportunity-pipeline/[id]/funding-summary/route";
+import FundingSummary from "@/app/reports/opportunity-pipeline/FundingSummary";
 
 const url = "https://app.example.test/api/reports/opportunity-pipeline/1";
 const params = { params: { id: "1" } };
@@ -25,6 +27,7 @@ const req = (method = "GET", body, headers = {}) => new Request(url, {
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 let rows, remote, receipt, visibility, uncertain;
+const fundingGift = { id: "555", constituent_id: "100", amount: { value: 500 }, date: "2026-12-02", type: "PledgePayment", fund: "Fictional scholarship" };
 const signIn = (role, id = 10, active = true) => {
   mocks.auth.mockResolvedValue({ user: { email: `fictional-${id}@example.test` } });
   mocks.user.mockResolvedValue({ id, role, active });
@@ -46,6 +49,11 @@ beforeEach(() => {
     if (query.includes("FROM report_configurations")) return [{ visibility, specific_user_ids: [] }];
     if (query.includes("FROM prospect_opportunities")) return structuredClone(rows);
     if (query.includes("FROM users")) return [{ id: 10, name: "Sample Officer A" }, { id: 20, name: "Sample Officer B" }];
+    if (query.includes("FROM prospect_opportunity_gift_links")) return receipt?.state === "complete" && receipt.funding_gift ? [{ id: "555", versions: [{
+      date: receipt.funding_gift.date, amount: String(receipt.funding_gift.amount), appliedAmount: String(receipt.funding_gift.appliedAmount),
+      type: receipt.funding_gift.type, fund: receipt.funding_gift.fund, identityMatches: true,
+    }] }] : [];
+    if (query.includes("FROM opportunity_change_receipts")) return receipt ? [structuredClone(receipt)] : [];
     throw new Error("Unexpected fixture query");
   });
   mocks.load.mockImplementation(async () => structuredClone(rows));
@@ -58,8 +66,11 @@ beforeEach(() => {
     expect(change.copies.map(row => row.id).sort()).toEqual(["1", "2"]);
     rows.forEach(row => Object.assign(row, next, { pipeline_change_id: null, revision: "2026-10-02T00:00:00Z" }));
     receipt.state = "complete";
+    receipt.completed_at = "2026-12-02T18:00:00Z";
   });
+  mocks.gifts.mockResolvedValue({ gifts: [fundingGift], hasMore: false });
   mocks.provider.mockImplementation(async (path, options) => {
+    if (path === "/gift/v1/gifts/555") { expect(options.method).toBe("GET"); return structuredClone(fundingGift); }
     expect(path).toBe("/opportunity/v1/opportunities/900");
     if (options.method === "PATCH") {
       Object.assign(remote, options.body);
@@ -72,20 +83,20 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-function mountEditor() {
+function mountEditor(operation = "edit") {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
   // Wire the real component to real server handlers, not canned HTTP responses.
   vi.stubGlobal("fetch", vi.fn(async (input, options) => {
     const target = new URL(input, url);
-    expect(target.href).toBe(url);
-    const handler = { GET, PATCH, POST }[options?.method || "GET"];
+    expect([new URL(url).pathname, `${new URL(url).pathname}/funding-summary`]).toContain(target.pathname);
+    const handler = target.pathname.endsWith("/funding-summary") ? summary : { GET, PATCH, POST }[options?.method || "GET"];
     expect(handler).toBeTypeOf("function");
     return dispatchRequest(target, options, handler, params);
   }));
   const callbacks = { onClose: vi.fn(), onSaved: vi.fn() };
   render(createElement(OpportunityEditor, { row: { id: "1", title: "Fictional scholarship", constituentName: "Sample Donor" },
-    operation: "edit", ...callbacks }));
+    operation, ...callbacks }));
   return callbacks;
 }
 
@@ -204,6 +215,27 @@ describe("browser-to-server test transport", () => {
 });
 
 describe("opportunity editor connected to the server workflow", () => {
+  it("selects a gift, funds partially, reopens its saved summary and makes no further NXT requests", async () => {
+    const callbacks = mountEditor("fund");
+    await screen.findByLabelText("Funded amount");
+    fireEvent.click(screen.getByRole("button", { name: "Choose a gift" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Gift 555/ }));
+    await waitFor(() => expect(screen.getByLabelText("Funded amount")).toHaveValue(500));
+    fireEvent.change(screen.getByLabelText("Funded amount"), { target: { value: "250" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark funded in NXT and app" }));
+    await waitFor(() => expect(callbacks.onClose).toHaveBeenCalledOnce());
+    expect(patches()).toHaveLength(1); expect(receipt.funding_gift.appliedAmount).toBe(250);
+    cleanup(); const calls = mocks.provider.mock.calls.length, giftCalls = mocks.gifts.mock.calls.length;
+    render(createElement(FundingSummary, { row: { id: "1", savedAt: "2026-12-02T18:00:00Z" } }));
+    expect(await screen.findByText("Funding confirmed in NXT")).toBeInTheDocument();
+    expect(screen.getByText("Gift 555 / Selected when funding")).toBeInTheDocument();
+    expect(screen.getByText("$500.00")).toBeInTheDocument(); expect(screen.getAllByText("$250.00")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Reload summary" }));
+    await screen.findByText("Funding confirmed in NXT");
+    expect(mocks.provider).toHaveBeenCalledTimes(calls); expect(mocks.gifts).toHaveBeenCalledTimes(giftCalls);
+    expect(patches()).toHaveLength(1);
+  });
   it.each([["admin", 99], ["mgo", 10], ["mgo", 20]])("lets %s/%s complete an edit through the real form and server", async (role, id) => {
     signIn(role, id);
     const callbacks = mountEditor();

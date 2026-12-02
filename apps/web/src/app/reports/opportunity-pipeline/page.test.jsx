@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { buildPipelineReport } from "@/utils/pipelineReport";
 
 vi.mock("@/utils/useUser", () => ({ default: () => ({ data: { id: 1, email: "user@example.test" }, loading: false }) }));
+vi.mock("./FundingSummary", () => ({ default: ({ row }) => <section aria-label="Funding summary">Saved funding for {row.id}</section> }));
 vi.mock("@/app/reports/SharedReportHeader", () => ({ default: ({ title, description, action }) => <header><a href="/reports">Back to reports</a><h1>{title}</h1><p>{description}</p>{action}</header> }));
 import OpportunityPipelinePage, { PipelineReport } from "./page";
 
@@ -49,7 +50,9 @@ describe("opportunity pipeline interaction", () => {
     expect(screen.getByText(/1 without a verified amount/)).toBeInTheDocument();
     const details = screen.getByRole("button", { name: "Show details for Opportunity 2" });
     expect(details).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "Funding summary" })).not.toBeInTheDocument();
     fireEvent.click(details);
+    expect(screen.getByRole("region", { name: "Funding summary" })).toHaveTextContent("Saved funding for 2");
     expect(screen.getByText("NXT last checked")).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Reload saved data" }));

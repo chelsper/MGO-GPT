@@ -116,3 +116,14 @@
 .giftChoices { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; margin: 12px 0; }
 .giftChoices button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .giftChoices button[aria-pressed="true"] { border-color: #08725b; background: #e0f3eb; }
+.fundingSummary { position: sticky; left: 20px; box-sizing: border-box; width: min(860px, calc(100vw - 84px)); max-width: 100%; margin: 18px 0; padding: 18px; border: 1px solid #cadbd5; border-radius: 12px; background: #fff; }
+.fundingSummary header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fundingSummary h3, .fundingSummary h4 { margin: 8px 0; }
+.fundingSummary p { line-height: 1.5; overflow-wrap: anywhere; }
+.fundingStatus { font-weight: 700; color: #465b56; }
+.fundingStatus[data-state="confirmed"] { color: #11684f; }
+.fundingStatus[data-state="pending"] { color: #80571b; }
+.fundingGiftList { padding: 0; margin: 12px 0; list-style: none; display: grid; gap: 12px; }
+.fundingGiftList li { padding: 14px; border: 1px solid #e0e7e4; border-radius: 10px; overflow-wrap: anywhere; }
+.pendingFunding { padding: 14px; background: #fff9ed; border: 1px solid #ead7af; border-radius: 10px; }
+.fundingGuide { margin: 18px 0 8px; border-top: 1px solid #e0e7e4; padding-top: 12px; }

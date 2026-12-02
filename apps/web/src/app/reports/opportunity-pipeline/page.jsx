@@ -15,6 +15,7 @@ import styles from "./pipeline.module.css";
 import OpportunityEditor from "./OpportunityEditor";
 import { pipelineExportCsv } from "@/utils/pipelineExport";
 import OpportunityInstallmentEditor from "@/components/OpportunityInstallmentEditor";
+import FundingSummary from "./FundingSummary";
 
 const PAGE_SIZE = 25;
 const money = (value) => value === null ? "Not recorded" : new Intl.NumberFormat("en-US", {
@@ -121,7 +122,7 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
       {visibleRows.length === 0 ? <div className={styles.empty}><h3>No opportunities in this view</h3><p>Try another fiscal year, clear a filter, or check Needs FY / review for opportunities without an expected date.</p></div> : <div className={styles.tableScroll}><table>
         <caption className={styles.srOnly}>Saved opportunities with constituent, fundraiser, stage, ask amount, and expected date</caption>
         <thead><tr><th scope="col">Constituent / opportunity</th><th scope="col">Fundraiser</th><th scope="col">{view === "active" ? "Stage" : "Outcome / stage"}</th><th scope="col">Ask amount</th><th scope="col">Expected date</th><th scope="col"><span className={styles.srOnly}>Details</span></th></tr></thead>
-        <tbody>{visibleRows.map((row) => <PipelineRow key={row.id} row={row} view={view} expanded={expanded === row.id} toggle={() => setExpanded(expanded === row.id ? null : row.id)} edit={operation => setEditor({ row, operation })} plan={report.canManageForecast ? () => setInstallmentId(row.id) : null} />)}</tbody>
+        <tbody>{visibleRows.map((row) => <PipelineRow key={row.id} row={row} view={view} expanded={expanded === row.id} toggle={() => setExpanded(expanded === row.id ? null : row.id)} edit={operation => setEditor({ row, operation })} plan={report.canManageForecast ? () => setInstallmentId(row.id) : null} reloadKey={report.loadedAt} />)}</tbody>
       </table></div>}
       {pages > 1 && <div className={styles.pagination}><button className={styles.button} disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setExpanded(null); }}>Previous page</button><span aria-live="polite">Page {currentPage} of {pages}</span><button className={styles.button} disabled={currentPage >= pages} onClick={() => { setPage(currentPage + 1); setExpanded(null); }}>Next page</button></div>}
     </section>
@@ -131,7 +132,7 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
   </>;
 }
 
-function PipelineRow({ row, view, expanded, toggle, edit, plan }) {
+function PipelineRow({ row, view, expanded, toggle, edit, plan, reloadKey }) {
   const nxtHref = row.constituentId ? buildBlackbaudConstituentProfileUrl(row.constituentId) : "";
   return <>
     <tr>
@@ -145,9 +146,10 @@ function PipelineRow({ row, view, expanded, toggle, edit, plan }) {
     {expanded && <tr><td colSpan={6} className={styles.detail}><div id={`pipeline-detail-${row.id}`}>
       {row.identityConflict && <p role="status">Linked copies have conflicting constituent or opportunity IDs. This record is held outside fiscal-year totals until those links are reviewed.</p>}
       <dl><div><dt>NXT opportunity ID</dt><dd>{row.nxtOpportunityId || "Not linked"}</dd></div><div><dt>Last saved check or edit</dt><dd>{date(row.savedAt)}</dd></div><div><dt>NXT last checked</dt><dd>{date(row.nxtCheckedAt)}</dd></div>
-        {row.status !== "Active" && <div><dt>Closed date</dt><dd>{date(row.closedDate)}</dd></div>}{(row.status === "Funded" || row.fundedAmount !== null) && <div><dt>Recorded funded amount</dt><dd>{money(row.fundedAmount)}</dd></div>}
+        {row.status !== "Active" && <div><dt>Closed date</dt><dd>{date(row.closedDate)}</dd></div>}
         <div><dt>Workspace records</dt><dd>{row.copyCount} {row.copyCount > 1 ? "copies counted once" : "record"}</dd></div></dl>
       {nxtHref && <a href={nxtHref} target="_blank" rel="noreferrer">Open constituent in NXT</a>}
+      {!row.identityConflict && <FundingSummary row={row} reloadKey={reloadKey} />}
       {plan && row.nxtOpportunityId && !row.identityConflict && <div className={styles.actions}><button className={styles.button} onClick={plan}>Annual installment / FY goal</button></div>}
       {(row.canEdit || row.canArchive) && (row.nxtOpportunityId ? <div className={styles.actions}>
         {row.pendingChange ? <button className={styles.button} onClick={() => edit("edit")}>Check sync status</button> : <>
