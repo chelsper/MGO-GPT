@@ -13,7 +13,7 @@ function execute(statement) {
   const output = execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", ["-X", "--no-password", "-q", "--csv", "-v", "ON_ERROR_STOP=1",
     "-h", socket, "-p", "55443", "-d", "postgres"], { input: `SET search_path = pipeline_change_fixture;\n${statement}`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   return output.trim() ? Papa.parse(output.trim(), { header: true }).data.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
-    [key, value === "" ? null : ["copies", "patch", "before_remote"].includes(key) ? JSON.parse(value) : value]))) : [];
+    [key, value === "" ? null : ["copies", "patch", "before_remote", "funding_gift"].includes(key) ? JSON.parse(value) : value]))) : [];
 }
 const literal = value => value == null ? "NULL" : typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`;
 const receiptId = "a303c1f0-b129-4acb-9004-cd4825e685cf";
@@ -37,11 +37,12 @@ describe.skipIf(!enabled)("pipeline PostgreSQL change transaction", () => {
         latest_notes text, updated_at timestamptz, nxt_checked_at timestamptz, nxt_retry_after timestamptz, pipeline_change_id uuid);
       CREATE TABLE portfolio_constituent_snapshots(id bigint PRIMARY KEY, workspace_user_id bigint, constituent_id text, stale_after timestamptz, summary_payload jsonb);
       ${schema.match(/CREATE TABLE IF NOT EXISTS opportunity_change_receipts \([\s\S]*?\n      \)/)[0]};
+      ${schema.match(/CREATE TABLE IF NOT EXISTS prospect_opportunity_gift_links \([\s\S]*?\n      \)/)[0]};
       CREATE UNIQUE INDEX opportunity_change_pending_nxt ON opportunity_change_receipts(nxt_id) WHERE state = 'pending';`);
     await pipelineChangeGuardSchema(async (parts) => execute(parts.join("")));
   });
   beforeEach(() => {
-    execute(`TRUNCATE users, constituents, prospects, prospect_opportunities, portfolio_constituent_snapshots, opportunity_change_receipts;
+    execute(`TRUNCATE users, constituents, prospects, prospect_opportunities, portfolio_constituent_snapshots, opportunity_change_receipts, prospect_opportunity_gift_links;
       INSERT INTO users(id,blackbaud_summary_cache) VALUES (10,'{}'), (20,'{}');
       INSERT INTO prospects VALUES (1,10,NULL,'100','Active',1000,NULL,NULL,3), (2,20,NULL,'100','Archived',1000,NULL,NULL,4), (3,20,NULL,'200','Active',7000,NULL,NULL,1);
       INSERT INTO prospect_opportunities(id,prospect_id,blackbaud_opportunity_id,shared_opportunity_key,title,current_stage,opportunity_status,estimated_amount,expected_date,latest_notes,updated_at)

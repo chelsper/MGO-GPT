@@ -79,6 +79,12 @@ export function buildPipelinePatch(body, current) {
     if (value === null) throw pipelineError("To clear an existing amount or date, change it in NXT first, then reopen this editor.", 400);
     patch[key] = key.endsWith("_amount") ? { value } : key.endsWith("_date") ? `${value}T00:00:00Z` : value;
   }
+  const resultingStatus = patch.status || current.status;
+  if (resultingStatus === "Funded" && (current.status !== "Funded" || patch.funded_amount || patch.funded_date)) {
+    if (body.confirmFunding !== true) throw pipelineError("Confirm the funded amount and date before updating NXT and the app.", 400);
+    if (!((patch.funded_amount?.value ?? current.funded_amount) > 0) || !(patch.funded_date || current.funded_date))
+      throw pipelineError("Enter a funded amount greater than zero and a funded date.", 400);
+  }
   return patch;
 }
 

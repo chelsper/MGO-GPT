@@ -160,6 +160,10 @@ export const workflowGroups = {
     "src/app/api/pending-actions/[id]/quick-action/route.test.js",
   ],
   "Opportunity pipeline": [
+    "src/components/OpportunityInstallmentEditor.test.jsx",
+    "src/app/api/utils/opportunityInstallments.test.js",
+    "src/app/api/reports/fy-revenue-goals/opportunity-installments/route.test.js",
+    "src/app/reports/dashboards/fy-revenue-goals/opportunity.integration.test.jsx",
     "src/app/api/utils/existingOpportunityLink.test.js",
     "src/app/api/prospects/[id]/opportunities/link-existing/route.test.js",
     "src/app/my-top-prospects/ExistingOpportunityLink.test.jsx",
@@ -170,6 +174,7 @@ export const workflowGroups = {
     "src/app/api/reports/opportunity-pipeline/route.test.js",
     "src/app/api/reports/opportunity-pipeline/[id]/route.test.js",
     "src/app/api/utils/pipelineOpportunityChange.test.js",
+    "src/app/api/utils/pipelineFundingGifts.test.js",
   ],
   "Constituent imports": [
     "src/utils/importPresets.test.js",

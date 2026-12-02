@@ -1,0 +1,65 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import OpportunityInstallmentEditor from "@/components/OpportunityInstallmentEditor";
+import { revenueMoney } from "@/utils/fyRevenueGoals";
+import styles from "./revenue.module.css";
+
+export default function OpportunityInstallmentsPanel({ pledgeRevision, onChange, onRefreshBlockedChange }) {
+  const [data, setData] = useState(null), [error, setError] = useState("");
+  const [busy, setBusy] = useState(true), [editor, setEditor] = useState(null), [reload, setReload] = useState(0);
+  const [removal, setRemoval] = useState(null), removing = useRef(false);
+  const notify = useRef(onChange), block = useRef(onRefreshBlockedChange);
+  notify.current = onChange; block.current = onRefreshBlockedChange;
+  useEffect(() => {
+    if (removing.current) return;
+    const controller = new AbortController();
+    setBusy(true); setError(""); notify.current(null);
+    fetch("/api/reports/fy-revenue-goals/opportunity-installments", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        const value = await response.json();
+        if (!response.ok || !Array.isArray(value?.forecast?.entries)) throw new Error(value.error || "Expected opportunity totals could not be loaded.");
+        if (!controller.signal.aborted) { setData(value); notify.current(value.forecast); }
+      }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setData(null); } })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false); });
+    return () => controller.abort();
+  }, [pledgeRevision, reload]);
+  useEffect(() => { block.current?.(Boolean(editor) || Boolean(removal) || busy); return () => block.current?.(false); }, [editor, removal, busy]);
+  async function remove(event) {
+    event.preventDefault();
+    if (removing.current || busy || removal?.uncertain) return;
+    removing.current = true; setBusy(true); setError(""); notify.current(null);
+    try {
+      const response = await fetch("/api/reports/fy-revenue-goals/opportunity-installments", { method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "exclude", revision: data.forecast.revision,
+          input: { nxtOpportunityId: removal.entry.nxtOpportunityId, reason: removal.reason } }) });
+      const value = await response.json();
+      if (!response.ok || !Array.isArray(value?.forecast?.entries)) throw new Error(value.error || "Removal could not be confirmed.");
+      setData(value); notify.current(value.forecast); setRemoval(null);
+    } catch (e) { setError(`${e.message} Reload saved details before trying again.`); setRemoval(previous => ({ ...previous, uncertain: true })); }
+    finally { removing.current = false; setBusy(false); setReload(value => value + 1); }
+  }
+  const forecast = data?.forecast;
+  return <section className={styles.cashPanel} aria-labelledby="opportunity-installments-heading" aria-busy={busy}>
+    <div className={styles.cashHeader}><div><h2 id="opportunity-installments-heading">Expected this FY</h2>
+      <p>Selected opportunity installments for the unrestricted goal. These are app-only plans, not received cash or NXT pledges.</p></div>
+      <button disabled={busy || Boolean(editor) || Boolean(removal)} onClick={() => setReload(value => value + 1)}>{busy ? "Checking saved installments..." : "Reload opportunity installments"}</button></div>
+    {error && <p role="alert" className={styles.error}>{error} The combined projection waits until these totals can be checked.</p>}
+    {forecast && <><p><strong>{revenueMoney(forecast.totalCents)}</strong> counted in the {forecast.period.label} unrestricted projection.</p>
+      {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Counted this FY</th><th>Status</th>{data.canManage && <th>Review</th>}</tr></thead>
+        <tbody>{forecast.entries.map(entry => <tr key={entry.nxtOpportunityId}><td>{entry.constituentName}<br />{entry.title}</td>
+          <td>{entry.fundraisers.map(user => user.name).join(", ") || "Unassigned"}</td><td>{revenueMoney(entry.cents)}</td><td>{revenueMoney(entry.countedCents)}</td>
+          <td>{entry.issue || "Included"}</td>{data.canManage && <td><button onClick={() => setEditor(entry.opportunityId)} disabled={busy || Boolean(removal)}>Review installment</button><button onClick={() => setRemoval({ entry, reason: "", uncertain: false })} disabled={busy || Boolean(removal)}>Remove from projection</button></td>}</tr>)}</tbody></table></div>
+        : <p>No opportunity installments selected yet. In Opportunity Pipeline, open an opportunity's Details and choose Annual installment / FY goal.</p>}
+      <p className={styles.help}>Shared opportunities count once. Linked pledges already in this year's installment list are held out. Unlinked gifts cannot be checked automatically; confirm that planned amounts are not already in cash or other goal entries. Uncheck an installment when it is received or counted elsewhere.</p>
+      <a href="/reports/opportunity-pipeline">Open Opportunity Pipeline</a>
+      {data.canManage && forecast.history.length > 0 && <details><summary>Recent installment changes</summary><ul>{forecast.history.map((item, index) => <li key={index}>{item.by}: {item.reason}</li>)}</ul></details>}
+    </>}
+    {removal && <form className={styles.setup} onSubmit={remove}>
+      <h3>Remove {removal.entry.title} from the projection?</h3><p>The saved installment and change history will be retained. NXT is unchanged.</p>
+      <label>Reason for removal<textarea required maxLength={500} disabled={busy || removal.uncertain} value={removal.reason} onChange={e => setRemoval({ ...removal, reason: e.target.value })} /></label>
+      {removal.uncertain ? <button type="button" disabled={busy} onClick={() => { setRemoval(null); setReload(value => value + 1); }}>Reload saved details</button>
+        : <><button type="button" disabled={busy} onClick={() => setRemoval(null)}>Cancel removal</button><button type="submit" disabled={busy}>Confirm removal</button></>}
+    </form>}
+    {editor && <OpportunityInstallmentEditor opportunityId={editor} onClose={() => setEditor(null)} onSaved={() => { notify.current(null); setReload(value => value + 1); }} />}
+  </section>;
+}

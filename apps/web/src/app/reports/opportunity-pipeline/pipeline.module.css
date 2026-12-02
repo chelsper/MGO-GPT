@@ -110,3 +110,9 @@
 .outreachNote p { margin: 6px 0; }
 .outreachNote small { color: #56675f; }
 @media (max-width: 700px) { .agingBuckets { grid-template-columns: repeat(2, minmax(0, 1fr)); } .aging { padding: 16px; } }
+.fundingGifts { grid-column: 1 / -1; border: 1px solid #cadbd5; border-radius: 10px; padding: 16px; background: #f3f8f6; }
+.fundingGifts h3 { margin: 0 0 8px; }
+.fundingGifts p { line-height: 1.5; }
+.giftChoices { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; margin: 12px 0; }
+.giftChoices button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.giftChoices button[aria-pressed="true"] { border-color: #08725b; background: #e0f3eb; }

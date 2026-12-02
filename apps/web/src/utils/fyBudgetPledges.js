@@ -45,7 +45,7 @@ export function installmentDate(value) {
 }
 export const installmentDateLabel = day => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
-export function unrestrictedExpectedGoal(config, cashGoal, snapshot) {
+export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportunities) {
   const samePeriod = snapshot?.period?.startsOn === config.startsOn && snapshot?.period?.endsOn === config.endsOn;
   const countable = snapshot && Object.hasOwn(snapshot, "countableCents") ? snapshot.countableCents : snapshot?.outstandingCents;
   const countableCents = samePeriod && Number.isSafeInteger(countable) && countable >= 0 && countable <= snapshot.outstandingCents ? countable : null;
@@ -66,11 +66,15 @@ export function unrestrictedExpectedGoal(config, cashGoal, snapshot) {
     } else expected = null;
   }
   let totalCents = null, remainingCents = null, aboveGoalCents = null;
-  if (cashGoal.activeFiscalYear && cashGoal.totalCents !== null && expected !== null && operatingSavingsExpectedCents !== null) {
-    const total = BigInt(cashGoal.totalCents) + BigInt(expected) + BigInt(operatingSavingsExpectedCents), remaining = BigInt(config.cents) - total;
+  const opportunityExpectedCents = opportunities === undefined ? 0 : opportunities?.period?.startsOn === config.startsOn &&
+    opportunities?.period?.endsOn === config.endsOn && opportunities.activeFiscalYear === true &&
+    opportunities.pledgeRefreshedAt === snapshot?.refreshedAt && Number.isSafeInteger(opportunities.totalCents) && opportunities.totalCents >= 0
+      ? opportunities.totalCents : null;
+  if (cashGoal.activeFiscalYear && cashGoal.totalCents !== null && expected !== null && operatingSavingsExpectedCents !== null && opportunityExpectedCents !== null) {
+    const total = BigInt(cashGoal.totalCents) + BigInt(expected) + BigInt(operatingSavingsExpectedCents) + BigInt(opportunityExpectedCents), remaining = BigInt(config.cents) - total;
     if (Number.isSafeInteger(Number(total)) && Number.isSafeInteger(Number(remaining))) {
       totalCents = Number(total); remainingCents = Number(remaining > 0n ? remaining : 0n); aboveGoalCents = Number(remaining < 0n ? -remaining : 0n);
     }
   }
-  return { expectedCents: expected, countableCents, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
+  return { expectedCents: expected, countableCents, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
 }

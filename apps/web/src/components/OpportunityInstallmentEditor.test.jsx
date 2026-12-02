@@ -1,0 +1,41 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import Editor from "./OpportunityInstallmentEditor";
+const forecast = { revision: null, period: { label: "FY27", startsOn: "2026-07-01", endsOn: "2027-06-30" }, activeFiscalYear: true,
+  editor: { opportunityId: "1", version: "v1", title: "Fictional Scholarship", constituentName: "Demo Donor", issue: "", entry: null } };
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ forecast })));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it("saves the optional amount and explicit FY inclusion only to the app endpoint", async () => {
+  const onSaved = vi.fn(), onClose = vi.fn(); render(<Editor opportunityId="1" onSaved={onSaved} onClose={onClose} />);
+  fireEvent.change(await screen.findByLabelText(/Annual installment amount/), { target: { value: "100.25" } });
+  fireEvent.click(screen.getByLabelText(/Include in FY27/));
+  fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Unpaid annual portion" } });
+  const save = screen.getByRole("button", { name: "Save app-only installment" }); expect(save).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/)); fireEvent.click(save);
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls.every(([url]) => url.startsWith("/api/reports/fy-revenue-goals/opportunity-installments"))).toBe(true);
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ operation: "save", revision: null, input: { amount: "100.25", include: true, confirmed: true, opportunityVersion: "v1" } });
+  expect(onSaved).toHaveBeenCalledOnce();
+});
+it("requires a saved-only reload after a lost response instead of blindly repeating a write", async () => {
+  render(<Editor opportunityId="1" onClose={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText(/Reason/), { target: { value: "Optional plan" } });
+  fetch.mockRejectedValueOnce(new Error("Connection lost")); fireEvent.click(screen.getByRole("button", { name: "Save app-only installment" }));
+  const reload = await screen.findByRole("button", { name: "Reload saved details" });
+  expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled(); fireEvent.click(reload);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(fetch.mock.calls.map(([, options]) => options.method || "GET")).toEqual(["GET", "POST", "GET"]);
+});
+it("keeps an overlap excluded while allowing removal from the projection", async () => {
+  fetch.mockResolvedValueOnce(Response.json({ forecast: { ...forecast, editor: { ...forecast.editor, issue: "Linked pledge already counted", entry: { cents: 10000, include: true } } } }));
+  render(<Editor opportunityId="1" onClose={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText(/Reason/), { target: { value: "Now in pledge source" } });
+  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/));
+  expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/Include in FY27/)); expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeEnabled();
+});
