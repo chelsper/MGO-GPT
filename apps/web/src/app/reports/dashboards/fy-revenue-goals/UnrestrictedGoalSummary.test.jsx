@@ -8,7 +8,7 @@ const snapshots = { reinvestmentSnapshot: { receivedCents: 425000000, projectedC
 it("shows the full cash roll-up, remaining amount, five components and their saved dates", () => {
   render(<UnrestrictedGoalSummary config={config} {...snapshots} now={now} />);
   expect(screen.getByText("$3,355,000.00")).toBeVisible();
-  expect(screen.getByText("$3,145,000.00")).toBeVisible();
+  expect(screen.getByText("Remaining to goal").nextElementSibling).toHaveTextContent("$3,145,000.00");
   expect(screen.getByText("$6,500,000.00")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getAllByText("$425,000.00")).toHaveLength(3);
   expect(screen.getByText("$425,000.00 allocated to salaries instead.")).toBeVisible();
@@ -17,7 +17,8 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
   expect(screen.getByText("$230,000.00")).toBeVisible();
   expect(screen.getByText("$500,000.00")).toBeVisible();
   expect(screen.getAllByText(/Saved 10\/1[89]\/2026/)).toHaveLength(2);
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", "51.6% of goal; $3,355,000.00 counted toward $6,500,000.00");
+  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("51.6% of goal; $3,355,000.00 counted toward $6,500,000.00."));
+  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("Received: $325,000.00; Expected: $0.00; Needs review: $3,030,000.00; To go: $3,145,000.00"));
   expect(screen.getByText("Cash counted toward goal")).toBeVisible();
   expect(screen.queryByText("CASH BASIS")).not.toBeInTheDocument();
   expect(screen.queryByText("Cash received to date")).not.toBeInTheDocument();
@@ -33,7 +34,11 @@ it("does not show a misleading full total or progress when a query is missing", 
 it("clamps the visual progress bar but reports the actual surplus and percentage", () => {
   render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 400000000, groups: [{ key: "impact", receivedCents: 0 }] }} now={now} />);
   expect(screen.getByText("$530,000.00 above goal")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getAllByText("$0.00", { selector: "dd" })).toHaveLength(3);
+  const summary = within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
+  expect(summary.getByText("Remaining to goal").nextElementSibling).toHaveTextContent("$0.00");
+  expect(summary.getByRole("link", { name: "Gift re-investment (10%)" }).closest("dt").nextElementSibling).toHaveTextContent("$0.00");
+  const legend = within(document.querySelector('[aria-label="Receipt status of cash counted toward goal"]'));
+  for (const label of ["Expected", "To go"]) expect(legend.getByText(label).nextElementSibling.querySelector("span")).toHaveTextContent("$0.00");
   expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuenow", "100");
   expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("108.2%"));
 });
@@ -44,9 +49,10 @@ it("labels expected manual amounts separately without changing the headline or a
   expect(screen.getByText("$3,500.00")).toBeVisible();
   expect(screen.getByText("$3,750.00")).toBeVisible();
   const status = document.querySelector('[aria-label="Receipt status of cash counted toward goal"]');
-  expect(status).toHaveTextContent("Received counted toward goal$1,500.00");
-  expect(status).toHaveTextContent("Expected manual contributions$2,000.00");
-  expect(screen.queryByText("Manual status needs review")).not.toBeInTheDocument();
+  expect(status).toHaveTextContent("Received$1,500.00");
+  expect(status).toHaveTextContent("Expected$2,000.00");
+  expect(screen.queryByText("Needs review")).not.toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("Expected: $2,000.00"));
 });
 it("keeps FY27 labeled and requires a new configuration rather than carrying cash forward", () => {
   render(<UnrestrictedGoalSummary config={config} {...snapshots} now={new Date("2027-07-02T12:00:00Z")} />);

@@ -193,6 +193,14 @@ Implementation: `fyBudgetPledges.js` in shared and API utilities, `BudgetPledgeP
 
 Validation before deployment: **7,147 tests passed / 192 existing environment-dependent skips**. This includes isolated PostgreSQL checkpoint/publication tests and page integration confirming that refreshing installments changes only the projection, not received cash. Typecheck, production build, release-worktree check and diff whitespace check passed. Candidate and live release/asset/auth checks passed. JU settings and all five schedules were preserved; sandbox and all other deployments were unchanged. See `ju-fy-budget-pledges-release-2026-10-19.md`.
 
+## Unrestricted Goal Progress Breakdown
+
+- The unrestricted bar uses the existing **Cash counted toward goal** total, not the separate pledge projection. Staff confirmed that its Expected segment includes manual contributions only.
+- Received is solid green, Expected is blue with diagonal stripes, Needs review is gold with dots, and To go is light gray. The legend shows exact dollar amounts and percentages at all viewport sizes, without requiring hover. Needs review appears only while unclassified manual entries remain; these amounts are never relabeled received or expected automatically.
+- The overall progress and remaining amount stay unchanged when an item moves between receipt statuses. No expected installments are added to this bar. The salary bar, pledge projection, data sources and write paths are unchanged.
+- Segment widths stop at the annual goal, counting received cash first, while labels retain full surplus amounts. If refunds create negative net received cash, a neutral bar shows net progress with an explanation and exact signed amounts; it does not draw misleading additive receipt colors. Missing or inconsistent totals do not produce a false zero bar.
+- Screen readers receive the complete breakdown through the progress bar's value text. A responsive, labeled legend replaces the previously separate receipt-status totals rather than duplicating them.
+
 ## Manual Contribution Receipt Status (December 1, 2026)
 
 - The unrestricted headline is **Cash counted toward goal**, with **GOAL TRACKING** instead of **CASH BASIS**. By staff request, active manual contributions remain included whether Received or Expected. Separate receipt-status subtotals distinguish received amounts, expected manual contributions, and older entries needing review.
