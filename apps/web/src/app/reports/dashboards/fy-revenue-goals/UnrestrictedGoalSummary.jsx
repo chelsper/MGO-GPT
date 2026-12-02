@@ -10,10 +10,10 @@ const refreshed = snapshot => snapshot?.refreshedAt && Number.isFinite(Date.pars
   ? `Saved ${new Date(snapshot.refreshedAt).toLocaleString()}` : "No saved query total";
 
 const dateLabel = day => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
-export default function UnrestrictedGoalSummary({ config, savings, reinvestmentSnapshot, cashSnapshot, cashFundNames, pledgeSnapshot, now }) {
+export default function UnrestrictedGoalSummary({ config, savings, reinvestmentSnapshot, cashSnapshot, cashFundNames, pledgeSnapshot, opportunityForecast, now }) {
   if (!config) return null;
   const goal = unrestrictedRevenueGoal(config, reinvestmentSnapshot, cashSnapshot, now, cashFundNames, savings);
-  const expected = unrestrictedExpectedGoal(config, goal, pledgeSnapshot);
+  const expected = unrestrictedExpectedGoal(config, goal, pledgeSnapshot, opportunityForecast);
   const hasSavings = goal.savings.available && (goal.savings.operating.totalCents > 0 || goal.savings.salary.totalCents > 0);
   const complete = goal.totalCents !== null;
   const pending = !goal.activeFiscalYear ? `${config.label} configuration needs updating` : goal.overflow ? "Total needs review" : "Awaiting source totals";
@@ -41,6 +41,8 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
           {expected.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(expected.aboveGoalCents)} projected above goal</p>}</div>
       </dl>
       {expected.operatingSavingsExpectedCents > 0 && <p>Expected operating savings included in this projection: <strong>{revenueMoney(expected.operatingSavingsExpectedCents)}</strong>.</p>}
+      {opportunityForecast !== undefined && <p><a href="#opportunity-installments-heading">Expected this FY: opportunity installments</a>: <strong>{revenueMoney(expected.opportunityExpectedCents)}</strong>. Added only to this unrestricted projection, not received cash or the headline total.</p>}
+      {expected.opportunityExpectedCents === null && <p role="status">The combined projection is waiting for saved opportunity installments to be checked against the current pledge list.</p>}
       <p className={styles.help}>{expected.totalCents === null ? "The projection appears once cash totals and verified installments for this fiscal year are available. " : ""}
         Pledge installments are added only in this projection, not the headline total. Expected amounts are not cash already received. Query 31076 · {refreshed(pledgeSnapshot)}. After payments arrive, use Refresh all dashboard sources to update cash and installments together.</p>
     </section>

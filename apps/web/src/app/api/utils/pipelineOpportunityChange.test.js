@@ -57,6 +57,23 @@ describe("pipeline role and edit validation", () => {
 });
 
 describe("durable NXT update and reconciliation", () => {
+  it("funds through the same one-PATCH verified workflow, without creating a gift", async () => {
+    const request = input(); request.body = { ...request.body, confirmFunding: true, fields: { status: "Funded", funded_amount: "500", funded_date: "2026-12-02" } };
+    mocks.provider.mockResolvedValueOnce(remote).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...remote, status: "Funded", funded_amount: { value: 500 }, funded_date: "2026-12-02" });
+    expect(await savePipelineChange(request)).toMatchObject({ state: "complete" });
+    expect(mocks.provider.mock.calls.map(call => call[1].method)).toEqual(["GET", "PATCH", "GET"]);
+    expect(mocks.provider.mock.calls[1][1].body).toEqual({ status: "Funded", funded_amount: { value: 500 }, funded_date: "2026-12-02T00:00:00Z" });
+    expect(mocks.complete.mock.calls[0][1]).toMatchObject({ current_stage: "Funded", closed_amount: 500, close_date: "2026-12-02" });
+  });
+  it("requires funding confirmation, amount and date before claiming or writing", async () => {
+    for (const fields of [{ status: "Funded" }, { status: "Funded", funded_amount: 0, funded_date: "2026-12-02" }, { status: "Funded", funded_amount: 100 }]) {
+      const request = input(); request.body = { ...request.body, confirmFunding: true, fields };
+      await expect(savePipelineChange(request)).rejects.toMatchObject({ status: 400 });
+    }
+    const request = input(); request.body.fields = { status: "Funded", funded_amount: 100, funded_date: "2026-12-02" };
+    await expect(savePipelineChange(request)).rejects.toMatchObject({ status: 400 });
+    expect(mocks.claim).not.toHaveBeenCalled();
+  });
   it("claims before one non-retrying PATCH, verifies then fans out", async () => {
     mocks.provider.mockResolvedValueOnce(remote).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...remote, name: "Updated" });
     expect(await savePipelineChange(input())).toMatchObject({ state: "complete" });

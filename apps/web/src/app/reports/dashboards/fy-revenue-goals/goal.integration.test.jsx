@@ -1,6 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/app/reports/SharedReportHeader", () => ({ default: ({ title, action }) => <header><h1>{title}</h1>{action}</header> }));
+// This suite exercises the existing cash/savings workflows. The real fourth-source
+// read, stale checks, and combined roll-up are covered in opportunity.integration.test.jsx.
+vi.mock("./OpportunityInstallmentsPanel", async () => {
+  const { useEffect } = await import("react");
+  return { default: ({ onChange, onRefreshBlockedChange }) => {
+    useEffect(() => { onChange({ period: { startsOn: "2026-07-01", endsOn: "2027-06-30" }, activeFiscalYear: true,
+      totalCents: 0, pledgeRefreshedAt: "2026-10-19T12:00:00Z" }); onRefreshBlockedChange(false); }, [onChange, onRefreshBlockedChange]);
+    return null;
+  } };
+});
 import Page from "./page";
 import { BUDGET_CASH_GROUPS, defaultBudgetFundNames } from "@/utils/fyBudgetCash";
 import { UNRESTRICTED_GOAL_CONFIG } from "@/app/api/utils/fyUnrestrictedGoal";

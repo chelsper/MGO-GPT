@@ -124,7 +124,7 @@ export function buildPipelineReport(rows, users = [], now = new Date(), viewer =
         .sort((a, b) => a.name.localeCompare(b.name)),
       savedAt: savedAt(row) ? new Date(savedAt(row)).toISOString() : null,
       nxtCheckedAt: stamp(row.nxt_checked_at) ? new Date(stamp(row.nxt_checked_at)).toISOString() : null,
-      copyCount: copies.length, identityConflict,
+      copyCount: copies.length, copyIds: copies.map(copy => text(copy.id)), identityConflict,
       canEdit: !identityConflict && (isAdminRole(viewer?.role) || (isMgoRole(viewer?.role) && copies.some((copy) => id(copy.user_id) === id(viewer?.id)))),
       canArchive: !identityConflict && isAdminRole(viewer?.role),
       pendingChange: copies.some((copy) => Boolean(copy.pipeline_change_id)),

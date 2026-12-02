@@ -12,6 +12,18 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const props = () => ({ row: { id: "1", title: "Scholarship", constituentName: "Demo Donor" }, operation: "edit", onClose: vi.fn(), onSaved: vi.fn() });
 
+it("offers a focused funding form with explicit amount, date and confirmation", async () => {
+  const callbacks = props(); render(<OpportunityEditor {...callbacks} operation="fund" />);
+  const amount = await screen.findByLabelText("Funded amount"); expect(amount).toHaveValue(null);
+  expect(screen.queryByLabelText("Opportunity title")).not.toBeInTheDocument();
+  const save = screen.getByRole("button", { name: "Mark funded in NXT and app" }); expect(save).toBeDisabled();
+  fireEvent.change(amount, { target: { value: "500" } });
+  fireEvent.change(screen.getByLabelText("Funded date"), { target: { value: "2026-12-02" } });
+  fireEvent.click(screen.getByRole("checkbox")); fetch.mockResolvedValueOnce(Response.json({ state: "complete" }));
+  fireEvent.click(save); await waitFor(() => expect(callbacks.onClose).toHaveBeenCalled());
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ operation: "edit", confirmFunding: true, fields: { status: "Funded", funded_amount: "500", funded_date: "2026-12-02" } });
+});
+
 it("loads fresh fields on demand and saves only edits with the checked version", async () => {
   const callbacks = props(); render(<OpportunityEditor {...callbacks} />);
   expect(await screen.findByLabelText("Opportunity title")).toHaveValue("Scholarship");

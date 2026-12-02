@@ -8,6 +8,7 @@ import UnrestrictedGoalSummary from "./UnrestrictedGoalSummary";
 import BudgetPledgePanel from "./BudgetPledgePanel";
 import ManualCashPanel from "./ManualCashPanel";
 import ManualSavingsPanel from "./ManualSavingsPanel";
+import OpportunityInstallmentsPanel from "./OpportunityInstallmentsPanel";
 import { refreshRevenueSources } from "@/utils/refreshRevenueSources";
 
 const API = "/api/reports/fy-revenue-goals";
@@ -29,6 +30,7 @@ export default function FYRevenueGoalsPage() {
   const [cashRefreshResult, setCashRefreshResult] = useState(null), [pledgeRefreshResult, setPledgeRefreshResult] = useState(null);
   const [cashBlocked, setCashBlocked] = useState(true), [pledgeBlocked, setPledgeBlocked] = useState(true), [manualBlocked, setManualBlocked] = useState(false);
   const [savingsBlocked, setSavingsBlocked] = useState(false);
+  const [opportunityForecast, setOpportunityForecast] = useState(null), [opportunityBlocked, setOpportunityBlocked] = useState(true);
   const allActive = useRef(null), allWorking = useRef(false);
   const active = useRef(null);
   useEffect(() => {
@@ -73,7 +75,7 @@ export default function FYRevenueGoalsPage() {
   const snapshot = data?.snapshot;
   const editing = setup ?? !data?.source;
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
-  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked;
+  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || opportunityBlocked;
   async function refreshAll() {
     if (allWorking.current || refreshBlocked || !data?.canManage) return;
     allWorking.current = true; setAllBusy(true); setAllResults(null); setError("");
@@ -123,7 +125,8 @@ export default function FYRevenueGoalsPage() {
         </div>}
       </section>}
       <fieldset className={styles.refreshLock} disabled={allBusy}>
-      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} />
+      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} />
+      <OpportunityInstallmentsPanel pledgeRevision={pledgeData?.revision} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} />
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} onRefreshBlockedChange={setSavingsBlocked}
         onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
       <div className={styles.status}><p>{snapshot ? `Re-investment last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Ready to connect your first revenue source."}</p>

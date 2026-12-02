@@ -4,6 +4,7 @@ import getOrCreateUser from "@/app/api/utils/getOrCreateUser";
 import { getReportAccessForUser } from "@/app/api/utils/reportAccess";
 import sql from "@/app/api/utils/sql";
 import { buildPipelineReport, PIPELINE_REPORT_KEY } from "@/utils/pipelineReport";
+import { canManageWorkspaceRole } from "@/utils/workspaceRoles";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -37,7 +38,7 @@ export async function GET() {
     `;
     if (rows.length > PIPELINE_ROW_LIMIT) return Response.json({ error: "This pipeline exceeds the supported report size. Ask an administrator to enable a larger paged report; no partial totals are shown." }, { status: 422, headers });
     const users = rows.length ? await sql`SELECT id, name FROM users ORDER BY id` : [];
-    return Response.json({ ...buildPipelineReport(rows, users, new Date(), user), title: access.title || "Opportunity Pipeline" }, { headers });
+    return Response.json({ ...buildPipelineReport(rows, users, new Date(), user), canManageForecast: canManageWorkspaceRole(user.role), title: access.title || "Opportunity Pipeline" }, { headers });
   } catch {
     console.error("Opportunity pipeline read failed");
     return Response.json({ error: "The saved pipeline could not be loaded. Please try again." }, { status: 500, headers });
