@@ -2,7 +2,7 @@
 
 ## Call briefing and plain-language instructions (December 1, 2026)
 
-The call card's **Before you call** briefing uses fixed rules, not an AI service.
+The call card's **Donor briefing** uses fixed rules, not an AI service.
 It reads only the project's authorized saved query results. Opening a card does
 not call NXT, submit an action, send a message, or save a new briefing.
 
@@ -28,11 +28,25 @@ not call NXT, submit an action, send a message, or save a new briefing.
   last-gift and installment fields but no last-action fields yet. No live query
   was refreshed or modified as part of this implementation.
 
-Caller guidance uses plain wording and keeps the contact-preference reminder,
-actual contact restrictions, app-only choices, and duplicate-action safeguards.
-Manager-written instructions and notes are preserved; the suggested outline is
-simplified for future edits. Access rules, assignment ownership, NXT submission
-and recovery controls are unchanged.
+As of December 3, project instructions appear once above the assignments and
+remain available during guided calls and read-only previews, not repeated inside
+each call card. Generic contact-preference reminders are removed for assigned
+outreach. Specific recorded restrictions remain visible. The recording checkbox
+confirms the actual outcome rather than asserting a contact-preference check.
+New events store `outcomeConfirmed`; legacy `contactReviewed` events and clients
+remain supported without rewriting history. Exact saved-result verification
+compares both fields, so an omitted or changed acknowledgment cannot advance a call.
+
+The outreach briefing shares the portfolio briefing's presentation, with Last
+gift, Pledges and Last action sections from available saved query facts. Future
+actions remain labeled Upcoming action; full gift/action details are expandable
+in both compact and guided views. Missing/conflicting data and the saved update
+date stay explicit. No new AI service, provider lookup or database schema is added.
+
+Manager-written instructions and notes are preserved. Only the known stock
+year-end/outline wording is updated for display; custom instructions and specific
+cautions are never broadly stripped. App-only choices, duplicate-action
+safeguards, access rules, ownership, NXT submission and recovery are unchanged.
 
 Project Outreach extends explicitly shared Project Prospecting constituent lists. It does not assign an NXT solicitor, change a portfolio, add a membership custom field, make calls, or send email.
 
@@ -42,7 +56,7 @@ Project Outreach extends explicitly shared Project Prospecting constituent lists
 2. Refresh the list through the existing query workflow. Map Constituent System Record ID, not the lookup ID or query row ID. Include constituent name, phone and contact restrictions in query outputs where available.
 3. Open Outreach assignments. Save the name/contact columns, project deadline, caller instructions and NXT action type. Changing the project deadline does not silently change existing assignments.
 4. Select people individually or in batches of up to 100, choose an active project member and due date, review, then confirm. Reassignments preserve history. One caller per constituent per project; different projects may have separate assignments.
-5. MGOs open Tasks and choose Start / continue my calls or View my assignments. The dedicated caller workspace shows only their own assignments and their unfinished NXT updates, even if the caller is also a manager. Review current NXT contact preferences before calling; saved query contact data may be stale. Blank restriction fields never imply permission.
+5. MGOs open Tasks and choose Start / continue my calls or View my assignments. The dedicated caller workspace shows only their own assignments and their unfinished NXT updates, even if the caller is also a manager. Project instructions appear once above the list; donor briefings and person-specific notes accompany each call. Specific recorded restrictions remain visible, without a generic contact-preference review prompt.
 6. Start with **Record outreach**, **Already recorded in NXT**, or **No action needed**. Only the selected path's fields appear. For Record outreach, enter an outcome, actual date and notes, then choose completion or a follow-up date. Save outcome only keeps the result locally; Save & submit NXT action saves first and then attempts the NXT action using the recording user's own NXT connection and verified fundraiser ID.
 7. NXT confirmation is separate from outreach completion. An unsubmitted/unconfirmed action stays visible in Open outreach even if outreach is complete. Reopen recorded outcomes to submit a saved draft or verify an existing action. Verification never creates, resends or edits an action.
 

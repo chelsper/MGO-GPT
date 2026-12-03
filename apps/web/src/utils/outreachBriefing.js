@@ -102,23 +102,29 @@ export function outreachBriefings(snapshot, source, today) {
   return result;
 }
 
-export function outreachBriefingSummary(context, pledgeContext, today) {
-  const sentences = [];
+export function outreachBriefingSections(context, pledgeContext, today) {
+  const sections = [];
   const gift = context?.gift;
   if (gift && !context.giftNeedsReview) {
-    sentences.push(`Last recorded gift${gift.cents != null ? `: ${briefingMoney(gift.cents)}` : ""}${gift.date ? ` on ${briefingDate(gift.date)}` : " (date unavailable)"}${gift.fund ? ` to ${gift.fund}` : ""}.`);
+    sections.push({ key: "gift", title: "Last gift", text: `Last recorded gift${gift.cents != null ? `: ${briefingMoney(gift.cents)}` : ""}${gift.date ? ` on ${briefingDate(gift.date)}` : " (date unavailable)"}${gift.fund ? ` to ${gift.fund}` : ""}.` });
   }
+  const payments = [];
   const installments = pledgeContext?.installments || [];
   for (const [status, label] of [["Past due", "past due"], ["Due today", "due today"], ["Upcoming", "upcoming"]]) {
     const count = installments.filter(item => item.status === status).length;
-    if (count) sentences.push(`${count} pledge payment${count === 1 ? " is" : "s are"} listed as ${label}.`);
+    if (count) payments.push(`${count} pledge payment${count === 1 ? " is" : "s are"} listed as ${label}.`);
   }
+  if (payments.length || pledgeContext?.needsReview) sections.push({ key: "pledges", title: "Pledges", text: payments.join(" ") });
   const action = context?.action;
   if (action && !context.actionNeedsReview) {
     const upcoming = validActionDate(today) && action.date > today;
     const description = action.summary || action.notes || action.type;
     const excerpt = description && (description.length > 220 ? `${description.slice(0, 217)}...` : description);
-    sentences.push(`${upcoming ? "Upcoming" : "Latest listed"} NXT action${action.date ? ` (${briefingDate(action.date)})` : " (date unavailable)"}${action.status ? `, ${action.status}` : ""}${excerpt ? `: ${excerpt}` : ""}.`);
+    sections.push({ key: "action", title: upcoming ? "Upcoming action" : "Last action", text: `${upcoming ? "Upcoming" : "Latest listed"} NXT action${action.date ? ` (${briefingDate(action.date)})` : " (date unavailable)"}${action.status ? `, ${action.status}` : ""}${excerpt ? `: ${excerpt}` : ""}.` });
   }
-  return sentences.join(" ") || "Giving and activity details are not available in this list yet.";
+  return sections;
+}
+
+export function outreachBriefingSummary(context, pledgeContext, today) {
+  return outreachBriefingSections(context, pledgeContext, today).map(section => section.text).filter(Boolean).join(" ") || "Giving and activity details are not available in this list yet.";
 }

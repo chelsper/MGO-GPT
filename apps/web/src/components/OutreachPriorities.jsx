@@ -96,8 +96,7 @@ export default function OutreachPriorities({ projects, fromTasks = false }) {
             Assignments are counted per project, not as unique people across
             projects. NXT counts are your recorded actions, including after
             reassignment; they do not mean another call is due. Open a project
-            to review its saved list and check current contact preferences
-            before calling.
+            to review the donor briefings and begin your calls.
           </p>
           <label className={styles.filter}>
             Show projects

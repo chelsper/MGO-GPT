@@ -89,7 +89,9 @@ it("previews the actual call context and disabled outcome fields without calls, 
   const preview = screen.getByRole("region", { name: "Read-only call preview" });
   expect(within(preview).getByRole("heading", { name: "Fictional Avery" })).toHaveFocus();
   expect(within(preview).getByText(/Review contact restrictions: Do not call/)).toBeVisible();
-  expect(within(preview).getByText(outreach.settings.instructions)).toBeVisible();
+  expect(screen.getByText(outreach.settings.instructions)).toBeVisible();
+  expect(within(preview).queryByRole("region", {name:"Project instructions"})).not.toBeInTheDocument();
+  expect(screen.getAllByRole("region", {name:"Project instructions"})).toHaveLength(1);
   expect(within(preview).getByText("555-0100")).toBeVisible();
   expect(within(preview).getByText("555-0101")).toBeVisible();
   fireEvent.click(within(preview).getByRole("button", {name:"Record outreach"}));

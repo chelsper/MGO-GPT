@@ -31,7 +31,7 @@ function fillRecord() {
   fireEvent.click(screen.getByRole("radio", {name:"Reached",exact:true}));
   fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Unsaved fictional outreach"}});
-  fireEvent.click(screen.getByLabelText(/I reviewed contact preferences/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
 }
 async function checkExisting() {
   choose("Already recorded in NXT");
@@ -51,7 +51,8 @@ it("starts with three clear choices and no preselected form or provider request"
   expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
   expect(screen.queryByRole("group", {name:"Reason no action is needed"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"Show my recent NXT actions"})).not.toBeInTheDocument();
-  expect(screen.getByRole("region", {name:"Current call details"})).toHaveTextContent("Fictional test only.");
+  expect(screen.getByRole("region", {name:"Current call details"})).not.toHaveTextContent("Fictional test only.");
+  expect(screen.getByRole("region", {name:"Project instructions"})).toHaveTextContent("Fictional test only.");
   expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(true);
   choose("Cancel");
   expect(screen.getByRole("button", {name:"Open call details"})).toHaveFocus();
@@ -93,7 +94,7 @@ it("retains separate drafts and submits only the explicitly selected path", asyn
   change(); choose("Record outreach");
   expect(screen.getByLabelText("Notes")).toHaveValue("Unsaved fictional outreach");
   expect(screen.getByRole("radio", {name:"Reached",exact:true})).toBeChecked();
-  expect(screen.getByLabelText(/I reviewed contact preferences/)).toBeChecked();
+  expect(screen.getByLabelText(/I confirm this records/)).toBeChecked();
   change(); choose("No action needed");
   expect(screen.getByLabelText("Explanation (required)")).toHaveValue("Unsaved app-only reason");
   expect(screen.getByRole("radio", {name:"Other",exact:true})).toBeChecked();

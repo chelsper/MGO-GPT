@@ -11,7 +11,7 @@ describe("saved outreach setup checklist", () => {
     expect(value.nameColumn.state).toBe("ready");
     expect(value.phoneColumn).toMatchObject({state:"review"});
     expect(value.phoneColumn.detail).toContain("1 person");
-    expect(value.restrictionColumn.detail).toContain("Blank values do not mean");
+    expect(value.restrictionColumn.detail).toContain("Recorded restrictions from Restrictions appear on the call card.");
     expect(value.deadline.state).toBe("ready");
   });
   it("handles no query yet without implying an NXT failure", () => {

@@ -99,6 +99,7 @@ it.each([
   "stage",
   "nextDate",
   "contactReviewed",
+  "outcomeConfirmed",
 ])("rejects a different persisted %s", (key) => {
   const data = recorded();
   data.tasks[0].events[0].result[key] = "different";
