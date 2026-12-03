@@ -4,7 +4,7 @@ import { validateExistingActionRequest, verifiedExistingLink } from "@/utils/out
 import { OUTREACH_EVENT_STATUSES } from "@/utils/outreachStatus";
 import styles from "./projectOutreach.module.css";
 
-export default function OutreachExistingAction({ task, saved, busy, unavailable, guided, readOnly = false, active = true, onRecent, onCheck, onLink, onContinue, onDirtyChange, onBack, onCancel }) {
+export default function OutreachExistingAction({ task, saved, busy, unavailable, guided, readOnly = false, active = true, practice = false, onRecent, onCheck, onLink, onContinue, onDirtyChange, onBack, onCancel }) {
   const [actionId, setActionId] = useState("");
   const [checked, setChecked] = useState(null), [error, setError] = useState("");
   const [outcome, setOutcome] = useState(""), [stage, setStage] = useState("complete"), [nextDate, setNextDate] = useState("");
@@ -81,10 +81,10 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
   </section>;
   return <form className={styles.form} aria-label={`Link existing NXT action for ${task.name}`} onSubmit={event => event.preventDefault()}>
     <h3>Already recorded in NXT</h3>
-    <p>Choose a completed interaction credited to you for {task.name}, review its details, then confirm it belongs to this project. This never creates or edits an NXT action.</p>
+    <p>{practice ? "These are fictional example actions. Reviewing or linking one changes only this practice session; NXT is not contacted." : `Choose a completed interaction credited to you for ${task.name}, review its details, then confirm it belongs to this project. This never creates or edits an NXT action.`}</p>
     {!currentCheck && <section aria-label="Find an existing action">
       <button ref={recentButton} type="button" className={styles.primary} disabled={disabled || unavailable} onClick={loadRecent}>
-        {working === "recent" ? "Loading recent actions..." : currentRecent ? "Reload my recent NXT actions" : "Show my recent NXT actions"}
+        {practice ? "Show example actions" : working === "recent" ? "Loading recent actions..." : currentRecent ? "Reload my recent NXT actions" : "Show my recent NXT actions"}
       </button>
       <p className={styles.help}>Shows your latest three completed actions for this person, newest first. Already-linked actions are left out. Nothing is linked until you confirm below.</p>
       {currentRecent && <>
@@ -131,7 +131,7 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
       </label>
       <button type="button" className={styles.primary} disabled={disabled || unavailable || !!validateExistingActionRequest(body, true) ||
         (stage === "follow_up" && nextDate < checked.action.actionDate)} onClick={link}>
-        {guided ? "Link existing action & next" : "Link existing action"}
+        {practice ? "Link example action" : guided ? "Link existing action & next" : "Link existing action"}
       </button>
     </section>}
     <div className={styles.tools}>

@@ -30,6 +30,7 @@ export default function AssignedOutreachView({ listKey, embedded = false, previe
       {!embedded && <p className={styles.eyebrow}>MY ASSIGNED OUTREACH</p>}
       <Heading>{report?.title || "Assigned outreach"}</Heading>
       {!embedded && <p>Work through your people, record what happened, and continue to the next person.</p>}
+      {!embedded && <a className={styles.home} href="/tasks/practice">Practice outreach safely</a>}
     </header>
     {loading && <p role="status">Loading your saved outreach...</p>}
     {error && (errorStatus === 401 ? <ListSignInNotice /> : <section className={styles.notice} role="alert">

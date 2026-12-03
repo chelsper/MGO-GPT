@@ -322,10 +322,16 @@
   padding: 18px;
   min-width: 0;
   overflow-wrap: anywhere;
-  scroll-margin-top: 24px;
+  scroll-margin-top: calc(var(--outreach-header-height, 0px) + 24px);
 }
 .activePerson { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
-.inlineActivities { border-top: 1px solid var(--line); margin-top: 16px; }
+.inlineActivities { border-block: 1px solid var(--line); margin: 12px 0; padding: 8px 0; }
+.stickyPersonName { display: none; }
+.inlineEditor { scroll-margin-top: calc(var(--outreach-header-height, 0px) + 190px); }
+.practicePage { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
+.practiceNotice { border: 2px solid #b68935; background: #fffaf0; padding: 16px; margin: 16px 0; border-radius: 12px; }
+.practiceNotice p { line-height: 1.6; }
+.practiceNotice button { min-height: 44px; padding: 10px 16px; border: 1px solid #9c7126; border-radius: 8px; background: white; color: #624713; font: inherit; cursor: pointer; }
 .savedCard { background: #edf6f1; border-radius: 9px; padding: 12px 16px; margin: 12px 0; }
 .identity {
   justify-content: flex-start;
@@ -538,6 +544,22 @@
   }
 }
 @media (max-width: 600px) {
+  .callerPerson { isolation: isolate; }
+  .callerPerson .inlineActivities {
+    position: sticky;
+    top: calc(var(--outreach-header-height, 0px) + max(8px, env(safe-area-inset-top)));
+    z-index: 2;
+    background: #f5faf7;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 3px 10px #193f3614;
+  }
+  .stickyPersonName { display: block; font-size: 13px; margin-bottom: 6px; }
+  .inlineActivities .tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin: 0; }
+  .inlineActivities .tools button { min-height: 44px; padding: 8px; font-size: 13px; }
+  .inlineActivities .tools button:first-child { grid-column: 1 / -1; }
+  .inlineEditor :is(input,select,textarea,button) { scroll-margin-top: calc(var(--outreach-header-height, 0px) + 190px); }
   .activityChoices { grid-template-columns: minmax(0, 1fr); }
   .summaryCounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .callSummary { padding: 14px; }

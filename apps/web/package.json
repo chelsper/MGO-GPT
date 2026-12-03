@@ -9,6 +9,7 @@
 		"release:promote": "node ./scripts/release-candidate.mjs promote",
 		"test": "vitest run",
 		"test:workflows": "node ./scripts/test-workflows.mjs",
+		"test:browser": "node ./scripts/test-browser.mjs",
 		"typecheck": "react-router typegen && tsc --noEmit",
 		"check:release": "node ./scripts/check-release-worktree.mjs",
 		"verify:prod": "node ./scripts/verify-production-deploy.mjs"

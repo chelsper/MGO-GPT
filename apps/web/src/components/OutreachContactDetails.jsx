@@ -50,7 +50,7 @@ function ContactRow({ contact, readOnly }) {
   </li>;
 }
 
-export default function OutreachContactDetails({ person, readOnly = false }) {
+export default function OutreachContactDetails({ person, readOnly = false, practice = false }) {
   const contacts = outreachContactRows(person);
   const hasPhone = contacts.some(contact => contact.type === "phone");
   return <section className={styles.contactDetails} aria-label="Saved contact details">
@@ -58,7 +58,7 @@ export default function OutreachContactDetails({ person, readOnly = false }) {
     {!!contacts.length && <ul className={styles.contactList}>
       {contacts.map(contact => <ContactRow key={`${contact.key}:${contact.value}`} contact={contact} readOnly={readOnly} />)}
     </ul>}
-    {!!contacts.length && <small>{readOnly
+    {!!contacts.length && <small>{practice ? "Fictional contact details. Calling and copying are disabled in practice." : readOnly
       ? "Saved contact details for preview only. Call and copy controls are available in the assigned caller's own view."
       : "Select a phone number to open your device's calling app. Copy does not contact anyone. Neither records an outcome or submits an NXT action."}</small>}
   </section>;

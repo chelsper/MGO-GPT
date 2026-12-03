@@ -217,3 +217,19 @@ it("navigates to the correct page for the next person without starting an outcom
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(posts).toEqual([]);
 });
+
+it("keeps the sticky action offset in sync with app navigation and cleans up the observer", async () => {
+  const header = document.createElement("header"); header.setAttribute("data-app-header", ""); document.body.appendChild(header);
+  let height = 112, resize;
+  header.getBoundingClientRect = () => ({ height });
+  const disconnect = vi.fn();
+  vi.stubGlobal("ResizeObserver", class { constructor(callback) { resize = callback; } observe() {} disconnect = disconnect; });
+  try {
+    const view = await mount();
+    const panel = screen.getByRole("region", { name: "Project outreach" });
+    expect(panel.style.getPropertyValue("--outreach-header-height")).toBe("112px");
+    height = 148; act(() => resize());
+    expect(panel.style.getPropertyValue("--outreach-header-height")).toBe("148px");
+    view.unmount(); expect(disconnect).toHaveBeenCalledOnce();
+  } finally { header.remove(); }
+});

@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import {spawn, spawnSync} from 'node:child_process';
+import {writeFile, mkdir, mkdtemp, readFile, rm, realpath} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {once} from 'node:events';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
+import WebSocket from 'ws';
+import {createServer} from 'vite';
+import {sourceFingerprint} from '../../scripts/release-build.mjs';
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+assert.equal(process.env.WORKFLOW_OFFLINE,'1','Run through npm run test:browser with sanitized credentials');
+const root=fileURLToPath(new URL('../../',import.meta.url)), output=path.join(root,'.vitest/browser');
+await mkdir(output,{recursive:true});
+await writeFile(path.join(output,'report.json'),JSON.stringify({status:'running',startedAt:new Date().toISOString()}));
+const fingerprint=sourceFingerprint(root);
+const commit=spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'});
+assert.equal(commit.status,0,'Cannot identify tested commit');
+const commitSha=commit.stdout.trim();
+const results=[], external=[], exceptions=[];
+let ws, server, chrome, profile;
+try{
+  await writeFile(path.join(output,'report.json'),JSON.stringify({status:'running',commitSha}));
+  const executable=['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
+  assert(executable,'Chrome/Chromium is required; browser checks cannot be skipped');
+  const dependencies=await realpath(path.join(root,'node_modules'));
+  server=await createServer({root:path.join(root,'test/browser'),configFile:false,envDir:false,publicDir:false,
+    cacheDir:path.join(root,'.vitest/browser/vite'),esbuild:{jsx:'automatic'},
+    optimizeDeps:{include:['react','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime']},
+    resolve:{alias:{'@':path.join(root,'src'),react:path.join(dependencies,'react'),'react-dom':path.join(dependencies,'react-dom')}},
+    server:{host:'127.0.0.1',port:0,hmr:false,fs:{allow:[root,dependencies]}}});
+  await server.listen();
+  const origin='http://127.0.0.1:'+server.httpServer.address().port;
+  profile=await mkdtemp(path.join(tmpdir(),'ju-browser-'));
+  chrome=spawn(executable,['--headless=new','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
+    '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--disable-background-networking',
+    '--disable-sync','--disable-extensions','--disable-component-update','about:blank'],{stdio:'ignore'});
+  let debugPort;
+  for(let i=0;i<100;i++){debugPort=await readFile(path.join(profile,'DevToolsActivePort'),'utf8').then(v=>v.split('\n')[0]).catch(()=>null);if(debugPort)break;await pause(100);}
+  assert(debugPort,'Chrome did not start');
+  const debugOrigin='http://127.0.0.1:'+debugPort;
+  let targets;
+  for(let i=0;i<100;i++){targets=await fetch(debugOrigin+'/json/list').then(r=>r.json()).catch(()=>null);if(targets?.some(t=>t.type==='page'))break;await pause(100);}
+  const target=targets?.find(t=>t.type==='page');assert(target,'Chrome did not start');
+  ws=new WebSocket(target.webSocketDebuggerUrl);await once(ws,'open');
+  let id=0,acceptDialogs=true;const pending=new Map();
+  const call=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;const timer=setTimeout(()=>{pending.delete(key);reject(new Error('Browser command timed out: '+method));},15000);pending.set(key,{resolve,reject,timer});ws.send(JSON.stringify({id:key,method,params}));});
+  ws.on('message',raw=>{
+    const m=JSON.parse(String(raw));
+    if(m.method==='Page.javascriptDialogOpening')void call('Page.handleJavaScriptDialog',{accept:acceptDialogs});
+    if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if(m.method==='Fetch.requestPaused'){
+      const url=m.params.request.url;
+      if(url.startsWith(origin+'/'))void call('Fetch.continueRequest',{requestId:m.params.requestId});
+      else {external.push(new URL(url).origin);void call('Fetch.failRequest',{requestId:m.params.requestId,errorReason:'BlockedByClient'});}
+    }
+    const request=pending.get(m.id);if(!request)return;pending.delete(m.id);clearTimeout(request.timer);m.error?request.reject(new Error(m.error.message)):request.resolve(m.result);
+  });
+  const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(`${r.exceptionDetails.text}: ${r.exceptionDetails.exception?.description}`);return r.result.value;};
+  const check=async(expression,message)=>assert(await evaluate(expression),message||expression);
+  async function waitFor(expression){for(let i=0;i<120;i++){if(await evaluate(expression))return;await pause(100);}throw new Error(`Timeout: ${expression}`);}
+  let first=`document.querySelector('article[aria-label="Fictional Avery"]')`;
+  const button=(label,scope=first)=>`[...${scope}.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})`;
+  async function clickNode(expression){
+    await evaluate(`(()=>{const el=${expression};if(!el||el.disabled)throw new Error('Unavailable click target');el.scrollIntoView({block:'center'});})()`);
+    // Match browser automation actionability checks while lazy briefings settle.
+    await pause(180);
+    const point=await evaluate(`(()=>{const el=${expression};el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);if(hit!==el&&!el.contains(hit))throw new Error('Click target covered');return {x,y};})()`);
+    await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
+    await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});await pause(30);
+  }
+  const click=(label,scope=first)=>clickNode(button(label,scope));
+  async function field(selector,value){await evaluate(`(()=>{const el=${first}.querySelector(${JSON.stringify(selector)});const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);await pause(30);}
+  async function shot(name){const image=await call('Page.captureScreenshot',{format:'png'});await writeFile(path.join(output,`${name}.png`),Buffer.from(image.data,'base64'));}
+  async function load(width,scenario='',preview=false){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<360?640:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    first=`document.querySelector('article[aria-label="Fictional Avery"]')`;
+    await call('Page.navigate',{url:`${origin}/?scenario=${scenario}${preview?'&preview=1':''}`});
+    await waitFor(`!!window.fixture && !!document.querySelector('select')`);
+    if(scenario!=='empty')await waitFor(`!!${first}`);
+    acceptDialogs=true;
+  }
+  const ops=()=>evaluate(`window.fixture.requests.filter(r=>r.body).map(r=>r.body.operation)`);
+  async function prepare(followUp=false){
+    await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
+    await check(`${button('Save & submit NXT action')}.disabled`,'Submit must require confirmation');
+    await clickNode(`${first}.querySelector('input[value="reached"]')`);
+    if(followUp)await click('Tomorrow');else await field('form select','complete');
+    await field('form textarea','Fictional test call; no live record changed.');
+    await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await waitFor(`!${button('Save outcome only')}.disabled`);
+  }
+  async function confirmation(){await waitFor(`!!${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);await check(`document.activeElement.getAttribute('aria-label')==='Saved assignment confirmation'`,'Saved confirmation focus');}
+  async function finish(name,width){
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Horizontal overflow');
+    results.push({scenario:name,width,status:'passed'});console.log(JSON.stringify(results.at(-1)));
+  }
+  await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
+  await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
+  for(const width of [1280,390]){
+    await load(width);await evaluate(`${first}.scrollIntoView({block:'start'})`);
+    await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
+    for(const text of ['Fictional Business','$1,000,000.00','Lunch to discuss scholarship plans','3 active pledges','Confirm January scholarship payments.'])await check(`${first}.innerText.includes(${JSON.stringify(text)})`,`Missing detail ${text}`);
+    await check(`!document.body.innerText.includes('Open call details')`,'Old work screen still required');
+    await check(`!!${first}.querySelector('a[href="tel:5550100"]')`,'Clickable phone missing');
+    assert.deepEqual(await ops(),[]);
+    await shot(`cards-${width}`);
+    await prepare();
+    await check(`document.querySelector('input[type="search"]').disabled && [...document.querySelectorAll('select')].some(s=>s.disabled)`,'Filtering should be locked during draft');
+    await check(`${button('Record outreach',`document.querySelector('article[aria-label="Fictional Blake"]')`)}.disabled`,'Other card must not replace draft');
+    acceptDialogs=false;await click('Cancel');await check(`${first}.querySelector('textarea').value.includes('Fictional test call')`,'Canceled discard lost notes');
+    acceptDialogs=true;await click('Cancel');await check(`document.activeElement.textContent==='Record outreach'`,'Cancel focus');
+    assert.deepEqual(await ops(),[]);
+    await finish('briefing-contacts-draft-cancel',width);
+
+    await load(width);await prepare(true);await click('Save outcome only');await confirmation();
+    assert.deepEqual(await ops(),['record']);
+    await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events[0].state==='draft'`,'Local follow-up not saved');
+    await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Next-person focus');
+    await finish('local-follow-up-next-person',width);
+
+    await load(width);await prepare();
+    await evaluate(`(()=>{const b=${button('Save & submit NXT action')};b.click();b.click();})()`);await confirmation();
+    assert.deepEqual(await ops(),['record','submit']);
+    await check(`window.fixture.state.tasks[0].events.length===1&&window.fixture.state.tasks[0].events[0].state==='confirmed'`,'Duplicate submission');
+    await check(`document.querySelectorAll('article').length===2 && !${first}.querySelector('form')`,'Save left assignment card');
+    await finish('confirmed-submit-double-click',width);
+
+    await load(width);await click('No action needed');await waitFor(`!!${first}.querySelector('form')`);
+    await check(`${button('Save no action needed (app only)')}.disabled`,'Reason must be required');
+    await clickNode(`[...${first}.querySelectorAll('label')].find(l=>l.textContent.trim()==='Other').querySelector('input')`);
+    await check(`${button('Save no action needed (app only)')}.disabled`,'Other must require explanation');
+    await field('form textarea','Handled by a fictional project team.');await click('Save no action needed (app only)');await confirmation();
+    assert.deepEqual(await ops(),['closeWithoutAction']);
+    await check(`window.fixture.state.tasks[0].events.length===0 && window.fixture.state.tasks[0].noActionNeeded.reason.includes('fictional project team')`,'Disposition created an action');
+    await click('Reopen assignment');await waitFor(`!window.fixture.state.tasks[0].noActionNeeded&&!!${button('Record outreach')}`);
+    assert.deepEqual(await ops(),['closeWithoutAction','reopen']);
+    await finish('no-action-reason-reopen-app-only',width);
+
+    await load(width);await click('Already recorded in NXT');await click('Show my recent NXT actions');
+    await waitFor(`${first}.querySelectorAll('[aria-label="Recent completed actions"] li').length===3`);
+    await check(`!${first}.innerText.includes('system record ID')`,'Manual ID option');
+    await click('Review action: Fictional recorded call 1');await waitFor(`!!${first}.querySelector('[aria-label="Verified action details"]')`);
+    await check(`${button('Link existing action')}.disabled`,'Link requires explicit confirmation');
+    await field('form select','reached');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await click('Link existing action');await confirmation();
+    assert.deepEqual(await ops(),['recentActions','checkExisting','linkExisting']);
+    await check(`window.fixture.state.tasks[0].events[0].result.source==='nxt_existing'`,'Existing action not linked');
+    await finish('last-three-review-link-existing',width);
+
+    await load(width,'uncertain');await prepare();await click('Save & submit NXT action');await waitFor(`!!document.querySelector('[role="alert"]')`);
+    await click('Reload saved status','document');await waitFor(`!!${first}.querySelector('[aria-label="Saved outcome verification"]')`);
+    await waitFor(`!${button('Verify existing action only')}.disabled`);
+    await check(`${button('Finish reviewing saved outcome')}.disabled`,'Unconfirmed outcome offered continue');
+    await click('Verify existing action only');await waitFor(`!${button('Finish reviewing saved outcome')}.disabled`);
+    await click('Finish reviewing saved outcome');await confirmation();
+    assert.deepEqual(await ops(),['record','submit','verify']);
+    await finish('uncertain-submit-verify-without-duplicate',width);
+
+    await load(width,'save_failure');await prepare();await click('Save outcome only');await waitFor(`!!document.querySelector('[role="alert"]')`);
+    await check(`${first}.querySelector('textarea').value.includes('Fictional test call')`,'Failure discarded notes');
+    await check(`!${first}.querySelector('[aria-label="Saved assignment confirmation"]')`,'False save confirmation');
+    assert.deepEqual(await ops(),['record']);await finish('rejected-save-keeps-draft',width);
+
+    await load(width,'missing_receipt');await prepare();await click('Save outcome only');await waitFor(`!!${first}.querySelector('[aria-label="Saved outcome verification"]')`);
+    await click('Reload saved status','document');await waitFor(`!document.querySelector('[role="alert"]')`);
+    await check(`${button('Finish reviewing saved outcome')}.disabled`,'Missing receipt accepted');
+    assert.deepEqual(await ops(),['record']);await finish('missing-receipt-no-replacement',width);
+
+    await load(width);await prepare();await evaluate(`window.fixture.state.tasks[0].removed={reason:'Fictional concurrent removal'}`);
+    await click('Reload saved outreach','document');await waitFor(`${first}.innerText.includes('This assignment or its saved status changed')`);
+    await check(`${first}.querySelector('textarea').value.includes('Fictional test call')&&${button('Save outcome only')}.disabled`,'Removed assignment writable or draft lost');
+    assert.deepEqual(await ops(),[]);await finish('concurrent-removal-stops-save',width);
+
+    await load(width,'',true);await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
+    await check(`[...${first}.querySelectorAll('form input,form select,form textarea')].every(el=>el.disabled||el.closest('fieldset')?.disabled)`,'Writable manager preview');
+    await check(`!document.querySelector('a[href^="tel:"]')`,'Manager preview can call');
+    await click('Close activity preview');await click('Already recorded in NXT');
+    await check(`${first}.innerText.includes('Recent actions are not loaded in this preview')`,'Preview lookup misleading');
+    await check(`!${button('Show my recent NXT actions')}`,'Preview lookup enabled');
+    await click('Close activity preview');await click('No action needed');
+    await check(`${button('Save no action needed (app only)')}.disabled`,'Preview can close assignment');
+    assert.deepEqual(await ops(),[]);
+    await evaluate(`window.fixture.denied=true`);await click('Reload saved outreach','document');await waitFor(`!!document.querySelector('[role="alert"]')`);
+    await check(`getComputedStyle(${first}.parentElement).display==='none'`,'Lost preview access leaves donor cards visible');
+    await finish('manager-preview-and-access-revocation',width);
+
+    await load(width,'briefing_failure');await waitFor(`${first}.innerText.includes('Fictional query action')`);
+    await click('Record outreach');await check(`!!${first}.querySelector('form')`,'Saved briefing failure blocks outreach');
+    assert.deepEqual(await ops(),[]);await finish('briefing-failure-query-fallback',width);
+
+    await call('Page.navigate',{url:origin+'/?practice=1'});
+    first=`document.querySelector('article[aria-label="Practice Avery"]')`;
+    await waitFor(`!!${first}`);
+    await evaluate(`${first}.scrollIntoView({block:'start'})`);
+    await waitFor(`${first}.innerText.includes('Example lifetime giving')`);
+    await shot('practice-'+width);
+    await check(`!document.querySelector('a[href^="tel:"],a[href*="blackbaud"]')`,'Practice has live call/profile link');
+    await click('Record outreach');
+    await clickNode(`${first}.querySelector('input[value="reached"]')`);
+    await field('form select','complete');await field('form textarea','Fictional practice call');
+    await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await click('Save & simulate NXT submission');await confirmation();
+    await check(`${first}.innerText.includes('No app history or NXT records changed')`,'Practice save misleading');
+    assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice used live client transport');
+    await click('Restart practice','document');
+    await waitFor(`!!${button('Record outreach')} && !${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);
+    await click('Already recorded in NXT');await click('Show example actions');
+    await waitFor(`${first}.querySelectorAll('[aria-label="Recent completed actions"] li').length===3`);
+    await click('Review action: Example conversation 1');await waitFor(`!!${first}.querySelector('[aria-label="Verified action details"]')`);
+    await field('form select','reached');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await click('Link example action');await confirmation();
+    assert.deepEqual(await evaluate('window.fixture.requests'),[]);
+    await finish('practice-submit-link-reset-zero-network',width);
+    await click('Restart practice','document');
+    await waitFor(`!!${button('No action needed')}`);
+    await click('No action needed');
+    await check(`${button('Save practice decision')}.disabled`,'Practice reason optional');
+    await clickNode(`[...${first}.querySelectorAll('label')].find(l=>l.textContent.trim()==='Other').querySelector('input')`);
+    await field('form textarea','Fictional reason');await click('Save practice decision');await confirmation();
+    assert.deepEqual(await evaluate('window.fixture.requests'),[]);
+    await check(`!document.querySelector('article').innerText.includes('1 recorded outcome(s)')`,'Practice decision created action');
+    await finish('practice-no-action-zero-network',width);
+  }
+
+  for(const width of [390,320]){
+    await load(width);
+    await evaluate(`${first}.querySelector('[aria-label="Donor briefing"]').scrollIntoView({block:'center'})`);
+    await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
+    const toolbar=`${first}.querySelector('[data-outreach-toolbar]')`;
+    await evaluate(`window.scrollTo(0,scrollY+${toolbar}.getBoundingClientRect().top+250)`);
+    await check(`(()=>{const r=${toolbar}.getBoundingClientRect(),h=document.querySelector('[data-app-header]').getBoundingClientRect();return r.top>=h.bottom&&r.top<h.bottom+12&&r.bottom<innerHeight})()`,'Mobile action bar is not below app navigation');
+    await evaluate(`document.querySelector('[data-app-header]').style.height='148px'`);
+    await waitFor(`${toolbar}.getBoundingClientRect().top>=148`);
+    await check(`${toolbar}.innerText.includes('Fictional Avery')`,'Sticky toolbar has no person context');
+    await shot('sticky-'+width);
+    await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
+    await click('Go to open activity');
+    await check(`document.activeElement.hasAttribute('data-outreach-editor')`,'Jump did not focus editor');
+    await check(`${first}.querySelector('form').getBoundingClientRect().top>=${toolbar}.getBoundingClientRect().bottom`,'Sticky bar covers editor');
+    await click('Cancel');
+    const second=`document.querySelector('article[aria-label="Fictional Blake"]')`;
+    await evaluate(`${second}.scrollIntoView({block:'start'})`);
+    await check(`${toolbar}.getBoundingClientRect().bottom<=${first}.getBoundingClientRect().bottom`,'Toolbar escaped its own card');
+    await finish('mobile-sticky-context-and-editor-focus',width);
+  }
+  await load(390,'many');await pause(300);
+  await check(`window.fixture.requests.filter(r=>r.url.includes('/briefing?')).length<25`,'Loaded all offscreen briefings');
+  await click('Go to next person','document');await waitFor(`document.body.innerText.includes('Page 2 of 2')`);
+  await waitFor(`document.activeElement.textContent==='Fictional Person 25'`);
+  assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
+  await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
+  assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
+  assert.equal(results.length,30,'Incomplete browser scenario suite');
+  assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
+  const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
+  await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
+  console.log(JSON.stringify({status:'passed',scenarios:results.length,externalRequests:0,uncaughtExceptions:0,liveWrites:0}));
+ }catch(error){
+  await writeFile(path.join(output,'report.json'),JSON.stringify({status:'failed',commitSha,results,externalRequests:external.length,uncaughtExceptions:exceptions.length,exceptions,error:String(error.message)},null,2));
+  console.error(error);process.exitCode=1;
+}finally{
+  ws?.close();await server?.close();
+  if(chrome&&chrome.exitCode===null){const done=once(chrome,'exit');chrome.kill('SIGTERM');await Promise.race([done,pause(3000)]);if(chrome.exitCode===null)chrome.kill('SIGKILL');}
+  if(profile)await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { candidateOrigin, ju, parseReleaseArgs, runRelease, validateReceipt, verifyReleaseSurface } from "../../scripts/release-candidate.mjs";
+import { browserStep, requireBrowserReleaseGate } from "../../scripts/release-browser-gate.mjs";
 
 const expected = { deploymentId: "dpl_Fictional123", commitSha: "a".repeat(40) };
 const origin = "https://mgo-fictional-chelspers-projects.vercel.app";
@@ -22,6 +23,11 @@ function response(route) {
 }
 const fetcher = () => vi.fn(async url => response(new URL(url).pathname));
 const cli = () => vi.fn(command => command[0] === "api" ? JSON.stringify(metadata()) : "promoted");
+const gateRun = () => ({ id: 123, run_number: 10, run_attempt: 2, head_sha: expected.commitSha, head_branch: "main",
+  event: "push", path: ".github/workflows/ju-release-gate.yml", status: "completed", conclusion: "success" });
+const gateJob = () => ({ name: "JU release gate", head_sha: expected.commitSha, status: "completed", conclusion: "success",
+  steps: [{ name: browserStep, status: "completed", conclusion: "success" }] });
+const github = () => vi.fn(async route => route.includes("/attempts/") ? { jobs: [gateJob()] } : { workflow_runs: [gateRun()] });
 
 describe("JU candidate checks and explicit promotion", () => {
   it("verifies without any promote call", async () => {
@@ -98,7 +104,7 @@ describe("JU candidate checks and explicit promotion", () => {
   it("promotes only the checked deployment, then verifies production without a bypass", async () => {
     const command = cli(), get = fetcher();
     await runRelease(["promote", ...args, "--approve-production", expected.deploymentId],
-      { cli: command, fetcher: get, env: { VERCEL_AUTOMATION_BYPASS_SECRET: "fictional-bypass" }, log: vi.fn() });
+      { cli: command, github: github(), fetcher: get, env: { VERCEL_AUTOMATION_BYPASS_SECRET: "fictional-bypass" }, log: vi.fn() });
     expect(command.mock.calls.map(([value]) => value[0])).toEqual(["api", "api", "promote"]);
     expect(command.mock.calls[2][0]).toEqual(["promote", expected.deploymentId, "--yes", "--scope", ju.scope]);
     const live = get.mock.calls.filter(([url]) => url.startsWith(ju.production));
@@ -108,8 +114,48 @@ describe("JU candidate checks and explicit promotion", () => {
   it("does not retry promotion or roll back automatically after a live verification failure", async () => {
     const command = cli();
     await expect(runRelease(["promote", ...args, "--approve-production", expected.deploymentId],
-      { cli: command, fetcher: async url => url.startsWith(ju.production) ? new Response(null, { status: 503 }) : response(new URL(url).pathname),
+      { cli: command, github: github(), fetcher: async url => url.startsWith(ju.production) ? new Response(null, { status: 503 }) : response(new URL(url).pathname),
         env: {}, log: vi.fn() })).rejects.toThrow(/Promotion was requested/);
     expect(command.mock.calls.filter(([value]) => value[0] === "promote")).toHaveLength(1);
+  });
+});
+
+describe("mandatory hosted browser checks", () => {
+  it("requires the latest successful attempt on main for the exact commit", async () => {
+    const read = github();
+    expect(await requireBrowserReleaseGate(expected.commitSha, read)).toMatchObject({ browserChecks: "passed", attempt: 2 });
+    expect(read.mock.calls[1][0]).toContain("/runs/123/attempts/2/jobs");
+    expect(read.mock.calls[0][0]).toContain(`head_sha=${expected.commitSha}&event=push`);
+  });
+  it.each([
+    { conclusion: "failure" }, { status: "in_progress" }, { conclusion: "cancelled" },
+    { conclusion: "skipped" }, { head_sha: "b".repeat(40) }, { head_branch: "feature" },
+    { event: "pull_request" }, { path: ".github/workflows/other.yml" }, { run_attempt: 0 },
+  ])("blocks promotion with invalid run evidence %j", async override => {
+    const command = cli();
+    await expect(runRelease(["promote", ...args, "--approve-production", expected.deploymentId], {
+      cli: command, fetcher: fetcher(), github: async () => ({ workflow_runs: [{ ...gateRun(), ...override }] }), env: {}, log: vi.fn(),
+    })).rejects.toThrow(/Promotion is blocked/);
+    expect(command.mock.calls.some(([value]) => value[0] === "promote")).toBe(false);
+  });
+  it.each(["failure", "skipped", "cancelled", null])("rejects a %s browser step even if the job claims success", async conclusion => {
+    const read = vi.fn(async route => route.includes("/attempts/")
+      ? { jobs: [{ ...gateJob(), steps: [{ name: browserStep, status: "completed", conclusion }] }] }
+      : { workflow_runs: [gateRun()] });
+    await expect(requireBrowserReleaseGate(expected.commitSha, read)).rejects.toThrow(/browser checks/);
+  });
+  it.each([{ steps: [] }, { head_sha: "b".repeat(40) }, { name: "Other check" }, { status: "in_progress" }])("rejects incomplete job evidence %j", async override => {
+    await expect(requireBrowserReleaseGate(expected.commitSha, async route => route.includes("/attempts/")
+      ? { jobs: [{ ...gateJob(), ...override }] } : { workflow_runs: [gateRun()] })).rejects.toThrow(/browser checks/);
+  });
+  it("does not use an older passing run when the newest run failed", async () => {
+    await expect(requireBrowserReleaseGate(expected.commitSha, async () => ({ workflow_runs: [gateRun(), { ...gateRun(), id: 124, run_number: 11, conclusion: "failure" }] }))).rejects.toThrow(/latest/);
+  });
+  it("does not promote when GitHub evidence cannot be read", async () => {
+    const command = cli();
+    await expect(runRelease(["promote", ...args, "--approve-production", expected.deploymentId], {
+      cli: command, fetcher: fetcher(), github: async () => { throw new Error("GitHub unavailable"); }, env: {}, log: vi.fn(),
+    })).rejects.toThrow(/unavailable/);
+    expect(command.mock.calls.some(([value]) => value[0] === "promote")).toBe(false);
   });
 });

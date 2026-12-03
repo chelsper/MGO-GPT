@@ -210,6 +210,7 @@ function OutcomeForm({
   unavailable = false,
   readOnly = false,
   initialActivity = null,
+  practice = false,
 }) {
   const busy = working || readOnly;
   const [activity, setActivity] = useState(initialActivity);
@@ -323,13 +324,14 @@ function OutcomeForm({
       <OutreachExistingAction task={task} saved={saved} busy={working} readOnly={readOnly} active={activity === "existing"}
         unavailable={unavailable || pendingNxt || task.stage === "complete"}
         guided={guided} onRecent={onRecentActions} onCheck={onCheckExisting} onLink={onLinkExisting} onContinue={onContinueExisting}
-        onDirtyChange={setExistingDirty} onBack={changeActivity} onCancel={cancel} />
+        onDirtyChange={setExistingDirty} onBack={changeActivity} onCancel={cancel} practice={practice} />
     </div>}
     {activity === "no_action" && <form className={styles.form} aria-label={`No action needed for ${task.name}`}
     onSubmit={event => event.preventDefault()}>
     <h3>No action needed: {task.name}</h3>
     {readOnly && <p>Preview only. Nothing can be entered or saved here.</p>}
-    <p>Close this project assignment in the app only. This does not record a call, create an NXT action, or change portfolio ownership. You can reopen it later.</p>
+    <p>{practice ? "Try closing this fictional assignment with a reason. This decision lasts only until you restart or leave practice. No real assignment or NXT record changes."
+      : "Close this project assignment in the app only. This does not record a call, create an NXT action, or change portfolio ownership. You can reopen it later."}</p>
     <fieldset className={styles.outcomePicker} disabled={busy}>
       <legend>Reason no action is needed</legend>
       <div className={styles.outcomeOptions}>
@@ -352,13 +354,13 @@ function OutcomeForm({
         onChange={event => setReasonNotes(event.target.value)} />
     </label>
     <small id={`no-action-help-${result.eventId}`} role="status">
-      {disposition.error || `${reason.length.toLocaleString("en-US")} / 2,000 characters, including the selected reason. Saved only in this project's history.`}
+      {disposition.error || `${reason.length.toLocaleString("en-US")} / 2,000 characters, including the selected reason. ${practice ? "Temporary practice result only." : "Saved only in this project's history."}`}
     </small>
     <div className={styles.tools}>
       <button type="button" className={styles.primary}
         disabled={busy || unavailable || pendingNxt || task.stage === "complete" || !!reasonError}
         onClick={() => onCloseWithoutAction(task, reason)}>
-        {guided ? "Save no action needed & next" : "Save no action needed (app only)"}
+        {practice ? "Save practice decision" : guided ? "Save no action needed & next" : "Save no action needed (app only)"}
       </button>
       <button type="button" disabled={working} onClick={changeActivity}>Change activity</button>
       {!readOnly && <button type="button" disabled={busy} onClick={cancel}>Cancel</button>}
@@ -469,13 +471,13 @@ function OutcomeForm({
         />
         I confirm this records what actually happened.
       </label>
-      <p>
+      {practice ? <p>Practice only: both save options affect this temporary session. Simulating submission does not create an NXT action.</p> : <p>
         Saving keeps the result in this project. Submitting also creates one
         completed{" "}
         {result.outcome === "contact_issue" ? "Task/Other" : "Phone Call"} /{" "}
         {saved.settings.interactionType} action in NXT, credited to {readOnly ? "the signed-in caller" : "you"}. It does
         not send a message or change a portfolio.
-      </p>
+      </p>}
       <div className={styles.tools}>
         <button
           type="button"
@@ -483,14 +485,14 @@ function OutcomeForm({
           disabled={busy || unavailable || !!error}
           onClick={() => { if (!readOnly) onSave(result, true); }}
         >
-          {guided ? "Save, submit & next" : "Save & submit NXT action"}
+          {practice ? "Save & simulate NXT submission" : guided ? "Save, submit & next" : "Save & submit NXT action"}
         </button>
         <button
           type="button"
           disabled={busy || unavailable || !!error}
           onClick={() => { if (!readOnly) onSave(result, false); }}
         >
-          {guided ? "Save & next (local only)" : "Save outcome only"}
+          {practice ? "Save practice outcome only" : guided ? "Save & next (local only)" : "Save outcome only"}
         </button>
         <button type="button" disabled={working} onClick={changeActivity}>Change activity</button>
         {!readOnly && <button type="button" disabled={busy} onClick={cancel}>
@@ -502,12 +504,12 @@ function OutcomeForm({
   </>;
 }
 
-function EventActions({ event, own, busy, run }) {
+function EventActions({ event, own, busy, run, practice = false }) {
   const [actionId, setActionId] = useState("");
   const status = outreachEventStatus(event);
   if (event.state === "confirmed")
     return (
-      <p className={styles.positive}>{status.label}: {event.actionId}. {status.description}</p>
+      <p className={styles.positive}>{practice ? "Practice simulation confirmed. No NXT action was created or changed." : `${status.label}: ${event.actionId}. ${status.description}`}</p>
     );
   if (!own)
     return (
@@ -518,14 +520,14 @@ function EventActions({ event, own, busy, run }) {
     );
   return event.state === "draft" ? (
     <div className={styles.tools}>
-      <span>{outreachEventNotice(event)}</span>
+      <span>{practice ? "Practice outcome saved in this tab only." : outreachEventNotice(event)}</span>
       <button
         disabled={busy}
         onClick={() =>
           run({ operation: "submit", eventId: event.id, confirm: true })
         }
       >
-        Submit this saved outcome to NXT
+        {practice ? "Simulate submitting this practice outcome" : "Submit this saved outcome to NXT"}
       </button>
     </div>
   ) : (
@@ -624,7 +626,21 @@ export default function ProjectOutreachPanel({
   initialStatus = "open",
   managementHref,
   previewUserId = null,
+  practice = null,
 }) {
+  const request = practice ? practice.request : requestProjectOutreach;
+  const panelRef = useRef(null);
+  useEffect(() => {
+    if (!callerMode) return;
+    const panel = panelRef.current, header = document.querySelector("[data-app-header]");
+    if (!panel || !header) return;
+    const update = () => panel.style.setProperty("--outreach-header-height", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(header);
+    window.addEventListener("resize", update);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", update); panel.style.removeProperty("--outreach-header-height"); };
+  }, [callerMode]);
   const [saved, setSaved] = useState(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -765,11 +781,11 @@ export default function ProjectOutreachPanel({
       returnCallFocus.current = false;
     } else if (!editing) outcomeOpener.current?.focus();
   }, [editing, callMode, callAttempt]);
-  const endpoint = previewUserId
+  const endpoint = practice ? "practice:outreach" : previewUserId
     ? `/api/project-outreach/${encodeURIComponent(report.key)}/preview?workspaceId=${encodeURIComponent(previewUserId)}`
     : `/api/reports/lists/${encodeURIComponent(report.key)}/outreach`;
   async function load(signal) {
-    const data = await requestProjectOutreach(endpoint, { signal });
+    const data = await request(endpoint, { signal });
     if (
       data.revision !== report.revision ||
       data.snapshotAt !== (snapshot?.generatedAt || null) ||
@@ -823,7 +839,7 @@ export default function ProjectOutreachPanel({
     const signal = controller.current.signal;
     let acknowledged = false;
     try {
-      const result = await requestProjectOutreach(endpoint, {
+      const result = await request(endpoint, {
         signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -858,7 +874,7 @@ export default function ProjectOutreachPanel({
         const eventOperation = ["record", "submit", "verify", "linkExisting"].includes(body.operation);
         const savedEvent = eventOperation && data.tasks.flatMap(task => task.events)
           .find(event => event.id === (body.eventId || body.result?.eventId));
-        setNotice(eventOperation
+        setNotice(practice ? "Practice result saved for this session only. Nothing was sent to NXT." : eventOperation
           ? savedEvent
             ? outreachEventNotice(savedEvent, result.message)
             : "Saved outcome not yet verified. Reload saved outreach before continuing; do not record a replacement."
@@ -887,7 +903,7 @@ export default function ProjectOutreachPanel({
     writing.current = true;
     setSaving(true);
     try {
-      return await requestProjectOutreach(endpoint, { signal: controller.current.signal, method: "POST",
+      return await request(endpoint, { signal: controller.current.signal, method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, operation, revision: report.revision }) });
     } finally { writing.current = false; if (!controller.current.signal.aborted) setSaving(false); }
   }
@@ -926,7 +942,7 @@ export default function ProjectOutreachPanel({
         if (send) {
           let synced;
           try {
-            synced = await requestProjectOutreach(endpoint, {
+            synced = await request(endpoint, {
               signal,
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -1213,6 +1229,7 @@ export default function ProjectOutreachPanel({
   }, [startCalls, blocked, saved, report.revision, snapshot?.generatedAt, settingsError, identity.error, editing, callMode, handledCalls, pausedCalls, onStartCallsHandled]);
   return (
     <section
+      ref={panelRef}
       className={styles.panel}
       aria-label="Project outreach"
       aria-busy={busy}
@@ -1394,7 +1411,7 @@ export default function ProjectOutreachPanel({
                   <strong>{event.result.actionDate}: {OUTREACH_OUTCOMES[event.result.outcome]}</strong>
                   <p className={styles.notes}>{event.result.notes}</p>
                   {event.result.nextDate && <p>Follow-up date: {event.result.nextDate}</p>}
-                  <EventActions event={event} own busy={blocked} run={run} />
+                  <EventActions event={event} own busy={blocked} run={run} practice={!!practice} />
                 </div>
               ))}
               <button onClick={() => { setReviewTaskId(null); summaryOpener.current?.focus(); }}>Back to call summary</button>
@@ -1819,7 +1836,7 @@ export default function ProjectOutreachPanel({
                     return (
                       <article
                         key={person.constituentId}
-                        className={`${styles.person} ${inlineOpen || inlinePreview ? styles.activePerson : ""}`}
+                        className={`${styles.person} ${callerMode ? styles.callerPerson : ""} ${inlineOpen || inlinePreview ? styles.activePerson : ""}`}
                         aria-label={person.name}
                       >
                         <div className={styles.heading}>
@@ -1861,9 +1878,33 @@ export default function ProjectOutreachPanel({
                             {task?.removed ? "Removed" : task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
                           </span>
                         </div>
+                        {callerMode && task && (inlineOpen || inlinePreview || previewUserId || (ownTask && saved.canRecord && !noActionNeeded(task))) &&
+                          <section data-outreach-toolbar className={styles.inlineActivities}
+                            aria-label={`${inlineOpen || inlinePreview ? "Current" : "Choose"} outreach activity for ${task.name}`}>
+                            <strong className={styles.stickyPersonName}>{practice ? "Practice: " : ""}{task.name}</strong>
+                            {(inlineOpen || inlinePreview) ? <button type="button" onClick={event => {
+                              const editor = event.currentTarget.closest("article").querySelector("[data-outreach-editor]");
+                              editor?.scrollIntoView({ block: "start" }); editor?.focus({ preventScroll: true });
+                            }}>Go to {inlineRecovery ? "saved outcome" : "open activity"}</button> : <div className={styles.tools}>
+                              {[["record", "Record outreach"], ["existing", "Already recorded in NXT"], ["no_action", "No action needed"]].map(([key, label]) =>
+                                <button key={key} type="button"
+                                  ref={node => {
+                                    if (node && callReturnTaskId.current === task.id && inlineActivity === key) callReturnRef.current = node;
+                                    if (node && previewOpener.current?.dataset.task === String(task.id) && inlineActivity === key) previewOpener.current = node;
+                                  }} data-task={task.id}
+                                  disabled={inlineUnavailable || inlineLocked ||
+                                    (key !== "record" && (task.stage === "complete" || task.events.some(event => event.state !== "confirmed")))}
+                                  onClick={event => {
+                                    if (previewUserId) { previewOpener.current = event.currentTarget; setInlineActivity(key); setPreviewTaskId(task.id); }
+                                    else beginCalls(task, event.currentTarget, key);
+                                  }}>{label}</button>)}
+                            </div>}
+                            {previewUserId && <small>Read-only preview</small>}
+                            {practice && <small>No live calls or NXT writes</small>}
+                          </section>}
                         <PersonGuidance guidance={task?.guidance} compact={!callerMode} />
                         {callerMode
-                          ? <OutreachContactDetails person={person} readOnly={!!previewUserId || inlineUnavailable || !ownTask || !saved.canRecord || noActionNeeded(task)} />
+                          ? <OutreachContactDetails person={person} practice={!!practice} readOnly={!!practice || !!previewUserId || inlineUnavailable || !ownTask || !saved.canRecord || noActionNeeded(task)} />
                           : <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && ownTask && task.inCurrentQuery && task.assigneeAvailable} />}
                         {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
                           <p className={styles.notes}>{task.noActionNeeded.reason}</p>
@@ -1883,7 +1924,7 @@ export default function ProjectOutreachPanel({
                           </p>
                         )}
                         {callerMode && task
-                          ? <OutreachCardBriefing reportKey={report.key} task={task} person={person} saved={saved}
+                          ? <OutreachCardBriefing reportKey={report.key} task={task} person={person} saved={saved} practice={practice}
                               active={ownTask && !task.removed && !loading && !refreshing && !error} />
                           : <OutreachBriefing context={person.briefing} pledgeContext={person.pledgeContext} updatedAt={saved.snapshotAt} today={saved.today} compact />}
                         {overlap && (
@@ -1923,7 +1964,7 @@ export default function ProjectOutreachPanel({
                             onClick={event => editGuidance("person",task,event.currentTarget)}>
                             {hasOutreachGuidance(task.guidance) ? "Edit outreach details" : "Add outreach details"}
                           </button>}
-                          <a
+                          {!practice && <a
                             href={buildBlackbaudConstituentProfileUrl(
                               person.constituentId,
                             )}
@@ -1931,7 +1972,7 @@ export default function ProjectOutreachPanel({
                             rel="noreferrer"
                           >
                             Open NXT record
-                          </a>
+                          </a>}
                           {!callerMode && previewUserId && task && <button type="button" disabled={blocked}
                             onClick={event => {
                               previewOpener.current = event.currentTarget;
@@ -1959,7 +2000,7 @@ export default function ProjectOutreachPanel({
                               </button>
                             )}
                         </div>
-                        {callerMode && task && <>
+                        {callerMode && task && <div data-outreach-editor tabIndex={-1} className={styles.inlineEditor}>
                           {inlineOpen && callUnavailable && <p className={styles.warning}>
                             This assignment or its saved status changed. New outcomes are paused; your draft and saved history are kept.
                           </p>}
@@ -1968,45 +2009,26 @@ export default function ProjectOutreachPanel({
                             {callEvent ? <>
                               <p>{callEvent.result.actionDate}: {OUTREACH_OUTCOMES[callEvent.result.outcome]}</p>
                               <p className={styles.notes}>{callEvent.result.notes}</p>
-                              <EventActions event={callEvent} own={saved.canRecord && callEvent.actorId === saved.viewerId} busy={blocked} run={run} />
+                              <EventActions event={callEvent} own={saved.canRecord && callEvent.actorId === saved.viewerId} busy={blocked} run={run} practice={!!practice} />
                             </> : <p>The save has not been confirmed in saved status. Reload saved status; do not record a replacement.</p>}
                             <button disabled={blocked || !canContinueCall} onClick={() => advanceCall(saved, task.id)}>Finish reviewing saved outcome</button>
                           </section>}
                           {(inlineOpen || inlinePreview) ? <div hidden={inlineRecovery}>
                             <OutcomeForm key={`${task.id}:${previewUserId || "caller"}`} task={task} saved={saved}
-                              initialActivity={inlineActivity} readOnly={!!previewUserId} busy={blocked}
+                              initialActivity={inlineActivity} readOnly={!!previewUserId} busy={blocked} practice={!!practice}
                               unavailable={inlineUnavailable || (!previewUserId && callUnavailable)}
                               onSave={record} onCloseWithoutAction={changeDisposition}
                               onRecentActions={recentActions} onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}
                               onCancel={stopCalls} />
                             {inlinePreview && <button type="button" onClick={closePreview}>Close activity preview</button>}
-                          </div> : (previewUserId || (ownTask && saved.canRecord)) && !noActionNeeded(task) && <section
-                            className={styles.inlineActivities} aria-label={`Choose outreach activity for ${task.name}`}>
-                            <div className={styles.tools}>
-                              {[["record", "Record outreach"], ["existing", "Already recorded in NXT"], ["no_action", "No action needed"]].map(([key, label]) =>
-                                <button key={key} type="button"
-                                  ref={node => {
-                                    if (node && callReturnTaskId.current === task.id && inlineActivity === key) callReturnRef.current = node;
-                                    if (node && previewOpener.current?.dataset.task === String(task.id) && inlineActivity === key) previewOpener.current = node;
-                                  }} data-task={task.id}
-                                  disabled={inlineUnavailable || inlineLocked ||
-                                  (key !== "record" && (task.stage === "complete" || task.events.some(event => event.state !== "confirmed")))}
-                                  onClick={event => {
-                                    if (previewUserId) {
-                                      previewOpener.current = event.currentTarget;
-                                      setInlineActivity(key); setPreviewTaskId(task.id);
-                                    } else beginCalls(task, event.currentTarget, key);
-                                  }}>{label}</button>)}
-                            </div>
-                            {previewUserId && <p className={styles.help}>Preview only. Choose an activity to see the caller's fields; nothing can be saved or submitted.</p>}
-                            {!previewUserId && task.events.some(event => event.state !== "confirmed") && <p className={styles.help}>Review the saved NXT updates below before linking an action or choosing no action needed.</p>}
-                          </section>}
+                          </div> : null}
+                          {!previewUserId && task.events.some(event => event.state !== "confirmed") && <p className={styles.help}>Review the saved NXT updates below before linking an action or choosing no action needed.</p>}
                           {handledCalls.includes(task.id) && !inlineOpen && <section className={styles.savedCard} aria-label="Saved assignment confirmation" tabIndex={-1}
                             ref={node => { if (node) savedConfirmations.current.set(task.id, node); else savedConfirmations.current.delete(task.id); }}>
-                            <p role="status">{noActionNeeded(task) ? "No action needed saved in the app only." : "Your outcome is saved. See recorded history below for its NXT status."}</p>
+                            <p role="status">{practice ? "Practice result saved in this tab only. No app history or NXT records changed." : noActionNeeded(task) ? "No action needed saved in the app only." : "Your outcome is saved. See recorded history below for its NXT status."}</p>
                             {callQueue.length > 0 && <button type="button" disabled={blocked || inlineLocked} onClick={() => focusCard(callQueue[0])}>Go to next person</button>}
                           </section>}
-                        </>}
+                        </div>}
                         {historyEvents.length > 0 && (
                           <details open={callerMode && status === "nxt" ? true : undefined}>
                             <summary>
@@ -2026,6 +2048,7 @@ export default function ProjectOutreachPanel({
                                   <p>Follow-up date: {event.result.nextDate}</p>
                                 )}
                                 <EventActions
+                                  practice={!!practice}
                                   event={event}
                                   own={
                                     saved.canRecord &&
