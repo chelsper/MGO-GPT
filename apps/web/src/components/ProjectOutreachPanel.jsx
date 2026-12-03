@@ -57,6 +57,10 @@ const stageLabel = {
   complete: "Outreach complete",
   no_action_needed: "No action needed (app only)",
 };
+const retryNotes = {
+  no_answer: "Called; no answer.",
+  voicemail: "Called; left voicemail.",
+};
 
 function savedDispositionTime(value) {
   const date = new Date(value);
@@ -216,6 +220,7 @@ function OutcomeForm({
   const [activity, setActivity] = useState(initialActivity);
   const [existingOpened, setExistingOpened] = useState(initialActivity === "existing");
   const [existingDirty, setExistingDirty] = useState(false);
+  const [notesEdited, setNotesEdited] = useState(false);
   const choiceButtons = useRef({});
   const returnToChoice = useRef(null);
   const [reasonCode, setReasonCode] = useState("");
@@ -238,8 +243,18 @@ function OutcomeForm({
   const error = validateOutreachOutcome(result, saved.today);
   const followUpRef = useRef(null);
   const followUpDates = outreachFollowUpDates(saved.today);
+  const retryOutcome = Object.hasOwn(retryNotes, result.outcome);
   const field = (name, value) =>
     setResult((current) => ({ ...current, [name]: value }));
+  function chooseOutcome(outcome) {
+    setResult(current => ({
+      ...current,
+      outcome,
+      notes: notesEdited ? current.notes : retryNotes[outcome] || "",
+      stage: Object.hasOwn(retryNotes, outcome) ? "follow_up" : current.stage,
+      outcomeConfirmed: false,
+    }));
+  }
   function changeActivity() {
     returnToChoice.current = activity;
     setActivity(null);
@@ -288,6 +303,26 @@ function OutcomeForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [readOnly, dirty]);
+  const interactionOptions = <div className={styles.fields}>
+    <label>
+      Interaction date
+      <input type="date" value={result.actionDate} max={saved.today}
+        onChange={e => field("actionDate", e.target.value)} disabled={busy} required />
+    </label>
+    <label>
+      Next step
+      <select value={result.stage} disabled={busy}
+        onChange={e => setResult(current => ({
+          ...current,
+          stage: e.target.value,
+          nextDate: e.target.value === "complete" ? "" : current.nextDate,
+          outcomeConfirmed: false,
+        }))}>
+        <option value="follow_up">Follow-up needed</option>
+        <option value="complete">Outreach complete</option>
+      </select>
+    </label>
+  </div>;
   if (noActionNeeded(task)) return <section className={styles.brief}>
     <h3>No action needed (app only)</h3>
     <p className={styles.notes}>{task.noActionNeeded.reason}</p>
@@ -384,7 +419,7 @@ function OutcomeForm({
                 name={`outcome-${result.eventId}`}
                 value={key}
                 checked={result.outcome === key}
-                onChange={() => field("outcome", key)}
+                onChange={() => chooseOutcome(key)}
                 autoFocus={!readOnly && index === 0}
                 required
               />
@@ -395,36 +430,11 @@ function OutcomeForm({
         <small>{readOnly ? "Outcome choices available to the assigned caller. Selection is disabled in this preview."
           : "Selecting an outcome only fills this form. Nothing is saved or submitted yet."}</small>
       </fieldset>
-      <div className={styles.fields}>
-        <label>
-          Interaction date
-          <input
-            type="date"
-            value={result.actionDate}
-            max={saved.today}
-            onChange={(e) => field("actionDate", e.target.value)}
-            disabled={busy}
-            required
-          />
-        </label>
-        <label>
-          Next step
-          <select
-            value={result.stage}
-            onChange={(e) =>
-              setResult({
-                ...result,
-                stage: e.target.value,
-                nextDate: e.target.value === "complete" ? "" : result.nextDate,
-              })
-            }
-            disabled={busy}
-          >
-            <option value="follow_up">Follow-up needed</option>
-            <option value="complete">Outreach complete</option>
-          </select>
-        </label>
-      </div>
+      {retryOutcome ? <p className={styles.help}>
+        {result.stage === "follow_up"
+          ? "Choose when to try again. This person will stay on your follow-up list."
+          : "You chose to finish outreach. This person will leave your open assignments."}
+      </p> : interactionOptions}
       {result.stage === "follow_up" && (
         <div className={styles.followUp}>
           <div className={styles.followUpControls}>
@@ -449,7 +459,7 @@ function OutcomeForm({
               <button type="button" disabled={busy} onClick={chooseFollowUpDate}>Choose date</button>
             </div>
           </div>
-          {!!followUpDates.length && <small>Shortcuts are 1 and 7 days after {saved.today}, the JU date when this view loaded.</small>}
+          {!!followUpDates.length && <small>Tomorrow and Next week are based on {saved.today}.</small>}
         </div>
       )}
       <label>
@@ -457,11 +467,17 @@ function OutcomeForm({
         <textarea
           value={result.notes}
           maxLength={4000}
-          onChange={(e) => field("notes", e.target.value)}
+          className={retryOutcome ? styles.retryNotes : undefined}
+          rows={retryOutcome ? 2 : undefined}
+          onChange={(e) => { setNotesEdited(true); field("notes", e.target.value); }}
           disabled={busy}
           required
         />
       </label>
+      {retryOutcome && <details>
+        <summary>More options: call date or finish outreach</summary>
+        {interactionOptions}
+      </details>}
       <label className={styles.check}>
         <input
           type="checkbox"
