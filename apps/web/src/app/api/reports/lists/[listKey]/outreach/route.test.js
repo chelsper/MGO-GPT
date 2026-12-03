@@ -5,7 +5,8 @@ const mocks = vi.hoisted(() => ({
   submit: vi.fn(),
   existing: vi.fn(),
   recent: vi.fn(),
-  store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn(), instructions: vi.fn(), guidance: vi.fn() },
+  searchPeople: vi.fn(), checkPerson: vi.fn(),
+  store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn(), instructions: vi.fn(), guidance: vi.fn(), addPerson:vi.fn(),removePerson:vi.fn(),restorePerson:vi.fn() },
 }));
 vi.mock("@/app/api/utils/constituentListContext", async (original) => ({
   ...(await original()),
@@ -20,6 +21,7 @@ vi.mock("@/app/api/utils/projectOutreachStore", () => ({
 vi.mock("@/app/api/utils/projectOutreachActions", () => ({
   submitOutreachAction: mocks.submit,
 }));
+vi.mock("@/app/api/utils/projectOutreachPeople",()=>({searchOutreachPeople:mocks.searchPeople,checkOutreachPerson:mocks.checkPerson}));
 import { GET, POST } from "./route";
 vi.mock("@/app/api/utils/projectOutreachExistingAction", () => ({ existingOutreachAction: mocks.existing, recentOutreachActions: mocks.recent }));
 const params = { params: { listKey: "list-fictional-outreach" } };
@@ -45,6 +47,31 @@ beforeEach(() => {
   mocks.recent.mockResolvedValue({actions:[]});
 });
 describe("outreach endpoint boundaries", () => {
+  it.each(["searchPeople","checkPerson","addPerson","removePerson","restorePerson"])("restricts %s to managers before any lookup or mutation",async operation=>{
+    expect((await POST(request({operation}),params)).status).toBe(403);
+    expect(mocks.searchPeople).not.toHaveBeenCalled();expect(mocks.checkPerson).not.toHaveBeenCalled();
+    expect(mocks.store.addPerson).not.toHaveBeenCalled();expect(mocks.store.removePerson).not.toHaveBeenCalled();expect(mocks.store.restorePerson).not.toHaveBeenCalled();
+  });
+  it("rechecks access after search and refuses adding if it was revoked",async()=>{
+    const manager={user:{id:7,role:"admin"},report:{revision:"r1"}};
+    mocks.context.mockResolvedValue(manager);mocks.searchPeople.mockResolvedValue({people:[]});
+    expect((await POST(request({operation:"searchPeople",query:"Avery"}),params)).status).toBe(200);
+    mocks.context.mockResolvedValueOnce(manager).mockRejectedValueOnce(Object.assign(new Error("Access revoked"),{status:403}));
+    mocks.checkPerson.mockResolvedValue({person:{constituentId:"123"},fingerprint:"a".repeat(64)});
+    expect((await POST(request({operation:"addPerson",constituentId:"123",confirm:true}),params)).status).toBe(403);
+    expect(mocks.store.addPerson).not.toHaveBeenCalled();
+  });
+  it("adds only server-verified identity with explicit confirmation, without creating NXT actions",async()=>{
+    mocks.context.mockResolvedValue({user:{id:7,role:"admin"},report:{revision:"r1"}});
+    const checked={person:{constituentId:"123"},fingerprint:"a".repeat(64)};
+    mocks.checkPerson.mockResolvedValue(checked);mocks.store.addPerson.mockResolvedValue({id:"task"});
+    expect((await POST(request({operation:"addPerson",constituentId:"123"}),params)).status).toBe(400);
+    expect(mocks.checkPerson).not.toHaveBeenCalled();
+    expect((await POST(request({operation:"addPerson",constituentId:"123",confirm:true,name:"forged"}),params)).status).toBe(400);
+    expect((await POST(request({operation:"addPerson",constituentId:"123",confirm:true}),params)).status).toBe(200);
+    expect(mocks.store.addPerson).toHaveBeenCalledWith(expect.anything(),{},expect.objectContaining({constituentId:"123"}),checked);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
   it("requires an authorized, same-origin, revision-checked request for the recent picker",async()=>{
     const response=await POST(request({operation:"recentActions"}),params);
     expect(response.status).toBe(200);expect(response.headers.get("cache-control")).toBe("private, no-store");

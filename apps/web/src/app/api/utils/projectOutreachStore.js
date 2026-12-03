@@ -15,6 +15,7 @@ import {
 import { validActionDate } from "@/utils/actionEntryOptions";
 import { validateOutreachGuidance, normalizeGuidance } from "@/utils/outreachGuidance";
 import { validateExistingActionRequest, validateExistingActionTarget } from "@/utils/outreachExistingAction";
+import { createOutreachRoster } from "./projectOutreachRoster";
 
 const managerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['admin','advancement_services','reviewer','advancement_admin']`;
 const writerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['mgo','admin','advancement_services','reviewer','advancement_admin']`;
@@ -75,9 +76,10 @@ export function createProjectOutreachStore(db = sql) {
     if (!saved?.length) throw changed();
     return saved[0];
   }
+  const roster = createOutreachRoster({ query, mutate, writerRole });
   const existingTaskEligible = `SELECT t.* FROM project_outreach_tasks t
     WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.assignee_id=$3::bigint
-      AND t.revision=$6::integer AND t.stage<>'complete' AND t.no_action_needed IS NULL
+      AND t.revision=$6::integer AND t.stage<>'complete' AND t.no_action_needed IS NULL AND t.removed IS NULL
       AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
       AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
       AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
@@ -98,6 +100,7 @@ export function createProjectOutreachStore(db = sql) {
     return [...existingTargetValues(state, body), body.actionId];
   }
   async function changeDisposition(c, state, body, reopen) {
+    state = await roster.withRoster(c, state);
     const error = validateOutreachDisposition(body, reopen);
     if (error) throw listError(error);
     if (state.identity.error || !state.snapshot?.generatedAt ||
@@ -109,7 +112,7 @@ export function createProjectOutreachStore(db = sql) {
       `, eligible AS (
         SELECT t.id,t.no_action_needed AS previous FROM project_outreach_tasks t
         WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.assignee_id=$3::bigint
-          AND t.revision=$6::integer AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
+          AND t.revision=$6::integer AND t.removed IS NULL AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
           AND ${reopen ? "t.stage='complete' AND t.no_action_needed IS NOT NULL" : "t.stage<>'complete' AND t.no_action_needed IS NULL"}
           AND NOT EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state<>'confirmed')
           AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
@@ -135,7 +138,9 @@ export function createProjectOutreachStore(db = sql) {
       : "No action needed saved in the app only. No call or NXT action was recorded." };
   }
   return {
+    ...roster,
     async recentActionTarget(c, state, body, actionIds = []) {
+      state = await roster.withRoster(c, state);
       if (!canWrite(c.user)) throw listError("Only the assigned caller can check recent actions.", 403);
       // Only return exclusion IDs internally, never another project's details.
       const [target] = await query(`WITH allowed AS (${access} AND ${writerRole})
@@ -149,6 +154,7 @@ export function createProjectOutreachStore(db = sql) {
       return target;
     },
     async existingActionTarget(c, state, body) {
+      state = await roster.withRoster(c, state);
       if (!canWrite(c.user)) throw listError("Only the assigned caller can link an action.", 403);
       const [target] = await query(`WITH allowed AS (${access} AND ${writerRole}) ${existingEligible}`,
         [...base(c), ...existingValues(state, body)]);
@@ -156,6 +162,7 @@ export function createProjectOutreachStore(db = sql) {
       return target;
     },
     async linkExistingAction(c, state, body, checked) {
+      state = await roster.withRoster(c, state);
       const error = validateExistingActionRequest(body, true);
       if (error) throw listError(error);
       const a = checked.action;
@@ -185,7 +192,7 @@ export function createProjectOutreachStore(db = sql) {
         [c.report.key, c.origin],
       );
       const rows = await query(
-        `SELECT t.id,t.constituent_id,t.assignee_id,t.name,t.stage,t.no_action_needed,t.outreach_guidance,t.revision,t.due_date::text AS due_date, u.name AS assignee_name,
+        `SELECT t.id,t.constituent_id,t.assignee_id,t.name,t.stage,t.no_action_needed,t.outreach_guidance,t.manual_person,t.removed,t.revision,t.due_date::text AS due_date, u.name AS assignee_name,
         closed_by.name AS closed_by_name,
         guidance_by.name AS guidance_by_name,
         (u.active=TRUE AND r.specific_user_ids @> jsonb_build_array(u.id) AND ${writerRole}) AS assignee_available
@@ -207,10 +214,12 @@ export function createProjectOutreachStore(db = sql) {
           "This project is too large for the pilot view. Split the next outreach cycle into a new project; no history was deleted.",
           422,
         );
+      const manualPeople = rows.filter(t => t.manual_person && !t.removed).map(t => t.manual_person);
       const people = outreachPeople(
         state.snapshot,
         c.report.dataConfiguration,
         project?.settings,
+        manualPeople,
       );
       const current = new Map(people.map((p) => [p.constituentId, p]));
       const callers = canManageWorkspaceRole(c.user.role)
@@ -223,12 +232,13 @@ export function createProjectOutreachStore(db = sql) {
       const overlap = await query(
         `SELECT t.constituent_id, count(*)::integer AS count
         FROM project_outreach_tasks t JOIN report_configurations r ON r.report_key=t.project_key
-        WHERE t.origin=$2 AND t.project_key<>$1 AND t.stage<>'complete' AND r.active=TRUE
+        WHERE t.origin=$2 AND t.project_key<>$1 AND t.stage<>'complete' AND t.removed IS NULL AND r.active=TRUE
         AND r.visibility='specific_users' AND r.specific_user_ids @> jsonb_build_array($3::bigint)
         AND t.constituent_id=ANY($4::text[]) GROUP BY t.constituent_id`,
         [c.report.key, c.origin, c.user.id, people.map((p) => p.constituentId)],
       );
       return {
+        manualPeople,
         settings: project?.settings || null,
         settingsVersion: Number(project?.revision || 0),
         revision: c.report.revision,
@@ -249,10 +259,12 @@ export function createProjectOutreachStore(db = sql) {
           name: current.get(t.constituent_id)?.name || t.name,
           dueDate: t.due_date,
           stage: t.stage,
+          removed: t.removed,
+          manuallyAdded: !!t.manual_person,
           noActionNeeded: t.no_action_needed ? { ...t.no_action_needed, actorName: t.closed_by_name } : null,
           guidance: t.outreach_guidance ? { ...t.outreach_guidance, actorName: t.guidance_by_name } : null,
           version: Number(t.revision),
-          inCurrentQuery: current.has(t.constituent_id),
+          inCurrentQuery: !t.removed && current.has(t.constituent_id),
           events: events
             .filter((e) => e.task_id === t.id)
             .map((e) => ({
@@ -300,6 +312,7 @@ export function createProjectOutreachStore(db = sql) {
       );
     },
     async assign(c, state, body) {
+      state = await roster.withRoster(c, state);
       if (
         !Array.isArray(body.people) ||
         !body.people.length ||
@@ -341,6 +354,7 @@ export function createProjectOutreachStore(db = sql) {
           state.snapshot,
           c.report.dataConfiguration,
           project.settings,
+          state.manualPeople,
         ).map((p) => [p.constituentId, p]),
       );
       if (body.people.some((p) => !people.has(p.constituentId)))
@@ -359,7 +373,7 @@ export function createProjectOutreachStore(db = sql) {
           AND r.specific_user_ids @> jsonb_build_array(u.id) AND ${writerRole})
         AND EXISTS(SELECT 1 FROM report_snapshots_cache s WHERE s.report_key=$9 AND s.payload->>'generatedAt'=$10)
         AND NOT EXISTS(SELECT 1 FROM selected s LEFT JOIN project_outreach_tasks t ON t.project_key=$1 AND t.origin=$2 AND t.constituent_id=s."constituentId"
-          WHERE COALESCE(t.revision,0)<>s.version OR EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state IN ('processing','review')))),
+          WHERE COALESCE(t.revision,0)<>s.version OR t.removed IS NOT NULL OR EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state IN ('processing','review')))),
       saved AS (INSERT INTO project_outreach_tasks(id,project_key,origin,constituent_id,assignee_id,assigned_by,name,due_date)
         SELECT s.id,a.report_key,$2,s."constituentId",$6::bigint,$3::bigint,s.name,$7::date FROM selected s CROSS JOIN eligible a
         ON CONFLICT(project_key,origin,constituent_id) DO UPDATE SET assignee_id=EXCLUDED.assignee_id,assigned_by=EXCLUDED.assigned_by,
@@ -404,6 +418,7 @@ export function createProjectOutreachStore(db = sql) {
       return {...saved,message:"Project instructions saved in the app. No assignments, outcomes, or NXT records were changed."};
     },
     async guidance(c, state, body) {
+      state = await roster.withRoster(c, state);
       const error = validateOutreachGuidance(body.guidance);
       if (error) throw listError(error);
       if (!outreachUuid(body.taskId) || !outreachVersion(body.version) || !outreachVersion(body.settingsVersion) ||
@@ -411,7 +426,7 @@ export function createProjectOutreachStore(db = sql) {
       const saved = await mutate(c, `, eligible AS (
         SELECT t.id,t.outreach_guidance AS previous FROM project_outreach_tasks t
         WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.revision=$6::integer
-          AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
+          AND t.constituent_id=ANY($7::text[]) AND t.removed IS NULL AND EXISTS(SELECT 1 FROM allowed)
           AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
           AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
         FOR UPDATE OF t
@@ -433,6 +448,7 @@ export function createProjectOutreachStore(db = sql) {
       return changeDisposition(c, state, body, true);
     },
     async record(c, state, body, today) {
+      state = await roster.withRoster(c, state);
       const error = validateOutreachOutcome(body.result, today);
       if (error) throw listError(error);
       const r = body.result;
@@ -466,7 +482,7 @@ export function createProjectOutreachStore(db = sql) {
       saved AS (INSERT INTO project_outreach_events(id,task_id,actor_id,result)
         SELECT $5::uuid,t.id,$3::bigint,$7::jsonb FROM project_outreach_tasks t WHERE t.id=$6::uuid AND t.project_key=$1 AND t.origin=$2
           AND t.assignee_id=$3::bigint AND t.revision=$8::integer AND t.constituent_id=ANY($9::text[])
-          AND t.no_action_needed IS NULL
+          AND t.no_action_needed IS NULL AND t.removed IS NULL
           AND EXISTS(SELECT 1 FROM allowed) AND NOT EXISTS(SELECT 1 FROM existing)
           AND EXISTS(SELECT 1 FROM project_outreach_projects p WHERE p.project_key=$1 AND p.origin=$2 AND p.revision=$14::integer)
           AND EXISTS(SELECT 1 FROM report_snapshots_cache s WHERE s.report_key=$10 AND s.payload->>'generatedAt'=$11)
@@ -512,7 +528,7 @@ export function createProjectOutreachStore(db = sql) {
         c,
         `UPDATE project_outreach_events e SET state='processing',payload=$6::jsonb,updated_at=NOW()
         FROM project_outreach_tasks t WHERE e.id=$5::uuid AND e.task_id=t.id AND t.project_key=$1 AND t.origin=$2
-        AND e.actor_id=$3::bigint AND e.state='draft' AND EXISTS(SELECT 1 FROM allowed)
+        AND e.actor_id=$3::bigint AND e.state='draft' AND t.removed IS NULL AND EXISTS(SELECT 1 FROM allowed)
         AND NOT EXISTS(SELECT 1 FROM project_outreach_events other WHERE other.task_id=t.id AND other.state IN ('processing','review')) RETURNING e.*`,
         [event.id, JSON.stringify(payload)],
       );

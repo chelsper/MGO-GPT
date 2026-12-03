@@ -32,6 +32,7 @@ import OutreachCallSummary from "./OutreachCallSummary";
 import { outreachCallSummary, outreachResumeQueue } from "@/utils/outreachCallSummary";
 import { matchesOutreachProgress } from "@/utils/outreachProgress";
 import OutreachExistingAction from "./OutreachExistingAction";
+import { AddOutreachPerson, RemoveOutreachPerson } from "./OutreachRosterControls";
 import { verifiedExistingLink } from "@/utils/outreachExistingAction";
 import { outreachEventStatus, outreachEventNotice } from "@/utils/outreachStatus";
 import {
@@ -841,6 +842,14 @@ export default function ProjectOutreachPanel({
           throw new Error(
             "NXT confirmation is not present in saved status. Reload saved outreach before continuing; do not submit a replacement.",
           );
+        if (["addPerson", "removePerson", "restorePerson"].includes(body.operation)) {
+          const task = data.tasks.find(item => item.id === (body.taskId || result.id));
+          const verified = body.operation === "addPerson"
+            ? task?.constituentId === body.constituentId && task.assigneeId === body.assigneeId && task.dueDate === body.dueDate && task.manuallyAdded && !task.removed
+            : task?.version === body.version + 1 && (body.operation === "removePerson" ? task.removed?.reason === body.reason.trim() : !task.removed);
+          if (!verified) throw new Error("This assignment change is not yet confirmed in saved outreach. Reload saved status before trying again.");
+          setSelected([]); setConfirm(false);
+        }
         const eventOperation = ["record", "submit", "verify", "linkExisting"].includes(body.operation);
         const savedEvent = eventOperation && data.tasks.flatMap(task => task.events)
           .find(event => event.id === (body.eventId || body.result?.eventId));
@@ -1034,6 +1043,7 @@ export default function ProjectOutreachPanel({
     snapshot,
     report.dataConfiguration,
     saved?.settings,
+    saved?.manualPeople,
   ).map((person) => ({ ...person, pledgeContext: pledgeContexts.get(person.constituentId), briefing: briefings.get(person.constituentId) }));
   const peopleById = new Map(people.map((p) => [p.constituentId, p]));
   const tasksById = new Map(tasks.map((t) => [t.constituentId, t]));
@@ -1056,6 +1066,7 @@ export default function ProjectOutreachPanel({
     const ownTask = !!t && !!saved && t.assigneeId === saved.viewerId;
     const ownPending = t?.events.some(e => e.actorId === saved?.viewerId && e.state !== "confirmed");
     return (
+      (status === "removed" ? canManage && !!t?.removed : !t?.removed) &&
       (!canManage ||
         matchesOutreachProgress(p, progressFocus, saved.today)) &&
       (!search ||
@@ -1069,7 +1080,7 @@ export default function ProjectOutreachPanel({
         )) &&
       (callerMode ? (status === "all" || (status === "nxt" && ownPending) ||
         (status === "open" && ((ownTask && t.stage !== "complete") || ownPending)) ||
-        (ownTask && status === outreachTaskStatus(t))) : (status === "all" ||
+        (ownTask && status === outreachTaskStatus(t))) : (status === "all" || status === "removed" ||
         (status === "unassigned" && !t) ||
         (status === "open" &&
           (t?.stage !== "complete" ||
@@ -1094,6 +1105,7 @@ export default function ProjectOutreachPanel({
     !!saved.settings &&
     !settingsError &&
     !identity.error &&
+    !p.task?.removed &&
     peopleById.has(p.constituentId) &&
     !p.task?.events.some((e) => ["processing", "review"].includes(e.state));
   const pages = Math.max(1, Math.ceil(visible.length / 25)),
@@ -1191,6 +1203,9 @@ export default function ProjectOutreachPanel({
           saved.tasks.find(task => task.id === guidanceEdit.task.id)?.version !== guidanceEdit.task.version)}
         onSave={saveGuidance} onCancel={() => setGuidanceEdit(null)} onSkip={() => advanceGuidance(saved,guidanceEdit)} />}
       <div hidden={!!guidanceEdit}>
+      {canManage && saved.settings && !identity.error && !settingsError && !callMode && !editing &&
+        <AddOutreachPerson key={`${report.key}:${report.revision}:${saved.snapshotAt}:${saved.settingsVersion}`}
+          endpoint={endpoint} report={report} saved={saved} busy={blocked} onSave={body => run(body)} />}
       {callerMode && saved && !saved.canRecord && !previewUserId && <p role="status">Your account has viewing access, not personal call recording access. Ask a project manager if you need outreach assignments.</p>}
       {callerMode && saved?.canManage && managementHref && !callMode && !editing && !busy && (
         <p className={styles.help}><a href={managementHref}>Manage this project's setup &amp; assignments</a> (separate from your calls)</p>
@@ -1533,6 +1548,7 @@ export default function ProjectOutreachPanel({
                       ["complete", "Outreach complete"],
                       ["no_action_needed", "No action needed (app only)"],
                       ["attention", "Needs attention"],
+                      ...(canManage ? [["removed", "Removed (history kept)"]] : []),
                     ]).map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -1771,10 +1787,11 @@ export default function ProjectOutreachPanel({
                             <div>
                               <h3>{person.name}</h3>
                               <small>System ID {person.constituentId}</small>
+                              {task?.manuallyAdded && <p className={styles.help}>Added in app; kept when the query refreshes.</p>}
                             </div>
                           </div>
                           <span>
-                            {task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
+                            {task?.removed ? "Removed" : task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
                           </span>
                         </div>
                         <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && task?.assigneeId === saved.viewerId && task.inCurrentQuery && task.assigneeAvailable} />
@@ -1814,7 +1831,7 @@ export default function ProjectOutreachPanel({
                               : ""}
                           </p>
                         )}
-                        {task && !task.inCurrentQuery && (
+                        {task && !task.removed && !task.inCurrentQuery && (
                           <p className={styles.warning}>
                             No longer in the latest saved query, or identity
                             mapping needs review. New outcomes are paused;
@@ -1828,6 +1845,8 @@ export default function ProjectOutreachPanel({
                           </p>
                         )}
                         <div className={styles.tools}>
+                          {canManage && task && <RemoveOutreachPerson key={`${task.id}:${task.version}:${saved.settingsVersion}`}
+                            task={task} saved={saved} busy={blocked || !!editing} onSave={body => run(body)} />}
                           {canManage && task && <button type="button" disabled={blocked || !!editing || !task.inCurrentQuery || !!identity.error}
                             onClick={event => editGuidance("person",task,event.currentTarget)}>
                             {hasOutreachGuidance(task.guidance) ? "Edit outreach details" : "Add outreach details"}

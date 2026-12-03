@@ -20,6 +20,7 @@ const pending = (event, metric) =>
     : event.state !== "draft" && event.state !== "confirmed";
 
 function assignmentMatches(task, metric, today) {
+  if (task.removed) return false;
   const open = task.stage !== "complete";
   switch (metric) {
     case "assigned":

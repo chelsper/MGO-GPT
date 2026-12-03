@@ -2,6 +2,8 @@
 // Live-provider and disposable-PostgreSQL suites have separate prerequisites.
 export const workflowGroups = {
   "Project Outreach": [
+    "src/app/api/utils/projectOutreachPeople.test.js",
+    "src/components/OutreachRosterControls.test.jsx",
     "src/components/AssignedOutreachView.test.jsx",
     "src/utils/appNavigation.test.js",
     "src/utils/outreachContacts.test.js",

@@ -233,11 +233,11 @@ export function outreachFollowUpDates(today) {
   });
 }
 
-export function outreachPeople(snapshot, source, settings) {
+export function outreachPeople(snapshot, source, settings, manualPeople = []) {
   const identity = projectIdentity(snapshot, source);
   if (identity.error) return [];
   const index = (key) => snapshot?.headers?.indexOf(settings?.[key]);
-  return projectProspectRows(snapshot, identity)
+  const people = projectProspectRows(snapshot, identity)
     .filter((p) => projectConstituentId(p.id))
     .map((person) => {
       const cell = (key) => person.values[index(key)] || [];
@@ -250,9 +250,17 @@ export function outreachPeople(snapshot, source, settings) {
         restrictions: cell("restrictionColumn"),
       };
     });
+  const seen = new Set(people.map(person => person.constituentId));
+  for (const person of manualPeople) {
+    if (!projectConstituentId(person.constituentId) || seen.has(person.constituentId)) continue;
+    seen.add(person.constituentId);
+    people.push({ ...person, manual: true });
+  }
+  return people;
 }
 
 export function outreachCounts(tasks) {
+  tasks = tasks.filter(task => !task.removed);
   return {
     assigned: tasks.length,
     attempted: tasks.filter((t) =>

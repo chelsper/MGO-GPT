@@ -1,4 +1,4 @@
-// Only a disposable Unix-socket PostgreSQL fixture. No production environment or NXT calls.
+// Disposable PostgreSQL (Unix socket or in-memory PGlite). No production or NXT calls.
 import { spawn } from "node:child_process";
 import Papa from "papaparse";
 import {
@@ -27,9 +27,14 @@ import {
   result,
 } from "../../../../test/fixtures/projectOutreach";
 const socket = process.env.PROJECT_OUTREACH_TEST_PG_SOCKET;
+const pglitePath = process.env.OUTREACH_PGLITE_MODULE;
+const usePglite = !socket && /^\/tmp\/[^\n]+\/dist\/index\.js$/.test(pglitePath || "");
+let pg;
 const enabled = /^\/(?:private\/)?tmp\/project-outreach-pg\.[A-Za-z0-9]+$/.test(
   socket || "",
-);
+) || usePglite;
+const memoryRows = rows => rows.map(row => Object.fromEntries(Object.entries(row).map(([key,value]) =>
+  [key, typeof value === "number" || typeof value === "bigint" ? String(value) : value])));
 const literal = (v) =>
   Array.isArray(v)
     ? literal(`{${v.map((item) => JSON.stringify(String(item))).join(",")}}`)
@@ -51,7 +56,7 @@ const parse = (text) =>
                   ? true
                   : v === "f"
                     ? false
-                    : ["settings", "payload", "result", "no_action_needed", "outreach_guidance", "details", "linked_action_ids"].includes(k)
+                    : ["settings", "payload", "result", "no_action_needed", "outreach_guidance", "manual_person", "removed", "details", "linked_action_ids"].includes(k)
                       ? JSON.parse(v)
                       : v,
             ]),
@@ -86,7 +91,7 @@ function run(statement) {
     );
   });
 }
-const execute = async (text) => parse(await run(text));
+const execute = async (text) => pg ? memoryRows((await pg.exec(text)).flatMap(result=>result.rows || [])) : parse(await run(text));
 const prepare = (s, i = 0) => `PREPARE q${i} AS ${s.text};\n`;
 const invoke = (s, i = 0) =>
   `EXECUTE q${i}${s.values.length ? `(${s.values.map(literal).join(",")})` : ""};\nDEALLOCATE q${i};\n`;
@@ -104,14 +109,17 @@ function db(parts, ...values) {
   return {
     ...s,
     then: (resolve, reject) =>
-      execute(s.values.length ? prepare(s) + invoke(s) : s.text).then(
+      (pg ? pg.query(s.text,s.values).then(result=>memoryRows(result.rows)) : execute(s.values.length ? prepare(s) + invoke(s) : s.text)).then(
         resolve,
         reject,
       ),
   };
 }
-db.transaction = async (statements) =>
-  (
+db.transaction = async (statements) => pg ? pg.transaction(async tx => {
+  const results=[];
+  for (const statement of statements) results.push(memoryRows((await tx.query(statement.text,statement.values)).rows));
+  return results;
+}) : (
     await run(
       `BEGIN ISOLATION LEVEL READ COMMITTED;\n${statements.map((s, i) => `${prepare(s, i)}\\echo __QUERY_${i}__\n${invoke(s, i)}`).join("\n")}COMMIT;`,
     )
@@ -168,6 +176,10 @@ const record = async (patch = {}, ctx = caller) => {
 };
 describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
   beforeAll(async () => {
+    if (usePglite) {
+      const {PGlite} = await import(/* @vite-ignore */ pglitePath);
+      pg = await PGlite.create();
+    }
     await execute(`DROP SCHEMA IF EXISTS outreach_fixture CASCADE; CREATE SCHEMA outreach_fixture; SET search_path=outreach_fixture;
       CREATE TABLE users(id bigint PRIMARY KEY,role text,active boolean,name text,blackbaud_constituent_id text);
       CREATE TABLE blackbaud_connections(user_id bigint PRIMARY KEY,access_token text,refresh_token text,expires_at timestamptz);
@@ -175,7 +187,7 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
       CREATE TABLE report_snapshots_cache(report_key text PRIMARY KEY,payload jsonb);
       CREATE TABLE nxt_create_receipts(id bigserial PRIMARY KEY,owner_user_id bigint,kind text,payload jsonb,state text,remote_id text,verified_by_user_id bigint,verified_at timestamptz,updated_at timestamptz);`);
     await Promise.all([schema(db), schema(db)]);
-  });
+  },30000);
   beforeEach(async () => {
     await execute(`TRUNCATE users,report_configurations,report_snapshots_cache,nxt_create_receipts,blackbaud_connections CASCADE;
       INSERT INTO users(id,role,active,name) VALUES(7,'admin',true,'Fictional Manager'),(8,'mgo',true,'Fictional Caller'),(9,'mgo',true,'Fictional Other'),(10,'executive',true,'Fictional Viewer');
@@ -184,6 +196,103 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
   });
   afterAll(async () => {
     await execute("DROP SCHEMA outreach_fixture CASCADE");
+    await pg?.close();
+  });
+  describe("app-only outreach roster",()=>{
+    const checked={person:{constituentId:"789",name:"Fictional Morgan",lookupId:"00789",phones:["555-0102"],alternatePhones:[],emails:[],restrictions:[]},fingerprint:"a".repeat(64)};
+    const addBody={constituentId:"789",fingerprint:checked.fingerprint,assigneeId:8,dueDate:"2026-12-31",settingsVersion:1,snapshotAt:snapshot.generatedAt,confirm:true};
+    const add=(body={},ctx=manager)=>store.addPerson(ctx,state,{...addBody,...body},checked);
+    const removal=async(operation="removePerson",extra={},ctx=manager)=>{
+      const task=(await store.read(manager,state)).tasks.find(t=>t.constituentId==="789");
+      const current=await store.read(manager,state);
+      return store[operation](ctx,state,{taskId:task.id,version:task.version,settingsVersion:current.settingsVersion,snapshotAt:snapshot.generatedAt,reason:"Fictional duplicate outreach",...extra});
+    };
+    beforeEach(async()=>{await setup();});
+    it("adds a verified person once, survives query refresh, and supports caller outcomes",async()=>{
+      await add();
+      let current=await store.read(caller,state);
+      expect(current.manualPeople).toHaveLength(1);expect(current.settingsVersion).toBe(2);
+      expect(current.tasks[0]).toMatchObject({constituentId:"789",manuallyAdded:true,inCurrentQuery:true,assigneeId:8,version:1});
+      await expect(add()).rejects.toThrow(/changed/);
+      await expect(add({settingsVersion:2})).rejects.toThrow(/changed/);
+      const empty={...state,snapshot:{...snapshot,tableRows:[]},identity:{...state.identity,ids:[]}};
+      expect((await store.read(caller,empty)).tasks[0].inCurrentQuery).toBe(true);
+      await store.record(caller,empty,{result:{...result,taskId:current.tasks[0].id,version:1},snapshotAt:snapshot.generatedAt,settingsVersion:2},"2026-11-20");
+      current=await store.read(caller,empty);expect(current.tasks[0].events).toHaveLength(1);
+      expect((await execute("SELECT count(*) AS n FROM nxt_create_receipts"))[0].n).toBe("0");
+    });
+    it("soft removes and restores without losing outcomes, guidance or original assignment",async()=>{
+      await add();
+      await execute(`UPDATE project_outreach_tasks SET stage='follow_up',outreach_guidance='{"talkingPoints":"Fictional note"}';
+        INSERT INTO project_outreach_events(id,task_id,actor_id,result,state,action_id)
+          SELECT '${result.eventId}',id,8,'{}','confirmed','909' FROM project_outreach_tasks;`);
+      await removal();
+      const removed=(await store.read(manager,state));
+      expect(removed.tasks[0]).toMatchObject({removed:{reason:"Fictional duplicate outreach"},inCurrentQuery:false,stage:"follow_up",version:2});
+      expect(removed.manualPeople).toEqual([]);
+      expect((await readOutreachPriorities({userId:8,origin:manager.origin,today:"2026-12-02"},db))[0].open).toBe(0);
+      await expect(store.record(caller,state,{result:{...result,taskId:removed.tasks[0].id,eventId:"33333333-3333-4333-8333-333333333333",version:2},settingsVersion:3,snapshotAt:snapshot.generatedAt},"2026-11-20")).rejects.toThrow();
+      await expect(assign([{constituentId:"789",version:2}],{settingsVersion:3})).rejects.toThrow();
+      await removal("restorePerson");
+      const restored=(await store.read(caller,state)).tasks[0];
+      expect(restored).toMatchObject({removed:null,inCurrentQuery:true,stage:"follow_up",assigneeId:8,dueDate:"2026-12-31",guidance:{talkingPoints:"Fictional note"},version:3});
+      expect(restored.events[0].actionId).toBe("909");
+      expect((await execute("SELECT operation FROM project_outreach_audits ORDER BY id")).map(r=>r.operation)).toEqual(["settings","add_person","remove_person","restore_person"]);
+    });
+    it.each(["draft","processing","review"])("cannot hide a %s event",async status=>{
+      await add();await execute(`INSERT INTO project_outreach_events(id,task_id,actor_id,result,state) SELECT '${result.eventId}',id,8,'{}','${status}' FROM project_outreach_tasks`);
+      await expect(removal()).rejects.toThrow(/changed/);expect((await store.read(caller,state)).tasks[0].removed).toBeNull();
+    });
+    it.each([
+      "UPDATE users SET active=false WHERE id=7",
+      "UPDATE users SET role='mgo' WHERE id=7",
+      "UPDATE users SET active=false WHERE id=8",
+      "UPDATE report_configurations SET specific_user_ids='[8]'",
+      "UPDATE report_configurations SET specific_user_ids='[7]'",
+      "UPDATE report_configurations SET updated_at=NOW()",
+      "UPDATE report_snapshots_cache SET payload='{}'",
+    ])("rechecks access and source atomically: %s",async change=>{
+      await execute(change);await expect(add()).rejects.toThrow();expect((await execute("SELECT * FROM project_outreach_tasks"))).toHaveLength(0);
+    });
+    it("blocks callers, foreign origins, changed identities and stale removals",async()=>{
+      await expect(add({},caller)).rejects.toThrow(/cannot/);
+      await expect(add({fingerprint:"changed"})).rejects.toThrow(/Review/);
+      await expect(add({}, {...manager,origin:"https://other.test"})).rejects.toThrow();
+      await add();await expect(removal("removePerson",{},caller)).rejects.toThrow(/cannot/);
+      await expect(removal("removePerson",{reason:" "})).rejects.toThrow(/reason/);
+      await expect(removal("removePerson",{version:0})).rejects.toThrow();
+      await expect(removal("removePerson",{settingsVersion:1})).rejects.toThrow(/changed/);
+    });
+    it("rolls back addition and removal if auditing fails",async()=>{
+      await execute("ALTER TABLE project_outreach_audits ADD CONSTRAINT deny_roster CHECK(operation NOT IN ('add_person','remove_person'))");
+      try {await expect(add()).rejects.toThrow();expect((await store.read(manager,state)).tasks).toEqual([]);}
+      finally {await execute("ALTER TABLE project_outreach_audits DROP CONSTRAINT deny_roster");}
+      await add();await execute("ALTER TABLE project_outreach_audits ADD CONSTRAINT deny_roster CHECK(operation<>'remove_person')");
+      try {await expect(removal()).rejects.toThrow();expect((await store.read(manager,state)).tasks[0]).toMatchObject({removed:null,version:1});}
+      finally {await execute("ALTER TABLE project_outreach_audits DROP CONSTRAINT deny_roster");}
+    });
+    it("keeps removed query members removed after refresh and safely restores them",async()=>{
+      await assign();const task=(await store.read(manager,state)).tasks[0];
+      const body={taskId:task.id,version:1,settingsVersion:1,snapshotAt:snapshot.generatedAt,reason:"Not in this cycle"};
+      await store.removePerson(manager,state,body);
+      expect((await store.read(caller,state)).tasks[0].inCurrentQuery).toBe(false);
+      const empty={...state,identity:{...state.identity,ids:[]}};
+      await expect(store.restorePerson(manager,empty,{...body,version:2,settingsVersion:2})).rejects.toThrow();
+      await store.restorePerson(manager,state,{...body,version:2,settingsVersion:2});
+      expect((await store.read(caller,state)).tasks[0]).toMatchObject({removed:null,inCurrentQuery:true});
+    });
+    it("serializes duplicate additions and competing removal/outcome writes",async()=>{
+      const additions=await Promise.allSettled([add(),add()]);
+      expect(additions.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+      const task=(await store.read(caller,state)).tasks[0];
+      const writes=await Promise.allSettled([
+        store.removePerson(manager,state,{taskId:task.id,version:1,settingsVersion:2,snapshotAt:snapshot.generatedAt,reason:"Not this cycle"}),
+        store.record(caller,state,{result:{...result,taskId:task.id,version:1},settingsVersion:2,snapshotAt:snapshot.generatedAt},"2026-11-20"),
+      ]);
+      expect(writes.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+      const current=(await store.read(caller,state)).tasks[0];
+      expect(current.removed ? current.events.length===0 : current.events.length===1).toBe(true);
+    });
   });
   describe("linking actions recorded directly in NXT", () => {
     let body, checked;

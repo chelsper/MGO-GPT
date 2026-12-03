@@ -31,7 +31,7 @@ export async function readOutreachPriorities(
       count(*) FILTER (WHERE t.stage<>'complete' AND t.due_date=$3::date) AS today,
       count(*) FILTER (WHERE t.stage<>'complete' AND t.due_date>$3::date) AS upcoming
     FROM project_outreach_tasks t JOIN allowed a ON a.report_key=t.project_key
-    WHERE t.origin=$2 AND t.assignee_id=$1::bigint GROUP BY t.project_key
+    WHERE t.origin=$2 AND t.assignee_id=$1::bigint AND t.removed IS NULL GROUP BY t.project_key
   ), actions AS (
     SELECT t.project_key,
       count(*) FILTER (WHERE e.state='draft') AS drafts,
