@@ -11,7 +11,7 @@ it("shows a readable briefing with expandable source facts and update date", () 
   const brief = screen.getByRole("region",{name:"Donor briefing"});
   expect(brief).toHaveTextContent("Last recorded gift: $1,500.00 on Nov 20, 2026 to Fictional Scholarship Fund.");
   expect(brief).toHaveTextContent("Discussed a campus visit");
-  expect(brief).toHaveTextContent("List updated Dec 1, 2026");
+  expect(brief).toHaveTextContent("Call list updated Dec 1, 2026");
   fireEvent.click(screen.getByText("Gift and action details"));
   expect(screen.getByText("Send dates for January")).toBeVisible();
   expect(brief).not.toHaveTextContent("AI");
@@ -43,6 +43,7 @@ it.each([false,true])("shows query facts and pledges in caller/preview mode %s w
   const extended = {...snapshot,headers:[...snapshot.headers,"Last Gift Amount","Last Gift Date","Last Action Date","Last Action Summary","Gifts 1 1 Installments 1 1 Installment Balance","Gifts 1 1 Installments 1 1 Installment Date Due"],
     tableRows:snapshot.tableRows.map(row=>[...row,"1500","11/1/2026","11/10/2026","Fictional recent action","50","11/15/2026"])};
   const fetchMock=vi.fn(async (url,options={})=>{
+    if (url.includes("/briefing?")) return Response.json({error:"Fictional unavailable saved source"},{status:503});
     expect(url).toBe(preview ? "/api/project-outreach/list-fictional-outreach/preview?workspaceId=8" : "/api/reports/lists/list-fictional-outreach/outreach");
     expect(options.method || "GET").toBe("GET");
     return Response.json(state);
@@ -54,7 +55,7 @@ it.each([false,true])("shows query facts and pledges in caller/preview mode %s w
   expect(within(brief).getByText(/Last recorded gift: \$1,500.00 on Nov 1, 2026/)).toBeVisible();
   expect(brief).toHaveTextContent("Fictional recent action");
   expect(brief).toHaveTextContent("$50.00 remaining / Due Nov 15, 2026");
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   const call = screen.getByRole("region",{name:preview ? "Call details (read-only)" : "Current call details"});
   expect(within(call).queryByRole("region",{name:"Project instructions"})).not.toBeInTheDocument();
   expect(screen.getAllByRole("region",{name:"Project instructions"})).toHaveLength(1);

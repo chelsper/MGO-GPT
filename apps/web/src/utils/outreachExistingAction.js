@@ -13,7 +13,7 @@ export function validateExistingActionRequest(body, linking = false) {
   const error = validateExistingActionTarget(body);
   if (error) return error;
   if (!projectConstituentId(body.actionId) || projectConstituentId(body.actionId) !== body.actionId)
-    return "Enter the NXT action system record ID, not the constituent ID.";
+    return "Choose an action from your recent NXT actions.";
   if (!linking) return null;
   if (!outreachUuid(body.eventId) || !/^[a-f0-9]{64}$/.test(body.fingerprint || ""))
     return "Check the existing NXT action before linking it.";
