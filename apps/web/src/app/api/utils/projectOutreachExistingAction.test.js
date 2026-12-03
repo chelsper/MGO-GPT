@@ -81,7 +81,7 @@ const recent = (patch = {}) => recentOutreachActions(c, {}, store, { ...recentBo
 it("lists only this constituent's completed credited actions without writes or per-row reads",async()=>{
   mocks.api.mockResolvedValue({count:1,value:[record]});
   const value=await recent();
-  expect(value).toEqual({constituentId:"123",limit:20,limited:false,actions:[{
+  expect(value).toEqual({constituentId:"123",limit:3,limited:false,actions:[{
     id:"909",actionDate:"2026-11-19",completedDate:today,category:"Phone Call",type:"Solicitation",
     summary:record.summary,creditedFundraiser:"Fictional Caller"}]});
   expect(mocks.api).toHaveBeenCalledExactlyOnceWith("/constituent/v1/constituents/123/actions",{
@@ -108,7 +108,7 @@ it("sorts newest first and caps the picker without following next links",async()
   const rows=Array.from({length:30},(_,i)=>({...record,id:String(900+i),date:`2026-10-${String(i+1).padStart(2,"0")}`}));
   mocks.api.mockResolvedValue({count:300,value:rows,next_link:"https://untrusted.test/other-actions"});
   const value=await recent();
-  expect(value.actions).toHaveLength(20); expect(value.actions[0].id).toBe("929"); expect(value.limited).toBe(true);
+  expect(value.actions).toHaveLength(3); expect(value.actions.map(a => a.id)).toEqual(["929", "928", "927"]); expect(value.limited).toBe(true);
   expect(mocks.api).toHaveBeenCalledOnce();
 });
 it.each([{value:[],count:2},{value:[],next_link:"/next"}])("signals a partial empty response honestly: %j",async payload=>{

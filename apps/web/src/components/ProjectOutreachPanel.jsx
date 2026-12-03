@@ -26,6 +26,7 @@ import OutreachGuidanceEditor, { CallerInstructions, PersonGuidance } from "./Ou
 import { hasOutreachGuidance, normalizeGuidance, sameGuidance, matchesGuidanceFilter, canPrepareGuidance, nextGuidanceTask } from "@/utils/outreachGuidance";
 import OutreachContactDetails, { OutreachPhoneSummary } from "./OutreachContactDetails";
 import OutreachBriefing from "./OutreachBriefing";
+import OutreachDonorBriefing from "./OutreachDonorBriefing";
 import { outreachBriefings } from "@/utils/outreachBriefing";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
@@ -555,7 +556,7 @@ function EventActions({ event, own, busy, run }) {
   );
 }
 
-function CallContext({ task, person, saved, focusRef, readOnly = false }) {
+function CallContext({ task, person, saved, focusRef, readOnly = false, reportKey, active = true }) {
   const latest = task.events[0];
   const overlap = saved.overlaps?.find(
     (item) => item.constituent_id === task.constituentId,
@@ -578,7 +579,7 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
         </p>
       )}
       <OutreachContactDetails key={task.id} person={person} readOnly={readOnly} />
-      <OutreachBriefing context={person?.briefing} pledgeContext={person?.pledgeContext} updatedAt={saved.snapshotAt} today={saved.today} />
+      <OutreachDonorBriefing reportKey={reportKey} task={task} person={person} saved={saved} active={active} />
       {overlap && (
         <p className={styles.warning}>
           Open outreach in {overlap.count} other project(s) you can access.
@@ -1356,7 +1357,7 @@ export default function ProjectOutreachPanel({
             </div>
             {previewTask ? <>
               <CallContext task={previewTask} person={peopleById.get(previewTask.constituentId)}
-                saved={saved} focusRef={previewHeading} readOnly />
+                saved={saved} focusRef={previewHeading} readOnly reportKey={report.key} active={!blocked} />
               {(!previewTask.inCurrentQuery || !previewTask.assigneeAvailable) && <p className={styles.warning}>
                 This assignment needs review before the caller can record a new outcome. Saved history is unchanged.
               </p>}
@@ -1385,6 +1386,8 @@ export default function ProjectOutreachPanel({
                   person={peopleById.get(activeCallTask.constituentId)}
                   saved={saved}
                   focusRef={callFocusRef}
+                  reportKey={report.key}
+                  active={!blocked}
                 />
               )}
               {callEvent || (callAttempt && !editingTask) ? (

@@ -1,0 +1,60 @@
+import { beforeEach, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ workspace:vi.fn(), context:vi.fn(), record:vi.fn(), snapshot:vi.fn(), read:vi.fn(), briefing:vi.fn() }));
+vi.mock("@/app/api/utils/outreachWorkspace", () => ({ outreachWorkspace:mocks.workspace }));
+vi.mock("@/app/api/utils/constituentListContext", async original => ({ ...await original(), listContext:mocks.context }));
+vi.mock("@/app/api/utils/listConfigurations", async original => ({ ...await original(), getListRecord:mocks.record }));
+vi.mock("@/app/api/utils/projectProspectingTags", () => ({ projectTagSnapshot:mocks.snapshot }));
+vi.mock("@/app/api/utils/projectOutreachStore", () => ({ createProjectOutreachStore:()=>({read:mocks.read}) }));
+vi.mock("@/app/api/utils/outreachSavedBriefing", () => ({ readOutreachSavedBriefing:mocks.briefing }));
+import { GET } from "./route";
+const params = {listKey:"list-fictional"};
+let workspace, record, saved;
+const scope = {taskId:"11111111-1111-4111-8111-111111111111",version:"1",revision:"r1",settingsVersion:"2",snapshotAt:"2026-12-02T12:00:00Z"};
+const request = (patch={}) => new Request(`https://app.test/api/project-outreach/list-fictional/briefing?${new URLSearchParams({...scope,workspaceId:"8",...patch})}`);
+beforeEach(() => {
+  vi.clearAllMocks();
+  workspace = {sessionUser:{id:7,active:true,role:"admin"},workspaceUser:{id:8,active:true,role:"mgo"},isActing:true};
+  record = {report_key:params.listKey,active:true,visibility:"specific_users",specific_user_ids:[7,8],revision:"r1",data_configuration:{section:"project-prospecting"}};
+  saved = {settingsVersion:2,snapshotAt:scope.snapshotAt,tasks:[{id:scope.taskId,constituentId:"123",name:"Fictional Avery",assigneeId:8,assigneeAvailable:true,inCurrentQuery:true,version:1}]};
+  mocks.workspace.mockImplementation(async()=>workspace);
+  mocks.context.mockImplementation(async()=>({user:workspace.sessionUser,report:{key:params.listKey,revision:"r1"},origin:"https://app.test"}));
+  mocks.record.mockImplementation(async()=>record); mocks.snapshot.mockResolvedValue({snapshot:{}}); mocks.read.mockImplementation(async()=>saved);
+  mocks.briefing.mockResolvedValue({sections:[],activityCheckedAt:{},incomplete:false});
+});
+it.each([false,true])("reads only saved data for an explicitly shared own/preview assignment (%s)", async preview => {
+  if (!preview) workspace = {...workspace,sessionUser:workspace.workspaceUser,isActing:false};
+  const response = await GET(request({workspaceId:preview?"8":""}),{params});
+  expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(await response.json()).toMatchObject({taskId:scope.taskId,constituentId:"123",workspaceUserId:8,version:1,revision:"r1",sections:[]});
+  expect(mocks.briefing).toHaveBeenCalledWith({workspaceUserId:8,authUserId:preview?7:8,constituentId:"123",name:"Fictional Avery",origin:"https://app.test"});
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+it.each(["wrong-workspace","unshared-caller","unshared-viewer","other-assignee","removed","not-current","inactive-assignee","old-version","old-snapshot","old-settings","old-revision","arbitrary-constituent"])("refuses %s before reading donor details", async mode => {
+  const patch = {};
+  if(mode==="wrong-workspace") patch.workspaceId="9";
+  if(mode==="unshared-caller") record.specific_user_ids=[7];
+  if(mode==="unshared-viewer") mocks.context.mockRejectedValue(Object.assign(new Error("Not shared"),{status:403}));
+  if(mode==="other-assignee") saved.tasks[0].assigneeId=9;
+  if(mode==="removed") saved.tasks[0].removed={reason:"Removed"};
+  if(mode==="not-current") saved.tasks[0].inCurrentQuery=false;
+  if(mode==="inactive-assignee") saved.tasks[0].assigneeAvailable=false;
+  if(mode==="old-version") patch.version="2";
+  if(mode==="old-snapshot") patch.snapshotAt="old";
+  if(mode==="old-settings") patch.settingsVersion="3";
+  if(mode==="old-revision") patch.revision="old";
+  if(mode==="arbitrary-constituent") patch.constituentId="999";
+  expect((await GET(request(patch),{params})).status).toBeGreaterThanOrEqual(400);
+  expect(mocks.briefing).not.toHaveBeenCalled();
+});
+it.each(["share","assignment","identity","workspace"])("discards a completed read when %s changes during loading", async mode => {
+  mocks.briefing.mockImplementation(async()=>{
+    if(mode==="share") record.specific_user_ids=[7];
+    if(mode==="assignment") saved.tasks[0].assigneeId=9;
+    if(mode==="identity") saved.tasks=[{...saved.tasks[0],constituentId:"999"}];
+    if(mode==="workspace") workspace={...workspace,workspaceUser:{...workspace.workspaceUser,id:9}};
+    return {sections:[{key:"giving",text:"must not leak"}]};
+  });
+  const response=await GET(request(),{params});
+  expect(response.status).toBeGreaterThanOrEqual(400);
+  expect(JSON.stringify(await response.json())).not.toContain("must not leak");
+});

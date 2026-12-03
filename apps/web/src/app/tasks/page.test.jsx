@@ -106,7 +106,8 @@ it("previews the actual call context and disabled outcome fields without calls, 
   fireEvent.submit(form);
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
-  expect(fetch.mock.calls).toHaveLength(2);
+  expect(fetch.mock.calls).toHaveLength(3);
+  expect(fetch.mock.calls[2][0]).toContain("/briefing?");
 });
 it("returns to the originating preview button with the same search and status and no draft warning", async () => {
   useReadOnlyWorkspace();

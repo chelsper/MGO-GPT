@@ -24,11 +24,11 @@ export async function recentOutreachActions(context, state, store, body, today) 
       method: "GET", maxRetries: 0, timeoutMs: 12000,
     });
   } catch {
-    throw listError("Recent actions could not be loaded from NXT. Check your NXT connection, try again, or use an action system record ID. Nothing was linked.", 503);
+    throw listError("Recent actions could not be loaded from NXT. Check your NXT connection and try again. Nothing was linked.", 503);
   }
   const rows = Array.isArray(payload) ? payload : payload?.value;
   if (!Array.isArray(rows) || rows.length > 2000 || !Array.isArray(fundraisers) || !fundraisers.length)
-    throw listError("NXT returned incomplete or oversized action results. Use an action system record ID to check one action instead. Nothing was linked.", 503);
+    throw listError("NXT returned incomplete action results. Please try again later. Nothing was linked.", 503);
   const candidates = new Map(), conflicts = new Set();
   for (const row of rows) {
     const id = projectConstituentId(row?.id);
@@ -48,7 +48,7 @@ export async function recentOutreachActions(context, state, store, body, today) 
   const linked = new Set(current.linked_action_ids);
   const eligible = [...candidates.values()].map(c => c.action).filter(a => !linked.has(a.id))
     .sort((a, b) => b.actionDate.localeCompare(a.actionDate) || b.completedDate.localeCompare(a.completedDate) || a.id.localeCompare(b.id));
-  const limit = 20;
+  const limit = 3;
   return { constituentId: target.constituent_id, limit,
     limited: eligible.length > limit || !!payload?.next_link || (Number.isInteger(payload?.count) && payload.count > rows.length),
     actions: eligible.slice(0, limit).map(a => ({ id: a.id, actionDate: a.actionDate, completedDate: a.completedDate,
@@ -92,7 +92,7 @@ export async function existingOutreachAction(context, state, store, body, today,
       requirePrimaryFundraiser: true, origin: context.origin, apiUserId: context.user.id });
     record = await blackbaudApiFetch(`/constituent/v1/actions/${body.actionId}`, api);
   } catch {
-    throw listError("NXT could not verify this action or your fundraiser connection. Check your NXT connection and the action system ID; no link was saved.", 503);
+    throw listError("NXT could not verify the selected action or your fundraiser connection. Check your NXT connection and try again; no link was saved.", 503);
   }
   const checked = checkedExistingAction(record, target, body.actionId, fundraisers, today);
   // Recheck persisted access/ownership after provider reads, before exposing details.

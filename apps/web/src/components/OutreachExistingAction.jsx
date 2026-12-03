@@ -31,12 +31,12 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
     lock.current = true; setWorking("recent"); setError(""); setRecent(null); setChecked(null); setConfirmed(false);
     try {
       const value = await onRecent(scope);
-      if (value?.constituentId !== task.constituentId || value.limit !== 20 || typeof value.limited !== "boolean" ||
-          !Array.isArray(value.actions) || value.actions.length > 20 ||
+      if (value?.constituentId !== task.constituentId || value.limit !== 3 || typeof value.limited !== "boolean" ||
+          !Array.isArray(value.actions) || value.actions.length > 3 ||
           value.actions.some(a => !a || typeof a.id !== "string" || validateExistingActionRequest({ ...scope, actionId: a.id }) ||
             ["actionDate", "completedDate", "summary", "category", "type", "creditedFundraiser"].some(k => typeof a[k] !== "string")) ||
           new Set(value.actions.map(a => a.id)).size !== value.actions.length)
-        throw new Error("The recent-action list was incomplete. Try again or use an action system record ID. Nothing was linked.");
+        throw new Error("The recent-action list was incomplete. Please try again. Nothing was linked.");
       setRecent({ ...value, contextKey });
     } catch (e) { setError(e.message); }
     finally { lock.current = false; setWorking(""); }
@@ -65,7 +65,7 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
   if (attempt) return <section className={styles.brief} aria-label="Existing action link status">
     <h3>{verifiedExistingLink(saved, attempt) ? OUTREACH_EVENT_STATUSES.linked.label : "Link not yet confirmed"}</h3>
     <p>{verifiedExistingLink(saved, attempt)
-      ? `NXT action ${attempt.actionId} is linked to this assignment. No new action was created.`
+      ? "The selected NXT action is linked to this assignment. No new action was created."
       : "The link may still be saving. Reload saved outreach above before continuing. Do not enter a replacement outcome or submit another NXT action."}</p>
     {error && <p role="alert">{error}</p>}
     <button type="button" disabled={disabled || !verifiedExistingLink(saved, attempt)} onClick={() => onContinue(attempt)}>
@@ -73,40 +73,36 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
     </button>{" "}
     <button type="button" disabled={disabled} onClick={onCancel}>Back to assignments</button>
   </section>;
+  if (readOnly) return <section className={styles.brief} aria-label="Existing actions in caller preview">
+    <h3>Already recorded in NXT</h3>
+    <p>You are previewing the caller's assignment. Recent actions are not loaded in this preview.</p>
+    <p>When the assigned caller signs in, they can choose from their latest three completed NXT actions for {task.name} and confirm which one belongs to this project. This never creates or edits an NXT action.</p>
+    <button type="button" disabled={busy || !active} onClick={onBack}>Change activity</button>
+  </section>;
   return <form className={styles.form} aria-label={`Link existing NXT action for ${task.name}`} onSubmit={event => event.preventDefault()}>
     <h3>Already recorded in NXT</h3>
-    {readOnly && <p>Preview only. NXT lookups and linking are disabled; the assigned caller uses their own NXT connection.</p>}
     <p>Choose a completed interaction credited to you for {task.name}, review its details, then confirm it belongs to this project. This never creates or edits an NXT action.</p>
     {!currentCheck && <section aria-label="Find an existing action">
       <button ref={recentButton} type="button" className={styles.primary} disabled={disabled || unavailable} onClick={loadRecent}>
         {working === "recent" ? "Loading recent actions..." : currentRecent ? "Reload my recent NXT actions" : "Show my recent NXT actions"}
       </button>
-      <p className={styles.help}>Shows up to 20 completed actions credited to you, newest first. Already-linked actions are left out. Nothing is linked until you confirm below.</p>
+      <p className={styles.help}>Shows your latest three completed actions for this person, newest first. Already-linked actions are left out. Nothing is linked until you confirm below.</p>
       {currentRecent && <>
         <p role="status">{currentRecent.actions.length ? `${currentRecent.actions.length} matching action${currentRecent.actions.length === 1 ? "" : "s"} available to review.`
-          : "No matching completed actions were found in these results. If you recently recorded one, try again later or use its system record ID below."}</p>
-        {currentRecent.limited && <p className={styles.help}>This is a limited set of results, not the full history. Use the action ID below if yours is not shown.</p>}
+          : "No matching completed actions were found. If you recently recorded one, check that it is completed and credited to you in NXT, then reload this list."}</p>
+        {currentRecent.limited && <p className={styles.help}>Only the latest three matching actions are shown, not the full history. If yours is missing, review its completion and fundraiser credit in NXT.</p>}
         <ul className={styles.contactList} aria-label="Recent completed actions">
           {currentRecent.actions.map(action => <li key={action.id} className={styles.contactRow}>
             <div className={styles.contactValue}>
               <strong>{action.summary}</strong>
               <span>{action.actionDate} / {action.category} / {action.type}</span>
-              <small>Credited to: {action.creditedFundraiser}. Completed {action.completedDate}. Action {action.id}.</small>
+              <small>Credited to: {action.creditedFundraiser}. Completed {action.completedDate}.</small>
             </div>
-            <button type="button" disabled={disabled || unavailable} onClick={() => check(action.id)} aria-label={`Review action ${action.id}: ${action.summary}`}>Review this action</button>
+            <button type="button" disabled={disabled || unavailable} onClick={() => check(action.id)} aria-label={`Review action: ${action.summary}`}>Review this action</button>
           </li>)}
         </ul>
       </>}
     </section>}
-    <details>
-      <summary>Use an action system record ID instead</summary>
-      <label>NXT action system record ID
-        <input value={actionId} inputMode="numeric" maxLength={19} disabled={disabled}
-          onChange={event => { setActionId(event.target.value); setChecked(null); setConfirmed(false); }} />
-        <small>Use the action's ID, not the constituent's ID. Open the completed action in NXT to find it.</small>
-      </label>
-      <button type="button" disabled={disabled || unavailable || !!validateExistingActionRequest(target)} onClick={() => check()}>Check existing action</button>
-    </details>
     {working && <p role="status">{working === "recent" ? "Reading NXT actions for this constituent only. No changes are being made." : "Checking the selected action in NXT. Nothing has been linked yet."}</p>}
     {error && <p role="alert">{error}</p>}
     {currentCheck && <section className={styles.brief} aria-label="Verified action details">

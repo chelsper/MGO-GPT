@@ -88,8 +88,9 @@ it("holds combined goals when savings cannot load, then restores them from a sav
   fetch.mockImplementation(async url => json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : { ...initialRevenue, savings: null, savingsError: "Savings temporarily unavailable." }));
   render(<Page />); await screen.findByText("Savings temporarily unavailable.");
   expect(goal().queryByRole("progressbar")).not.toBeInTheDocument();
-  expect(goal().getByRole("status")).toHaveTextContent("savings");
-  expect(within(screen.getByRole("region", { name: "Budget-relieving cash received" })).getAllByText("$500,000.00").length).toBeGreaterThan(0);
+  // The opportunity source can show its own loading status at the same time.
+  expect(goal().getByText(/^Waiting for saved savings/)).toHaveAttribute("role", "status");
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Budget-relieving cash received" })).getAllByText("$500,000.00").length).toBeGreaterThan(0));
   fetch.mockResolvedValueOnce(json({ savings: savings() }));
   fireEvent.click(screen.getByRole("button", { name: "Reload saved savings" }));
   await waitFor(() => expect(goal().getByText("$3,530,000.00")).toBeVisible());
