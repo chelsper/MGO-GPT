@@ -32,7 +32,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("opens the current assigned list directly without a management step or prospecting projects", async () => {
   render(<Page />);
-  await screen.findByRole("button", { name: "Open call details" });
+  await screen.findByRole("button", { name: "Record outreach" });
   expect(screen.getByRole("heading", { name: "My Tasks" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: report.title })).toBeInTheDocument();
   expect(screen.queryByText("Team management")).not.toBeInTheDocument();
@@ -52,7 +52,7 @@ it("offers phone-number links on the caller's cards without saving an outcome", 
   phone.addEventListener("click", event => event.preventDefault());
   fireEvent.click(phone);
   expect(screen.queryByRole("form", { name: /Record outcome/ })).not.toBeInTheDocument();
-  expect(fetch.mock.calls).toHaveLength(2);
+  expect(fetch.mock.calls).toHaveLength(3);
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("shows the selected MGO's list read-only when viewed by an authorized colleague", async () => {
@@ -62,7 +62,8 @@ it("shows the selected MGO's list read-only when viewed by an authorized colleag
   await screen.findByRole("heading", { name: "Fictional Avery" });
   expect(screen.getByRole("heading", { name: "Fictional Caller's Tasks" })).toBeInTheDocument();
   expect(screen.getByText(/Read-only workspace preview/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Start my next call|Open call details|Submit/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Start my next call|Submit/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Record outreach" })).toBeEnabled();
   expect(screen.queryByText("Team management")).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
@@ -75,34 +76,32 @@ function useReadOnlyWorkspace() {
 }
 it("opens caller instructions by default in both own-login and colleague preview", async () => {
   const view = render(<Page />);
-  await screen.findByRole("button", { name: "Open call details" });
+  await screen.findByRole("button", { name: "Record outreach" });
   expect(screen.getByText(outreach.settings.instructions)).toBeVisible();
   expect(screen.getByText(/Call instructions \/ Due/).closest("details")).toHaveAttribute("open");
   view.unmount(); useReadOnlyWorkspace(); render(<Page />);
-  await screen.findByRole("button", { name: "Preview call details" });
+  await screen.findByRole("button", { name: "Record outreach" });
   expect(screen.getByText(outreach.settings.instructions)).toBeVisible();
 });
 it("previews the actual call context and disabled outcome fields without calls, writes, or unload warnings", async () => {
   useReadOnlyWorkspace();
   render(<Page />);
-  fireEvent.click(await screen.findByRole("button", { name: "Preview call details" }));
-  const preview = screen.getByRole("region", { name: "Read-only call preview" });
-  expect(within(preview).getByRole("heading", { name: "Fictional Avery" })).toHaveFocus();
+  fireEvent.click(await screen.findByRole("button", { name: "Record outreach" }));
+  const preview = screen.getByRole("article", { name: "Fictional Avery" });
   expect(within(preview).getByText(/Review contact restrictions: Do not call/)).toBeVisible();
   expect(screen.getByText(outreach.settings.instructions)).toBeVisible();
   expect(within(preview).queryByRole("region", {name:"Project instructions"})).not.toBeInTheDocument();
   expect(screen.getAllByRole("region", {name:"Project instructions"})).toHaveLength(1);
   expect(within(preview).getByText("555-0100")).toBeVisible();
   expect(within(preview).getByText("555-0101")).toBeVisible();
-  fireEvent.click(within(preview).getByRole("button", {name:"Record outreach"}));
   const form = within(preview).getByRole("form", { name: "Preview outcome for Fictional Avery" });
   for (const input of form.querySelectorAll("input,select,textarea")) expect(input).toBeDisabled();
-  expect(within(form).getByRole("button", {name:"Save, submit & next"})).toBeDisabled();
-  expect(within(form).getByRole("button", {name:"Save & next (local only)"})).toBeDisabled();
+  expect(within(form).getByRole("button", {name:"Save & submit NXT action"})).toBeDisabled();
+  expect(within(form).getByRole("button", {name:"Save outcome only"})).toBeDisabled();
   expect(within(preview).queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
   expect(within(preview).queryByRole("button", { name: /^Copy / })).not.toBeInTheDocument();
-  fireEvent.click(within(form).getByRole("button", { name: "Save, submit & next" }));
-  fireEvent.click(within(form).getByRole("button", { name: "Save & next (local only)" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Save & submit NXT action" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Save outcome only" }));
   fireEvent.submit(form);
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
@@ -113,12 +112,12 @@ it("returns to the originating preview button with the same search and status an
   useReadOnlyWorkspace();
   const confirm = vi.spyOn(window, "confirm");
   render(<Page />);
-  await screen.findByRole("button", { name: "Preview call details" });
+  await screen.findByRole("button", { name: "Record outreach" });
   fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Avery" } });
-  fireEvent.click(screen.getByRole("button", { name: "Preview call details" }));
-  fireEvent.click(screen.getAllByRole("button", { name: "Back to assignments" })[0]);
-  expect(screen.getByRole("button", { name: "Preview call details" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Record outreach" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close activity preview" }));
+  expect(screen.getByRole("button", { name: "Record outreach" })).toHaveFocus();
   expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("all");
   expect(screen.getByRole("searchbox")).toHaveValue("Avery");
   expect(screen.queryByRole("region", { name: "Read-only call preview" })).not.toBeInTheDocument();
@@ -130,16 +129,16 @@ it("keeps pending NXT history read-only inside and outside the call preview", as
   outreach.tasks[0].events = [{ id: "saved-draft", actorId: 8, actorName: "Fictional Caller", state: "draft",
     result: { outcome: "reached", actionDate: "2026-11-20", notes: "Saved conversation, not a new action.", nextDate: "2026-12-01" } }];
   render(<Page />);
-  fireEvent.click(await screen.findByRole("button", { name: "Preview call details" }));
-  const preview = screen.getByRole("region", { name: "Read-only call preview" });
-  fireEvent.click(within(preview).getByText("Latest recorded outcome"));
+  fireEvent.click(await screen.findByRole("button", { name: "Record outreach" }));
+  const preview = screen.getByRole("article", { name: "Fictional Avery" });
+  fireEvent.click(within(preview).getByText("1 recorded outcome(s)"));
   expect(within(preview).getByText("Saved conversation, not a new action.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Submit this saved outcome to NXT" })).not.toBeInTheDocument();
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("hides an open preview if a saved-status reload loses access", async () => {
   useReadOnlyWorkspace(); render(<Page />);
-  fireEvent.click(await screen.findByRole("button", { name: "Preview call details" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Record outreach" }));
   fetch.mockResolvedValueOnce(Response.json({ error: "Project access changed" }, { status: 403 }));
   fireEvent.click(screen.getByRole("button", { name: "Reload saved outreach" }));
   await screen.findByRole("alert");
@@ -149,19 +148,20 @@ it("hides an open preview if a saved-status reload loses access", async () => {
 });
 it("does not retain a removed assignment in an open preview", async () => {
   useReadOnlyWorkspace(); render(<Page />);
-  fireEvent.click(await screen.findByRole("button", { name: "Preview call details" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Record outreach" }));
   outreach.tasks = [];
   fireEvent.click(screen.getByRole("button", { name: "Reload saved outreach" }));
-  await waitFor(() => expect(screen.getByRole("heading", { name: "This assignment is no longer available in the saved preview." })).toHaveFocus());
+  await screen.findByText("This assignment is no longer available in the saved preview.");
+  expect(screen.queryByRole("article", { name: "Fictional Avery" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Call details (read-only)" })).not.toBeInTheDocument();
   expect(screen.queryByRole("form", { name: /Preview outcome/ })).not.toBeInTheDocument();
 });
 it("keeps call cancellation within the current list without opening Reports", async () => {
   render(<Page />);
-  fireEvent.click(await screen.findByRole("button", { name: "Open call details" }));
-  expect(screen.getByRole("region", { name: "Current call details" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Record outreach" }));
+  expect(screen.getByRole("article", { name: "Fictional Avery" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
-  expect(screen.getByRole("button", { name: "Open call details" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Record outreach" })).toHaveFocus();
   expect(window.location.pathname).toBe("/tasks");
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });

@@ -25,8 +25,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function open(callerMode = false) {
   render(<Panel report={report} snapshot={snapshot} callerMode={callerMode} />);
-  fireEvent.click(await screen.findByRole("button", {name: callerMode ? "Open call details" : "Record outcome", exact: true}));
-  fireEvent.click(screen.getByRole("button", {name: "No action needed", exact: true}));
+  if (!callerMode) fireEvent.click(await screen.findByRole("button", {name: "Record outcome", exact: true}));
+  fireEvent.click(await screen.findByRole("button", {name: "No action needed", exact: true}));
   return screen.getByRole("form", {name: "No action needed for Fictional Avery"});
 }
 const reason = () => screen.getByRole("textbox", {name:/^(Additional notes \(optional\)|Explanation \(required\))$/});
@@ -68,15 +68,27 @@ it("requires a reason, saves only a local disposition, and keeps a separate disc
   expect(screen.queryByRole("button", {name:"Record outcome",exact:true})).not.toBeInTheDocument();
 });
 
-it("advances guided calling only after the exact saved disposition is reloaded", async () => {
+it("confirms an inline disposition before offering the next person", async () => {
   state.tasks.push({...state.tasks[0],id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});
   render(<Panel report={report} snapshot={snapshot} callerMode />);
-  fireEvent.click((await screen.findAllByRole("button", {name:"Open call details",exact:true}))[0]);
-  fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
+  fireEvent.click((await screen.findAllByRole("button", {name:"No action needed",exact:true}))[0]);
   chooseReason("Not appropriate now");
-  fireEvent.click(screen.getByRole("button", {name:"Save no action needed & next"}));
-  await screen.findByRole("region", {name:"Choose outreach activity for Fictional Blake"});
+  fireEvent.click(screen.getByRole("button", {name:"Save no action needed (app only)"}));
+  const confirmation = await screen.findByRole("region", {name:"Saved assignment confirmation"});
+  fireEvent.click(within(confirmation).getByRole("button", {name:"Go to next person"}));
+  expect(screen.getByRole("heading", {name:"Fictional Blake"})).toHaveFocus();
   expect(requests.map(item => item.operation)).toEqual(["closeWithoutAction"]);
+});
+
+it("removes the old inline confirmation when reopening a no-action-needed decision", async () => {
+  await open(true); chooseReason("Not appropriate now");
+  fireEvent.click(screen.getByRole("button", {name:"Save no action needed (app only)"}));
+  await screen.findByRole("region", {name:"Saved assignment confirmation"});
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", {name:"Reopen assignment"}));
+  await waitFor(() => expect(screen.queryByRole("region", {name:"Saved assignment confirmation"})).not.toBeInTheDocument());
+  expect(screen.getByRole("button", {name:"Go to next person"})).toBeEnabled();
+  expect(requests.map(item => item.operation)).toEqual(["closeWithoutAction", "reopen"]);
 });
 
 it("reopens only after confirmation, returning to open assignments without any NXT request", async () => {
@@ -91,7 +103,7 @@ it("reopens only after confirmation, returning to open assignments without any N
   fireEvent.click(screen.getByRole("button", {name:"Reopen assignment"}));
   await waitFor(() => expect(screen.getByLabelText("Status")).toHaveValue("open"));
   expect(requests.map(item => item.operation)).toEqual(["reopen"]);
-  expect(screen.getByRole("button", {name:"Open call details",exact:true})).toBeEnabled();
+  expect(screen.getByRole("button", {name:"Record outreach",exact:true})).toBeEnabled();
 });
 
 it.each(["draft","processing","review"])("does not hide a %s NXT action with an app-only closure", async pending => {
@@ -108,9 +120,9 @@ it("does not advance or resubmit on an acknowledged but unverified closure", asy
   await open(true);
   chooseReason("Other");
   fireEvent.change(reason(), {target:{value:"Not needed"}});
-  fireEvent.click(screen.getByRole("button", {name:"Save no action needed & next"}));
+  fireEvent.click(screen.getByRole("button", {name:"Save no action needed (app only)"}));
   expect(await screen.findByRole("alert")).toHaveTextContent(/saved status changed/);
-  expect(screen.getByRole("button", {name:"Save no action needed & next"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save no action needed (app only)"})).toBeDisabled();
   expect(requests).toHaveLength(1);
 });
 
@@ -168,11 +180,10 @@ it("keeps another caller's read-only preview unable to close or reopen assignmen
   state.canManageAccounts = false;
   state.workspace = {id:8,name:"Fictional Caller",readOnly:true};
   render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={8} />);
-  fireEvent.click(await screen.findByRole("button", {name:"Preview call details"}));
-  fireEvent.click(screen.getByRole("button", {name:"No action needed",exact:true}));
+  fireEvent.click(await screen.findByRole("button", {name:"No action needed",exact:true}));
   expect(reason()).toBeDisabled();
   for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
-  expect(screen.getByRole("button", {name:"Save no action needed & next"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save no action needed (app only)"})).toBeDisabled();
   expect(screen.queryByRole("button", {name:"Reopen assignment"})).not.toBeInTheDocument();
   expect(requests).toEqual([]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { GUIDANCE_FIELDS, guidanceText, hasOutreachGuidance, validateOutreachGuidance, INSTRUCTIONS_OUTLINE, callerInstructionsText } from "@/utils/outreachGuidance";
 import styles from "./projectOutreach.module.css";
 
-export function CallerInstructions({ instructions }) {
+export function CallerInstructions({ instructions, inline = false }) {
   return <section className={styles.brief} aria-label="Project instructions">
     <strong>Caller instructions</strong>
     <p>{callerInstructionsText(instructions) || "Read the donor briefing and any notes for this person, make your call, then record what happened."}</p>
@@ -12,7 +12,7 @@ export function CallerInstructions({ instructions }) {
         <li>Read the <strong>Donor briefing</strong> and the notes for this person.</li>
         <li>After the call, choose <strong>Record outreach</strong>. Add the result, your notes, and any follow-up date.</li>
         <li>Already entered it in NXT? Choose <strong>Already recorded in NXT</strong> to link it. No call needed? Choose <strong>No action needed</strong> and give a reason. This stays in the app.</li>
-        <li><strong>Save, submit &amp; next</strong> saves to the app and NXT. <strong>Save &amp; next (local only)</strong> saves to the app for now. If confirmation is pending, check that saved action rather than enter it again.</li>
+        <li><strong>{inline ? "Save & submit NXT action" : "Save, submit & next"}</strong> saves to the app and NXT. <strong>{inline ? "Save outcome only" : "Save & next (local only)"}</strong> saves to the app for now. If confirmation is pending, check that saved action rather than enter it again.</li>
       </ol>
     </details>
   </section>;

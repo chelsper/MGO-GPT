@@ -27,8 +27,8 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 async function open(guided=false) {
   render(<Panel report={report} snapshot={snapshot} callerMode={guided} />);
-  fireEvent.click((await screen.findAllByRole("button",{name:guided?"Open call details":"Record outcome",exact:true}))[0]);
-  fireEvent.click(screen.getByRole("button",{name:"Already recorded in NXT",exact:true}));
+  if (!guided) fireEvent.click((await screen.findAllByRole("button",{name:"Record outcome",exact:true}))[0]);
+  fireEvent.click((await screen.findAllByRole("button",{name:"Already recorded in NXT",exact:true}))[0]);
 }
 async function check() {
   await loadRecent();
@@ -56,11 +56,13 @@ it("checks without writing and requires explicit confirmation before linking",as
   fireEvent.change(screen.getByLabelText("Status"),{target:{value:"complete"}});
   expect(screen.getByText(/^Existing NXT action linked: 909\./)).toBeInTheDocument();
 });
-it("advances the guided queue only after the exact saved link is confirmed",async()=>{
+it("offers the next card only after the exact saved link is confirmed",async()=>{
   state.tasks.push({...state.tasks[0],events:[],id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});
   await open(true); await check(); confirm();
-  fireEvent.click(screen.getByRole("button",{name:"Link existing action & next"}));
-  await screen.findByRole("region",{name:"Choose outreach activity for Fictional Blake"});
+  fireEvent.click(screen.getByRole("button",{name:"Link existing action",exact:true}));
+  const confirmation = await screen.findByRole("region",{name:"Saved assignment confirmation"});
+  fireEvent.click(within(confirmation).getByRole("button",{name:"Go to next person"}));
+  expect(screen.getByRole("heading",{name:"Fictional Blake"})).toHaveFocus();
   expect(requests).toHaveLength(3);
 });
 it("requires an appropriate follow-up date and stores it only in the link request",async()=>{
@@ -96,20 +98,20 @@ it.each(["draft","processing","review"])("does not allow linking around pending 
 it("does not advance or automatically retry an uncertain link; recovers from saved status",async()=>{
   reply=body=>{if(body.operation==="checkExisting")return Response.json(checked);persist(body);throw new Error("Network interrupted");};
   await open(true); await check(); confirm();
-  fireEvent.click(screen.getByRole("button",{name:"Link existing action & next"}));
+  fireEvent.click(screen.getByRole("button",{name:"Link existing action"}));
   await screen.findByRole("region",{name:"Existing action link status"});
-  expect(screen.getByRole("button",{name:"Continue to next person"})).toBeDisabled();
+  expect(screen.getByRole("button",{name:"Return to assignments"})).toBeDisabled();
   fireEvent.click(screen.getByRole("button",{name:"Reload saved outreach"}));
-  await waitFor(()=>expect(screen.getByRole("button",{name:"Continue to next person"})).toBeEnabled());
-  fireEvent.click(screen.getByRole("button",{name:"Continue to next person"}));
-  await screen.findByRole("heading",{name:"No more people ready in this session"});
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Return to assignments"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button",{name:"Return to assignments"}));
+  await screen.findByRole("region",{name:"Saved assignment confirmation"});
   expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting","linkExisting"]);
 });
 it("does not trust an acknowledged link missing from saved status",async()=>{
   reply=body=>Response.json(body.operation==="checkExisting"?checked:{state:"confirmed",id:body.eventId,actionId:body.actionId});
-  await open(true); await check(); confirm(); fireEvent.click(screen.getByRole("button",{name:"Link existing action & next"}));
+  await open(true); await check(); confirm(); fireEvent.click(screen.getByRole("button",{name:"Link existing action"}));
   await screen.findByRole("region",{name:"Existing action link status"});
-  await waitFor(()=>expect(screen.getByRole("button",{name:"Continue to next person"})).toBeDisabled());
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Return to assignments"})).toBeDisabled());
   expect(requests).toHaveLength(3);
 });
 it("blocks duplicate link clicks while saving",async()=>{
@@ -134,8 +136,8 @@ it("loads on demand, reviews the selected action, and only links with explicit c
   await screen.findByRole("region",{name:"Verified action details"});
   await waitFor(()=>expect(screen.getByRole("heading",{name:"Fictional recorded call"})).toHaveFocus());
   expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting"]);
-  const link=screen.getByRole("button",{name:"Link existing action & next"});expect(link).toBeDisabled();
-  confirm();fireEvent.click(link);await screen.findByRole("heading",{name:"No more people ready in this session"});
+  const link=screen.getByRole("button",{name:"Link existing action"});expect(link).toBeDisabled();
+  confirm();fireEvent.click(link);await screen.findByRole("region",{name:"Saved assignment confirmation"});
   expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting","linkExisting"]);
 });
 it("removes old confirmation when choosing another action and does not refetch unnecessarily",async()=>{
@@ -191,7 +193,7 @@ it("keeps a manager's read-only MGO preview unable to fetch or link NXT actions"
   state.canRecord=false;state.canManage=false;state.canManageAccounts=false;
   state.workspace={id:8,name:"Fictional Caller",readOnly:true};
   render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={8}/>);
-  fireEvent.click(await screen.findByRole("button",{name:"Preview call details"}));
+  fireEvent.click(await screen.findByRole("button",{name:"Already recorded in NXT"}));
   expect(screen.queryByRole("button",{name:"Show my recent NXT actions"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"Link existing action",exact:true})).not.toBeInTheDocument();
   expect(requests).toEqual([]);
