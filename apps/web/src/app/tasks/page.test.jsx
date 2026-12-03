@@ -49,10 +49,13 @@ it("offers phone-number links on the caller's cards without saving an outcome", 
   expect(phone).toHaveAttribute("href", "tel:5550100");
   expect(phone).toHaveTextContent("555-0100");
   expect(screen.getByRole("link", { name: "Call 555-0101" })).toHaveAttribute("href", "tel:5550101");
+  // Briefings load lazily after the card mounts; settle that read before checking the click.
+  await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.includes("/briefing?"))).toBe(true));
+  const readsBeforeClick = fetch.mock.calls.length;
   phone.addEventListener("click", event => event.preventDefault());
   fireEvent.click(phone);
   expect(screen.queryByRole("form", { name: /Record outcome/ })).not.toBeInTheDocument();
-  expect(fetch.mock.calls).toHaveLength(3);
+  expect(fetch.mock.calls).toHaveLength(readsBeforeClick);
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("shows the selected MGO's list read-only when viewed by an authorized colleague", async () => {
