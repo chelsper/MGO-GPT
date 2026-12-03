@@ -230,7 +230,7 @@ it.each([false,true])("shows guidance and practical instructions without manager
   state.tasks[0].guidance = {...guidance,actorName:"Fictional Manager",updatedAt:"2026-12-01T15:00:00Z"};
   if (preview) state.workspace = {id:8,name:"Fictional Caller",readOnly:true};
   render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={preview ? 8 : null} />);
-  fireEvent.click(await screen.findByRole("button",{name:preview ? "Preview call details" : "Open call details"}));
+  await screen.findByRole("button",{name:"Record outreach"});
   const brief = screen.getByRole("region",{name:"Outreach details for this person"});
   expect(within(brief).getByText(guidance.objective)).toBeVisible();
   expect(within(brief).getByText(guidance.nextStep)).toBeVisible();

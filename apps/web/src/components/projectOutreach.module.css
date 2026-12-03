@@ -315,11 +315,18 @@
   gap: 12px;
   margin: 20px 0;
 }
+.list[hidden] { display: none; }
 .person {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 24px;
 }
+.activePerson { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.inlineActivities { border-top: 1px solid var(--line); margin-top: 16px; }
+.savedCard { background: #edf6f1; border-radius: 9px; padding: 12px 16px; margin: 12px 0; }
 .identity {
   justify-content: flex-start;
   flex-wrap: nowrap;

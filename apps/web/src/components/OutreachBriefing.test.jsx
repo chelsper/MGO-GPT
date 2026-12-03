@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import OutreachBriefing from "./OutreachBriefing";
 import Panel from "./ProjectOutreachPanel";
 import { report, saved, snapshot } from "../../test/fixtures/projectOutreach";
@@ -50,13 +50,13 @@ it.each([false,true])("shows query facts and pledges in caller/preview mode %s w
   });
   vi.stubGlobal("fetch",fetchMock);
   render(<Panel report={report} snapshot={extended} callerMode previewUserId={preview?8:null} />);
-  fireEvent.click(await screen.findByRole("button",{name:preview?"Preview call details":"Open call details"}));
+  await screen.findByRole("button",{name:"Record outreach"});
   const brief = screen.getByRole("region",{name:"Donor briefing"});
   expect(within(brief).getByText(/Last recorded gift: \$1,500.00 on Nov 1, 2026/)).toBeVisible();
   expect(brief).toHaveTextContent("Fictional recent action");
   expect(brief).toHaveTextContent("$50.00 remaining / Due Nov 15, 2026");
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  const call = screen.getByRole("region",{name:preview ? "Call details (read-only)" : "Current call details"});
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  const call = screen.getByRole("article",{name:"Fictional Avery"});
   expect(within(call).queryByRole("region",{name:"Project instructions"})).not.toBeInTheDocument();
   expect(screen.getAllByRole("region",{name:"Project instructions"})).toHaveLength(1);
   expect(screen.getByRole("region",{name:"Project instructions"})).toHaveTextContent(state.settings.instructions);

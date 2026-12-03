@@ -24,7 +24,7 @@ const choose = name => fireEvent.click(screen.getByRole("button", {name, exact:t
 const change = () => choose("Change activity");
 async function open(props = {}) {
   const view = render(<Panel report={report} snapshot={snapshot} callerMode {...props} />);
-  fireEvent.click(await screen.findByRole("button", {name: props.previewUserId ? "Preview call details" : "Open call details", exact:true}));
+  await screen.findByRole("button", {name: "Record outreach", exact:true});
   return view;
 }
 function fillRecord() {
@@ -51,11 +51,10 @@ it("starts with three clear choices and no preselected form or provider request"
   expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
   expect(screen.queryByRole("group", {name:"Reason no action is needed"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"Show my recent NXT actions"})).not.toBeInTheDocument();
-  expect(screen.getByRole("region", {name:"Current call details"})).not.toHaveTextContent("Fictional test only.");
+  expect(screen.getByRole("article", {name:"Fictional Avery"})).not.toHaveTextContent("Fictional test only.");
   expect(screen.getByRole("region", {name:"Project instructions"})).toHaveTextContent("Fictional test only.");
   expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(true);
-  choose("Cancel");
-  expect(screen.getByRole("button", {name:"Open call details"})).toHaveFocus();
+  expect(screen.queryByRole("button", {name:"Cancel"})).not.toBeInTheDocument();
   expect(requests).toEqual([]);
 });
 
@@ -103,7 +102,7 @@ it("retains separate drafts and submits only the explicitly selected path", asyn
   expect(screen.getByLabelText("Recorded interaction outcome")).toHaveValue("voicemail");
   expect(screen.getByLabelText(/I reviewed the action/)).toBeChecked();
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting"]);
-  change(); choose("Record outreach"); choose("Save & next (local only)");
+  change(); choose("Record outreach"); choose("Save outcome only");
   await screen.findByRole("alert");
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting", "record"]);
   expect(requests[2].result).toMatchObject({outcome:"reached",notes:"Unsaved fictional outreach",stage:"complete"});
@@ -127,7 +126,8 @@ it.each(["record", "reason", "existing"])("warns before leaving a hidden %s draf
   expect(confirm).toHaveBeenCalledOnce();
   expect(screen.getByRole("region", {name:/Choose outreach activity/})).toBeInTheDocument();
   confirm.mockReturnValue(true); choose("Cancel");
-  expect(screen.queryByRole("region", {name:/Choose outreach activity/})).not.toBeInTheDocument();
+  expect(screen.getByRole("region", {name:/Choose outreach activity/})).toBeVisible();
+  expect(screen.queryByRole("button", {name:"Cancel"})).not.toBeInTheDocument();
   expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(true);
   expect(requests.map(r => r.operation)).toEqual(kind === "existing" ? ["recentActions", "checkExisting"] : []);
 });
@@ -137,7 +137,7 @@ it("allows all three read-only previews but no data entry, provider lookups or w
   await open({previewUserId:8});
   choose("Record outreach");
   expect(screen.getByLabelText("Notes")).toBeDisabled();
-  expect(screen.getByRole("button", {name:"Save, submit & next"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save & submit NXT action"})).toBeDisabled();
   change(); choose("Already recorded in NXT");
   expect(screen.queryByRole("button", {name:"Show my recent NXT actions"})).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/system record ID/)).not.toBeInTheDocument();
@@ -145,7 +145,7 @@ it("allows all three read-only previews but no data entry, provider lookups or w
   change(); choose("No action needed");
   expect(screen.getByLabelText("Additional notes (optional)")).toBeDisabled();
   for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
-  expect(screen.getByRole("button", {name:"Save no action needed & next"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save no action needed (app only)"})).toBeDisabled();
   expect(window.dispatchEvent(new Event("beforeunload", {cancelable:true}))).toBe(true);
   expect(requests).toEqual([]);
 });
@@ -168,7 +168,7 @@ it("requires a fresh action check after the saved assignment version changes bet
   await waitFor(() => expect(screen.getByRole("button", {name:"Already recorded in NXT"})).toBeEnabled());
   choose("Already recorded in NXT");
   expect(screen.queryByRole("region", {name:"Verified action details"})).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", {name:"Link existing action & next"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", {name:"Link existing action",exact:true})).not.toBeInTheDocument();
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting"]);
 });
 
@@ -177,7 +177,7 @@ it("does not expose alternate paths after an uncertain existing-action link", as
   await open(); await checkExisting();
   fireEvent.change(screen.getByLabelText("Recorded interaction outcome"), {target:{value:"reached"}});
   fireEvent.click(screen.getByLabelText(/I reviewed the action/));
-  choose("Link existing action & next");
+  choose("Link existing action");
   await screen.findByRole("region", {name:"Existing action link status"});
   expect(screen.queryByRole("button", {name:"Change activity"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"Record outreach"})).not.toBeInTheDocument();
@@ -197,7 +197,7 @@ it("disables every choice while source data is refreshing", async () => {
 });
 
 it("keeps all choices blocked after the assignment moves to someone else", async () => {
-  await open(); state.tasks[0].assigneeId = 9;
+  await open(); choose("Record outreach"); change(); state.tasks[0].assigneeId = 9;
   choose("Reload saved outreach");
   await screen.findByText(/This assignment or its saved status changed/);
   for (const name of ["Record outreach", "Already recorded in NXT", "No action needed"]) {
