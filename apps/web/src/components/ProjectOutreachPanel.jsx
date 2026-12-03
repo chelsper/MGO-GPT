@@ -144,7 +144,7 @@ function Setup({ saved, headers, report, snapshot, busy, onSave }) {
           {` ${coverage.missingPhone} ${coverage.missingPhone === 1 ? "has" : "have"} no mapped phone.`}
         </p> : <p>Coverage is unavailable until a complete list and constituent system ID mapping are saved.</p>}
         <small>Based on saved query values, not a live contact check. Changes apply only after Save outreach setup.</small>
-        {!settings.restrictionColumn && <p>Contact preferences are not shown in this list. Callers should check them in NXT before calling.</p>}
+        {!settings.restrictionColumn && <p>Optional: include a contact-preferences column to show any recorded restrictions beside the person's details.</p>}
       </section>
       <details>
         <summary>Additional contact details (optional)</summary>
@@ -229,7 +229,7 @@ function OutcomeForm({
     actionDate: saved.today,
     stage: "follow_up",
     nextDate: "",
-    contactReviewed: false,
+    outcomeConfirmed: false,
   }));
   const error = validateOutreachOutcome(result, saved.today);
   const followUpRef = useRef(null);
@@ -261,7 +261,7 @@ function OutcomeForm({
       reasonNotes ||
       result.notes ||
       result.nextDate ||
-      result.contactReviewed ||
+      result.outcomeConfirmed ||
       result.stage !== "follow_up" ||
       result.actionDate !== saved.today,
   );
@@ -460,11 +460,11 @@ function OutcomeForm({
       <label className={styles.check}>
         <input
           type="checkbox"
-          checked={result.contactReviewed}
-          onChange={(e) => field("contactReviewed", e.target.checked)}
+          checked={result.outcomeConfirmed}
+          onChange={(e) => field("outcomeConfirmed", e.target.checked)}
           disabled={busy}
         />
-        I reviewed contact preferences and am recording what actually happened.
+        I confirm this records what actually happened.
       </label>
       <p>
         Saving keeps the result in this project. Submitting also creates one
@@ -577,9 +577,6 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
           Review contact restrictions: {person.restrictions.join(" / ")}
         </p>
       )}
-      <p className={styles.help}>
-        Check contact preferences in NXT before calling.
-      </p>
       <OutreachContactDetails key={task.id} person={person} readOnly={readOnly} />
       <OutreachBriefing context={person?.briefing} pledgeContext={person?.pledgeContext} updatedAt={saved.snapshotAt} today={saved.today} />
       {overlap && (
@@ -595,7 +592,6 @@ function CallContext({ task, person, saved, focusRef, readOnly = false }) {
       >
         Open NXT record
       </a>
-      <CallerInstructions instructions={saved.settings.instructions} />
       {latest && (
         <details>
           <summary>Latest recorded outcome</summary>
@@ -1255,7 +1251,7 @@ export default function ProjectOutreachPanel({
       )}
       {saved?.settings && (
         <>
-          {!callMode && !callerMode && (
+          {!callerMode && (
             <div className={styles.brief}>
               <strong>Project deadline: {saved.settings.deadline}</strong>
               <CallerInstructions instructions={saved.settings.instructions} />
@@ -1313,12 +1309,12 @@ export default function ProjectOutreachPanel({
               </button>
             </section>
           )}
-          {callerMode && !callMode && !previewTaskId && <details className={styles.brief} open>
+          {callerMode && <details className={styles.brief} open>
             <summary>Call instructions / Due {saved.settings.deadline}</summary>
             <CallerInstructions instructions={saved.settings.instructions} />
           </details>}
           {previewUserId && !previewTaskId && <p className={styles.help}>
-            Choose Preview call details to see the instructions, contact information, and outcome fields.
+            Choose Preview call details to see the donor briefing, contact information, and outcome fields.
             Recording and NXT submission are available only to the assigned caller in their own login.
           </p>}
           {!callerMode && !editing && !callAttempt && saved.canRecord && (
@@ -1741,7 +1737,7 @@ export default function ProjectOutreachPanel({
                 </div>
               )}
               <p className={styles.help}>
-                {visible.length} {visible.length === 1 ? "person" : "people"} shown. Check contact preferences in NXT before calling.
+                {visible.length} {visible.length === 1 ? "person" : "people"} shown.
                 {!previewUserId && saved.canRecord && " Select a phone number to call, then record what happened."}
               </p>
               <div className={styles.list}>

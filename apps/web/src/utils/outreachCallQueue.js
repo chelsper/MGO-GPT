@@ -62,6 +62,7 @@ export function recordedCallOutcome(saved, attempt) {
     "stage",
     "nextDate",
     "contactReviewed",
+    "outcomeConfirmed",
   ];
   if (
     fields.some((key) => event.result?.[key] !== result[key]) ||

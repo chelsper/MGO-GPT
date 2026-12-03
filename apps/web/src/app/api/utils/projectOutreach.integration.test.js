@@ -154,7 +154,7 @@ const assign = (
     snapshotAt: snapshot.generatedAt,
     ...extra,
   });
-const record = async (patch = {}, ctx = caller) => {
+const record = async (patch = {}, ctx = caller, base = result) => {
   const [task] = await execute(
     "SELECT id,revision FROM project_outreach_tasks ORDER BY constituent_id LIMIT 1",
   );
@@ -163,7 +163,7 @@ const record = async (patch = {}, ctx = caller) => {
     state,
     {
       result: {
-        ...result,
+        ...base,
         taskId: task.id,
         version: Number(task.revision),
         ...patch,
@@ -175,6 +175,17 @@ const record = async (patch = {}, ctx = caller) => {
   );
 };
 describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
+  it("persists outcome confirmation without a false contact-preference acknowledgment", async () => {
+    await setup();
+    await assign();
+    const {contactReviewed, ...newResult} = result;
+    await record({outcomeConfirmed:true}, caller, newResult);
+    const [event] = await execute("SELECT result FROM project_outreach_events");
+    expect(event.result.outcomeConfirmed).toBe(true);
+    expect(event.result).not.toHaveProperty("contactReviewed");
+    const saved = await store.read(caller, state, "2026-11-20");
+    expect(saved.tasks[0].events[0].result.outcomeConfirmed).toBe(true);
+  });
   beforeAll(async () => {
     if (usePglite) {
       const {PGlite} = await import(/* @vite-ignore */ pglitePath);

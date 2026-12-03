@@ -112,6 +112,16 @@ describe("project outreach rules", () => {
       ),
     ).toBeNull();
   });
+  it("requires explicit outcome confirmation without inventing a contact-preference review", () => {
+    const { contactReviewed, ...newResult } = result;
+    expect(validateOutreachOutcome({...newResult,outcomeConfirmed:true}, "2026-11-20")).toBeNull();
+    for (const confirmation of [false, undefined, null, "true", 1]) {
+      expect(validateOutreachOutcome({...newResult,outcomeConfirmed:confirmation}, "2026-11-20")).toBe("Confirm this records what actually happened.");
+      expect(validateOutreachOutcome({...result,outcomeConfirmed:confirmation}, "2026-11-20")).toBeTruthy();
+    }
+    expect(validateOutreachOutcome(newResult, "2026-11-20")).toBeTruthy();
+    expect(validateOutreachOutcome(result, "2026-11-20")).toBeNull();
+  });
   it("keeps local completion separate from NXT and does not imply a follow-up was reached", () => {
     const tasks = [
       {

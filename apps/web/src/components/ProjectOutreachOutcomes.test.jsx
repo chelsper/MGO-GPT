@@ -35,7 +35,7 @@ it.each(["Reached", "Left voicemail", "No answer", "Follow-up needed", "Declined
   expect(screen.getByLabelText("Next step")).toHaveValue("follow_up");
   expect(screen.getByLabelText("Follow-up date")).toHaveValue("");
   expect(screen.getByLabelText("Notes")).toHaveValue("");
-  expect(screen.getByLabelText(/I reviewed contact/)).not.toBeChecked();
+  expect(screen.getByLabelText(/I confirm this records/)).not.toBeChecked();
   expect(save()).toBeDisabled();
   expect(requests).toEqual([]);
 });
@@ -43,7 +43,7 @@ it("switches the selected outcome without clearing notes, date, confirmation or 
   await open();
   select("Reached");
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Actual fictional notes"}});
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   fireEvent.click(screen.getByRole("button", {name:"Tomorrow",exact:true}));
   select("Left voicemail");
   expect(screen.getByRole("radio", {name:"Reached",exact:true})).not.toBeChecked();
@@ -52,7 +52,7 @@ it("switches the selected outcome without clearing notes, date, confirmation or 
   select("No answer");
   expect(screen.getByLabelText("Next step")).toHaveValue("complete");
   expect(screen.getByLabelText("Notes")).toHaveValue("Actual fictional notes");
-  expect(screen.getByLabelText(/I reviewed contact/)).toBeChecked();
+  expect(screen.getByLabelText(/I confirm this records/)).toBeChecked();
   expect(screen.queryByRole("button", {name:"Tomorrow",exact:true})).not.toBeInTheDocument();
   expect(requests).toEqual([]);
 });
@@ -87,7 +87,7 @@ it("requires an outcome, notes, date and contact confirmation before either save
   await open();
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Fictional conversation"}});
   fireEvent.click(screen.getByRole("button", {name:"Tomorrow",exact:true}));
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   expect(save()).toBeDisabled();
   select("Reached");
   expect(save()).toBeEnabled();
@@ -97,7 +97,7 @@ it("requires an outcome, notes, date and contact confirmation before either save
   fireEvent.change(screen.getByLabelText("Follow-up date"), {target:{value:"2026-11-19"}});
   expect(save()).toBeDisabled();
   fireEvent.click(screen.getByRole("button", {name:"Next week",exact:true}));
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   expect(save()).toBeDisabled();
   expect(screen.getByRole("button", {name:"Save & submit NXT action"})).toBeDisabled();
   expect(requests).toEqual([]);
@@ -107,7 +107,7 @@ it("records the unchanged outcome code only after an explicit save and disables 
   select("Contact issue");
   fireEvent.click(screen.getByRole("button", {name:"Next week",exact:true}));
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Fictional correction; no call made"}});
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   expect(screen.getByText(/Task\/Other/)).toBeInTheDocument();
   expect(requests).toEqual([]);
   let finish;
@@ -118,7 +118,8 @@ it("records the unchanged outcome code only after an explicit save and disables 
   for (const name of ["Tomorrow","Next week","Choose date"]) {
     expect(screen.getByRole("button", {name,exact:true})).toBeDisabled();
   }
-  expect(requests[0]).toMatchObject({operation:"record",result:{outcome:"contact_issue",stage:"follow_up",nextDate:"2026-11-27",contactReviewed:true}});
+  expect(requests[0]).toMatchObject({operation:"record",result:{outcome:"contact_issue",stage:"follow_up",nextDate:"2026-11-27",outcomeConfirmed:true}});
+  expect(requests[0].result).not.toHaveProperty("contactReviewed");
   finish(Response.json({error:"Fictional save rejected"},{status:409}));
   await screen.findByRole("alert");
   expect(requests.map(r => r.operation)).toEqual(["record"]);

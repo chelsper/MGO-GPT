@@ -109,7 +109,7 @@ it("saves locally and keeps the unfinished NXT update reachable without another 
   fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
   fireEvent.change(screen.getByLabelText("Next step"), { target: { value: "complete" } });
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Fictional completed conversation" } });
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   fireEvent.click(screen.getByRole("button", { name: "Save & next (local only)" }));
   await screen.findByRole("heading", { name: "No more people ready in this session" });
   expect(writes.map(body => body.operation)).toEqual(["record"]);
@@ -145,7 +145,7 @@ it("stops after uncertain NXT submission and keeps verification separate from ne
   fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
   fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Fictional completed conversation"}});
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   fireEvent.click(screen.getByRole("button", { name:"Save, submit & next" }));
   await screen.findByRole("alert");
   expect(writes.map(body=>body.operation)).toEqual(["record","submit"]);

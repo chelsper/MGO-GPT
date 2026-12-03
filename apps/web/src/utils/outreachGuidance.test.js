@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { emptyGuidance, guidanceText, hasOutreachGuidance, normalizeGuidance, validateOutreachGuidance, sameGuidance, GUIDANCE_FIELDS, INSTRUCTIONS_OUTLINE, matchesGuidanceFilter, canPrepareGuidance, nextGuidanceTask } from "./outreachGuidance";
+import { callerInstructionsText } from "./outreachGuidance";
 
 it("allows clearing guidance, trims boundaries and never includes metadata in the editable fields", () => {
   expect(validateOutreachGuidance(emptyGuidance())).toBeNull();
@@ -23,6 +24,18 @@ it("keeps the optional outline within the existing project limit and explains no
   expect(INSTRUCTIONS_OUTLINE).toContain("No action needed (app only)");
   expect(INSTRUCTIONS_OUTLINE).toContain("If confirmation is pending, check the saved action instead of entering it again.");
   expect(INSTRUCTIONS_OUTLINE).toContain("Gift, pledge, and recent action details appear in the briefing.");
+  expect(INSTRUCTIONS_OUTLINE).not.toMatch(/check contact preferences/i);
+});
+it("updates known stock instructions without removing a manager's specific caution or rewriting saved text", () => {
+  const original = "Complete your year-end calls by December 31. Review the giving, pledge, and last-contact details on each card, and check current contact preferences in NXT before calling. Thank them for supporting JU. Do not call until Pat confirms a time.";
+  const displayed = callerInstructionsText(original);
+  expect(displayed).toContain("Review the donor briefing and notes for each person before calling.");
+  expect(displayed).not.toContain("check current contact preferences");
+  expect(displayed).toContain("Do not call until Pat confirms a time.");
+  expect(original).toContain("check current contact preferences");
+  const custom = "Check contact preferences with Sam before arranging this particular visit.";
+  expect(callerInstructionsText(custom)).toBe(custom);
+  expect(callerInstructionsText(null)).toBe("");
 });
 it("filters assigned guidance without treating an unassigned person as missing preparation", () => {
   expect(matchesGuidanceFilter(null,"all")).toBe(true);

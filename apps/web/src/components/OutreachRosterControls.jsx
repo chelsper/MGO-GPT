@@ -170,7 +170,7 @@ export function AddOutreachPerson({ endpoint, report, saved, busy, onSave }) {
                   </label>
                   <p>
                     They will stay on this app list when the NXT query is
-                    refreshed. Review contact preferences before calling.
+                    refreshed.
                   </p>
                   <button disabled={disabled || !caller || !due}>
                     Confirm app-only addition &amp; assignment

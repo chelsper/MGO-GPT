@@ -29,11 +29,23 @@ export function nextGuidanceTask(tasks, remainingIds) {
   const eligible = new Map(tasks.filter(canPrepareGuidance).map(task => [task.id, task]));
   return remainingIds.map(id => eligible.get(id)).find(Boolean) || null;
 }
+
+// Update only the known stock wording; retain custom manager instructions and
+// specific contact restrictions verbatim. This does not rewrite saved guidance.
+export function callerInstructionsText(instructions) {
+  return (instructions || "").replace(
+    "Review the giving, pledge, and last-contact details on each card, and check current contact preferences in NXT before calling.",
+    "Review the donor briefing and notes for each person before calling.",
+  ).replace(
+    "Read Before you call and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Check contact preferences in NXT and coordinate with other staff when needed.",
+    "Read the donor briefing and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Coordinate with other staff when needed.",
+  );
+}
 export const INSTRUCTIONS_OUTLINE = `Purpose
 Thank the constituent for their support and discuss their plans and appropriate next steps for this project.
 
 Before contacting
-Read Before you call and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Check contact preferences in NXT and coordinate with other staff when needed.
+Read the donor briefing and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Coordinate with other staff when needed.
 
 During the conversation
 Use the talking points, listen, and agree on a next step. The list may not include very recent payments.

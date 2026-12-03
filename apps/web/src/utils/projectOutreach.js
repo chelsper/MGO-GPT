@@ -188,6 +188,7 @@ export function validateOutreachOutcome(body, today) {
           "stage",
           "nextDate",
           "contactReviewed",
+          "outcomeConfirmed",
         ].includes(k),
     )
   )
@@ -217,8 +218,10 @@ export function validateOutreachOutcome(body, today) {
     return "Choose a follow-up date on or after the interaction date.";
   if (body.stage === "complete" && body.nextDate !== "")
     return "Clear the follow-up date when closing outreach.";
-  if (body.contactReviewed !== true)
-    return "Confirm you reviewed contact preferences before recording outreach.";
+  // Older clients and saved outcomes use contactReviewed. New outcomes confirm
+  // accuracy without falsely asserting that the caller checked preferences.
+  if (Object.hasOwn(body, "outcomeConfirmed") ? body.outcomeConfirmed !== true : body.contactReviewed !== true)
+    return "Confirm this records what actually happened.";
   return null;
 }
 

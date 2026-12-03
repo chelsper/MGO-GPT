@@ -118,7 +118,7 @@ function fill(nextDate = "") {
   fireEvent.change(screen.getByLabelText("Notes"), {
     target: { value: "Fictional contact review; no call made." },
   });
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
 }
 it("opens the Tasks shortcut once using saved priority, keeps contact warnings and cancels without relaunching", async () => {
   state.canManage = true;
@@ -223,7 +223,8 @@ it("starts with the overdue follow-up, consolidates contact details and makes no
   expect(
     within(context).getByText(/Review contact restrictions: Do not call/),
   ).toBeInTheDocument();
-  expect(within(context).getByText("Fictional test only.")).toBeInTheDocument();
+  expect(within(context).queryByText("Fictional test only.")).not.toBeInTheDocument();
+  expect(screen.getByRole("region", {name:"Project instructions"})).toHaveTextContent("Fictional test only.");
   expect(screen.queryByLabelText("Queue")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Fictional Avery" }),

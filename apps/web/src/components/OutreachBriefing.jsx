@@ -1,4 +1,5 @@
-import { briefingDate, briefingMoney, outreachBriefingSummary } from "@/utils/outreachBriefing";
+import { briefingDate, briefingMoney, outreachBriefingSections } from "@/utils/outreachBriefing";
+import DonorBriefingContent from "./DonorBriefingContent";
 import styles from "./projectOutreach.module.css";
 
 export function OutreachPledgeDetails({ context }) {
@@ -17,12 +18,15 @@ export default function OutreachBriefing({ context, pledgeContext, updatedAt, to
   if (compact && !context?.gift && !context?.action && !context?.giftNeedsReview && !context?.actionNeedsReview && !pledgeContext) return null;
   const checked = new Date(updatedAt);
   const gift = context?.gift, action = context?.action;
-  const content = <>
-    <p className={styles.briefingSummary}>{outreachBriefingSummary(context, pledgeContext, today)}</p>
+  const sections = outreachBriefingSections(context, pledgeContext, today).map(section => section.key === "pledges"
+    ? { ...section, details: <OutreachPledgeDetails context={pledgeContext} /> } : section);
+  const content = <DonorBriefingContent sections={sections}
+    intro="A quick read of the giving, pledge, and activity details saved for this person."
+    emptyText="Giving and activity details are not available in this list yet."
+    note={<>{updatedAt && Number.isFinite(checked.getTime()) ? `List updated ${checked.toLocaleString("en-US", {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York",timeZoneName:"short"})}. ` : "List update date unavailable. "}Recent changes in NXT may not appear yet.</>}>
     {context?.giftNeedsReview && <p className={styles.warning}>Gift details disagree or are incomplete. Check the last gift in NXT.</p>}
     {context?.actionNeedsReview && <p className={styles.warning}>We could not identify one latest action. Check the recent actions in NXT.</p>}
-    <OutreachPledgeDetails context={pledgeContext} />
-    {!compact && <details className={styles.briefingDetails}>
+    {(gift || action) && <details className={styles.briefingDetails}>
       <summary>Gift and action details</summary>
       <dl className={styles.briefingFacts}>
         <div><dt>Last gift</dt><dd>{gift && !context.giftNeedsReview ? <>
@@ -37,8 +41,7 @@ export default function OutreachBriefing({ context, pledgeContext, updatedAt, to
         </> : "Not available in this list"}</dd></div>
       </dl>
     </details>}
-    <small>{updatedAt && Number.isFinite(checked.getTime()) ? `List updated ${checked.toLocaleString("en-US", {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York",timeZoneName:"short"})}. ` : "List update date unavailable. "}Summary uses only the details in this list.</small>
-  </>;
-  return compact ? <details className={styles.callBriefing}><summary>Giving &amp; recent activity</summary>{content}</details>
-    : <section className={styles.callBriefing} aria-label="Before you call"><h4>Before you call</h4>{content}</section>;
+  </DonorBriefingContent>;
+  return compact ? <details className={`${styles.callBriefing} donor-briefing`}><summary>Donor briefing</summary>{content}</details>
+    : <section className={`${styles.callBriefing} donor-briefing`} aria-label="Donor briefing"><h4>Donor briefing</h4>{content}</section>;
 }

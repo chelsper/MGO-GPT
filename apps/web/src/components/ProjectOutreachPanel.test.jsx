@@ -66,7 +66,7 @@ function completeForm() {
   fireEvent.change(screen.getByLabelText("Notes"), {
     target: { value: "Fictional conversation." },
   });
-  fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
 }
 describe("project outreach pilot UI", () => {
   it("lets managers explicitly map optional contacts and saves no contact values to NXT", async () => {
@@ -128,19 +128,19 @@ describe("project outreach pilot UI", () => {
     expect(card.queryByRole("link",{name:/Call/})).not.toBeInTheDocument();
     expect(requests).toHaveLength(0);
   });
-  it("states that unmapped preferences are unavailable without preventing local outreach", async () => {
+  it("does not ask assigned callers to check unmapped preferences before recording outreach", async () => {
     state.settings.restrictionColumn="";
     await mount();
     fireEvent.click(screen.getByRole("button",{name:"Start my next call"}));
     const context=screen.getByRole("region",{name:"Current call details"});
-    expect(context).toHaveTextContent("Check contact preferences in NXT before calling.");
+    expect(context).not.toHaveTextContent("Check contact preferences in NXT before calling.");
     expect(context).not.toHaveTextContent("not mapped");
     expect(context).not.toHaveTextContent("missing values are not permission");
     fireEvent.click(screen.getByRole("button", {name:"Record outreach"}));
     fireEvent.click(screen.getByRole("radio",{name:"Reached",exact:true}));
     fireEvent.change(screen.getByLabelText("Next step"),{target:{value:"complete"}});
-    fireEvent.change(screen.getByLabelText("Notes"),{target:{value:"Fictional conversation after checking current preferences."}});
-    fireEvent.click(screen.getByLabelText(/I reviewed contact/));
+    fireEvent.change(screen.getByLabelText("Notes"),{target:{value:"Fictional conversation with the assigned person."}});
+    fireEvent.click(screen.getByLabelText(/I confirm this records/));
     fireEvent.click(screen.getByRole("button",{name:"Save & next (local only)"}));
     await waitFor(()=>expect(requests.map(r=>r.operation)).toEqual(["record"]));
   });
@@ -151,7 +151,7 @@ describe("project outreach pilot UI", () => {
       tableRows: snapshot.tableRows.map((row) => [...row, row[0] === "123" ? "50.00" : "0", "11/1/2026"]),
     };
     render(<Panel report={report} snapshot={extended} />);
-    fireEvent.click(await screen.findByText("Giving & recent activity"));
+    fireEvent.click(await screen.findByText("Donor briefing", {selector:"summary"}));
     const reminder = screen.getByRole("complementary", { name: "Saved pledge reminders" });
     expect(reminder).toHaveTextContent("Past due pledge payment $50.00 remaining / Due Nov 1, 2026");
     expect(reminder).toHaveTextContent("Recent payments may not appear yet");
