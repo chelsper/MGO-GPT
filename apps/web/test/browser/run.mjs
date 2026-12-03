@@ -118,6 +118,21 @@ try{
     assert.deepEqual(await ops(),[]);
     await finish('briefing-contacts-draft-cancel',width);
 
+    for(const preview of [false,true]){
+      await load(width,'history',preview);
+      const history=`${first}.querySelector('[aria-label="Recent outreach"]')`;
+      await check(`${history}.querySelectorAll('li').length===3`,'Recent history must show at most three activities');
+      await check(`${history}.querySelector('li').innerText.includes('Dec 2, 2026 / Left voicemail')`,'Backdated entry sorted before actual latest interaction');
+      for(const text of ['4 saved activities in this project','Next follow-up: Dec 3, 2026','Due today','Saved in app only','Existing NXT action linked','Check the saved NXT status below'])await check(`${history}.innerText.includes(${JSON.stringify(text)})`,`Missing history context: ${text}`);
+      await check(`!document.querySelector('article[aria-label="Fictional Blake"] [aria-label="Recent outreach"]')`,'Mixed different people\'s histories');
+      await evaluate(`${history}.scrollIntoView({block:'center'})`);await shot(`history-${preview?'preview-':''}${width}`);
+      await click('View notes & full history');
+      await check(`${first}.querySelector('[data-outreach-history]').open&&document.activeElement===${first}.querySelector('[data-outreach-history] summary')`,'History jump did not expand/focus this person\'s notes');
+      await check(`${first}.querySelector('[data-outreach-history]').innerText.includes('Fictional voicemail about year-end plans.')`,'Saved notes missing');
+      assert.deepEqual(await ops(),[],'Reading history performed a lookup or write');
+    }
+    await finish('visible-outreach-history-and-readonly-preview',width);
+
     await load(width);await prepare(true);await click('Save outcome only');await confirmation();
     assert.deepEqual(await ops(),['record']);
     await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events[0].state==='draft'`,'Local follow-up not saved');
@@ -142,6 +157,7 @@ try{
       await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events.length===1`,'Missed call did not stay open or recorded twice');
       await check(`window.fixture.state.tasks[0].events[0].result.outcome===${JSON.stringify(outcome)}&&window.fixture.state.tasks[0].events[0].result.notes===${JSON.stringify(note)}`,'Saved retry differs from reviewed outcome');
       await check(`${first}.innerText.includes('Due 2026-12-04')&&${first}.innerText.includes('Follow-up needed')`,'Saved card does not show the next follow-up');
+      await check(`${first}.querySelector('[aria-label="Recent outreach"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'No answer':'Left voicemail')})`,'New attempt missing from visible history');
       await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Retry next-person focus');
       await finish('quick-retry-'+outcome,width);
     }
@@ -256,6 +272,7 @@ try{
       const retryDate=await evaluate(`${button('Tomorrow')}.title`);
       await click(outcome==='no_answer'?'Save practice outcome only':'Save & simulate NXT submission');await confirmation();
       await check(`${first}.innerText.includes('Follow-up needed')&&${first}.innerText.includes(${JSON.stringify('Due ' + retryDate)})`,'Practice missed call completed the assignment');
+      await check(`${first}.querySelector('[aria-label="Recent outreach"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'Saved in practice only':'Practice submission simulated')})`,'Practice history implied a real NXT save');
       assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice retry used live transport');
       await finish('practice-quick-retry-'+outcome+'-zero-network',width);
     }
@@ -289,7 +306,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,38,'Incomplete browser scenario suite');
+  assert.equal(results.length,40,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
