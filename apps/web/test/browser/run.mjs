@@ -40,7 +40,8 @@ try{
   chrome.stderr.on('data',chunk=>{chromeError=(chromeError+chunk.toString()).slice(-6000);});
   chrome.on('error',error=>{chromeError=error.message;});
   let debugPort;
-  for(let i=0;i<100;i++){debugPort=await readFile(path.join(profile,'DevToolsActivePort'),'utf8').then(v=>v.split('\n')[0]).catch(()=>null);if(debugPort)break;await pause(100);}
+  // A busy hosted runner can take more than ten seconds to start Chrome.
+  for(let i=0;i<600;i++){debugPort=await readFile(path.join(profile,'DevToolsActivePort'),'utf8').then(v=>v.split('\n')[0]).catch(()=>null);if(debugPort||chrome.exitCode!==null||chrome.signalCode!==null)break;await pause(100);}
   assert(debugPort,`Chrome did not start (exit ${chrome.exitCode}): ${chromeError}`);
   const debugOrigin='http://127.0.0.1:'+debugPort;
   let targets;
