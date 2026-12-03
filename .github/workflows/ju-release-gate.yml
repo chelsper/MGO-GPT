@@ -17,7 +17,7 @@ concurrency:
 jobs:
   release-gate:
     name: JU release gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -35,6 +35,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Workflow checks, typecheck, and production build
         run: npm run build
+      - name: Browser outreach checks (desktop and mobile)
+        run: npm run test:browser
       - name: Save check evidence (not deployable artifacts)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -44,5 +46,6 @@ jobs:
           path: |
             apps/web/.vitest/workflows/report.json
             apps/web/.vitest/release/report.json
+            apps/web/.vitest/browser/
           retention-days: 14
           if-no-files-found: error

@@ -307,7 +307,7 @@ export default function AppShell({ children }) {
   return (
     <WorkspaceTerminologyProvider terminology={labels} dashboardAssistant={{ ...organization.dashboardAssistant, enabled: Boolean(organizationPayload?.settings) && organization.dashboardAssistant.enabled }}>
     <div className={styles.shell}>
-      <header className={styles.header}>
+      <header data-app-header className={styles.header}>
         <div className={styles.headerInner}>
           <div className={styles.brandArea}>
             <button

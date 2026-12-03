@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { githubReleaseRead, requireBrowserReleaseGate } from "./release-browser-gate.mjs";
 
 export const ju = Object.freeze({ projectId: "prj_S8IWnRqqTQwLnd6C5lBfTsMj15VY",
   teamId: "team_3IFhURAiYjacqM7q8OIl6z0G", scope: "chelspers-projects", production: "https://www.jumgogpt.app" });
@@ -86,13 +87,15 @@ export function vercelCommand(args) {
   return result.stdout;
 }
 
-export async function runRelease(args, { cli = vercelCommand, fetcher = fetch, env = process.env, log = console.log } = {}) {
+export async function runRelease(args, { cli = vercelCommand, github = githubReleaseRead, fetcher = fetch, env = process.env, log = console.log } = {}) {
   const options = parseReleaseArgs(args);
   const getDeployment = () => JSON.parse(cli(["api", `/v13/deployments/${options.deploymentId}?teamId=${ju.teamId}`, "--raw"]));
   const origin = candidateOrigin(getDeployment(), options);
   const result = await verifyReleaseSurface(origin, options, { fetcher, bypass: env.VERCEL_AUTOMATION_BYPASS_SECRET });
   log(`Candidate verified: ${result.commitSha} (${result.tests} workflow tests).`);
   if (options.command === "verify") return result;
+  const gate = await requireBrowserReleaseGate(options.commitSha, github);
+  log(`GitHub browser release gate passed: run ${gate.runId}, attempt ${gate.attempt}.`);
   candidateOrigin(getDeployment(), options);
   cli(["promote", options.deploymentId, "--yes", "--scope", ju.scope]);
   try {

@@ -59,6 +59,31 @@ permissions, no persisted checkout credential, and no production secrets or depl
 step. Test evidence is retained for 14 days. The workflow does not authorize or
 automatically perform production deployment.
 
+### Outreach Browser Gate (December 2026)
+
+The same required `JU release gate` job now runs `npm run test:browser` after the
+build, on the pinned Ubuntu 24.04 runner with installed Chrome. Browser absence,
+an incomplete scenario suite, an external request attempt, or an uncaught browser
+exception fails the job. This is not a separate optional status check.
+
+The runner starts the actual outreach components in an isolated localhost fixture
+with fictional records, a fresh Chrome profile, sanitized environment and blocked
+off-origin HTTP requests. It exercises desktop and mobile cards, drafts, saves,
+duplicate prevention, uncertain receipts, existing-action linking, app-only
+decisions, read-only previews, revoked access, lazy briefings, pagination, sticky
+mobile controls and the real practice component. Evidence and fictional
+screenshots are kept in `.vitest/browser/` and uploaded with the other CI reports.
+
+`release:promote` additionally reads GitHub's release workflow evidence using the
+authenticated `gh` CLI. It requires the latest successful `push` run for the
+exact commit on `main`, and the successful `Browser outreach checks (desktop and
+mobile)` step in that run's current attempt. An earlier passing attempt does not
+override a later failure or pending run. Verification-only does not promote and
+can run before CI finishes. Vercel's build does not need Chrome: browser checks
+are mandatory in GitHub and in the supported promotion path, not repeated inside
+Vercel's build container. Direct administrator promotion remains outside these
+repository controls and must not be used to bypass them.
+
 ## Candidate Verification And Approval
 
 The completed build emits `build/client/.well-known/ju-release-checks.json`.

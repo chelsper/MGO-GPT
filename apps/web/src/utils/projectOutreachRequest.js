@@ -2,6 +2,10 @@ export async function requestProjectOutreach(
   endpoint,
   { signal, ...options } = {},
 ) {
+  if (typeof endpoint !== "string" || endpoint.startsWith("practice:") || endpoint.includes("list-practice-outreach") ||
+      (typeof window !== "undefined" && /^\/tasks\/practice\/?$/.test(window.location.pathname))) {
+    throw new Error("Practice cannot access live outreach services. Return to My Tasks for real assignments.");
+  }
   if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
   const controller = new AbortController();
   let timer, cancel;

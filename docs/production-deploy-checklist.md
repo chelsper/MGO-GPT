@@ -27,6 +27,7 @@ cd apps/web
 npm ci
 npm test
 npm run build
+npm run test:browser
 npm run check:release
 ```
 
@@ -67,6 +68,10 @@ explicit `apps/web/vercel.json` manifest. Then use `npm run release:verify --
 `npm run release:promote -- --deployment <id> --sha <full-sha>
 --approve-production <same-id>`. Both commands verify the exact JU candidate;
 the latter rechecks it before promotion and verifies the live domain afterward.
+Promotion also requires the exact main-branch commit's latest GitHub release-gate
+attempt to have passed the mandatory desktop/mobile browser step. A failed,
+pending, skipped or missing browser check blocks promotion. Use the checked
+command, not a direct `vercel promote` shortcut.
 See the automatic gate document for secure bypass setup and activation limits.
 
 ## 4. Verify Production

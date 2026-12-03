@@ -2,19 +2,20 @@ import { useEffect, useState } from "react";
 import { requestProjectOutreach } from "@/utils/projectOutreachRequest";
 import OutreachBriefing from "./OutreachBriefing";
 
-export default function OutreachDonorBriefing({ reportKey, task, person, saved, active = true }) {
+export default function OutreachDonorBriefing({ reportKey, task, person, saved, active = true, practice = null }) {
   const [result, setResult] = useState(null), [retry, setRetry] = useState(0);
   const scope = { taskId: task.id, version: task.version, revision: saved.revision,
     settingsVersion: saved.settingsVersion, snapshotAt: saved.snapshotAt };
   const query = new URLSearchParams(Object.entries(scope).map(([key, value]) => [key, String(value)]));
   if (saved.workspace?.readOnly) query.set("workspaceId", String(saved.workspace.id));
-  const endpoint = `/api/project-outreach/${encodeURIComponent(reportKey)}/briefing?${query}`;
+  const endpoint = practice ? `practice:outreach/briefing?${query}` : `/api/project-outreach/${encodeURIComponent(reportKey)}/briefing?${query}`;
   const key = JSON.stringify([endpoint, task.constituentId, saved.viewerId]);
   useEffect(() => {
     if (!active || !task.inCurrentQuery || !task.assigneeAvailable) return;
     const controller = new AbortController();
     setResult(null);
-    requestProjectOutreach(endpoint, { signal: controller.signal }).then(data => {
+    const request = practice ? practice.request : requestProjectOutreach;
+    (async () => request(endpoint, { signal: controller.signal }))().then(data => {
       if (controller.signal.aborted) return;
       if (data.constituentId !== task.constituentId || data.workspaceUserId !== saved.viewerId ||
           Object.entries(scope).some(([field, value]) => data[field] !== value) ||

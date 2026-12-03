@@ -1,0 +1,69 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import Panel from '@/components/ProjectOutreachPanel.jsx';
+import {report,snapshot,saved} from '../fixtures/projectOutreach.js';
+import './fixture.css';
+import Practice from '@/components/OutreachPractice.jsx';
+const params=new URL(location.href).searchParams, scenario=params.get('scenario'), preview=params.has('preview');
+const state=structuredClone(saved);
+state.canManage=false;state.canManageAccounts=false;state.today='2026-12-03';
+state.settings.instructions='Thank them for supporting JU and discuss year-end plans. Record what happened after your call.';
+state.settings.restrictionColumn='';
+state.tasks[0].guidance={objective:'Ask about year-end plans.',talkingPoints:'Confirm January scholarship payments.'};
+state.tasks.push({...state.tasks[0],id:'33333333-3333-4333-8333-333333333333',constituentId:'456',name:'Fictional Blake',events:[],guidance:null});
+if(preview){state.canRecord=false;state.workspace={id:8,name:'Fictional Caller',readOnly:true};}
+if(scenario==='empty')state.tasks=[];
+if(scenario==='many')state.tasks=Array.from({length:26},(_,i)=>({...state.tasks[0],id:`task-${i}`,constituentId:String(1000+i),name:i===0?'Fictional Avery':`Fictional Person ${i}`,events:[],dueDate:i===25?'2026-11-01':'2026-12-31'}));
+const extended={...snapshot,headers:[...snapshot.headers,'Last Gift Amount','Last Gift Date','Last Action Date','Last Action Summary'],
+  tableRows:state.tasks.map(task=>[task.constituentId,task.name,'555-0100','','1500','11/1/2026','11/20/2026','Fictional query action'])};
+const action={id:'909',constituentId:'123',actionDate:'2026-11-19',completedDate:'2026-11-20',category:'Phone Call',type:'Solicitation',summary:'Fictional recorded call',description:'Existing fictional NXT notes'};
+window.fixture={state,requests:[],denied:false};
+window.fetch=async(url,options={})=>{
+  if(typeof url!=='string'||!url.startsWith('/api/'))throw new Error('Unexpected request outside fictional API');
+  const body=options.body?JSON.parse(options.body):null;
+  window.fixture.requests.push({url,method:options.method||'GET',body});
+  if(window.fixture.denied)return Response.json({error:'Fictional access changed'},{status:403});
+  if(url.includes('/briefing?')){
+    if(scenario==='briefing_failure')return Response.json({error:'Fictional saved summary unavailable'},{status:503});
+    const q=new URL(url,location.origin).searchParams,t=state.tasks.find(t=>t.id===q.get('taskId'));
+    return Response.json({taskId:t.id,version:t.version,constituentId:t.constituentId,workspaceUserId:8,revision:state.revision,
+      settingsVersion:state.settingsVersion,snapshotAt:state.snapshotAt,incomplete:false,sections:[
+        {key:'relationship',title:'Connection',text:`${t.name}: The saved business relationship is with Fictional Business.`,source:'NXT summary - Checked Dec 2, 2026'},
+        {key:'giving',title:'Giving',text:'Recorded lifetime giving is $1,000,000.00.',source:'NXT giving summary - Checked Dec 3, 2026'},
+        {key:'gift',title:'Last gift',text:'The latest saved gift was $1,500.00, dated Nov 1, 2026.',source:'NXT activity - Checked Dec 3, 2026'},
+        {key:'action',title:'Last action',text:'The latest saved action is dated Nov 20, 2026: Lunch to discuss scholarship plans and a campus visit.',source:'NXT activity - Checked Dec 3, 2026'},
+        {key:'pledges',title:'Pledges',text:'The saved pledge report lists 3 active pledges with $272,500.00 remaining. The next payment date listed is Jan 30, 2027.',source:'Pledge Payments report - Checked Nov 18, 2026'},
+      ],activityCheckedAt:{gift:'2026-12-03T12:00:00Z',action:'2026-12-03T12:00:00Z'}});
+  }
+  if(!options.method||options.method==='GET')return Response.json(state);
+  if(preview)throw new Error('Preview attempted a write or NXT lookup');
+  const task=state.tasks.find(t=>t.id===(body.taskId||body.result?.taskId));
+  if(body.operation==='record'){
+    if(scenario==='save_failure')return Response.json({error:'Fictional conflict: assignment changed. Reload saved outreach.'},{status:409});
+    if(scenario!=='missing_receipt'){
+      task.version++;task.stage=body.result.stage;
+      if(body.result.nextDate)task.dueDate=body.result.nextDate;
+      task.events.unshift({id:body.result.eventId,actorId:8,actorName:'Fictional Caller',state:'draft',result:body.result});
+    }
+    return Response.json({id:body.result.eventId});
+  }
+  if(['submit','verify'].includes(body.operation)){
+    const event=state.tasks.flatMap(t=>t.events).find(e=>e.id===body.eventId);
+    event.state=scenario==='uncertain'&&body.operation==='submit'?'review':'confirmed';event.actionId='909';
+    return Response.json({state:event.state});
+  }
+  if(['closeWithoutAction','reopen'].includes(body.operation)){
+    task.version++;task.stage=body.operation==='reopen'?'not_started':'complete';
+    task.noActionNeeded=body.operation==='reopen'?null:{reason:body.reason,actorId:8,actorName:'Fictional Caller',closedAt:'2026-12-03T19:00:00Z'};
+    return Response.json({id:task.id});
+  }
+  if(body.operation==='recentActions')return Response.json({constituentId:'123',limit:3,limited:true,actions:[0,1,2].map(i=>({...action,id:String(909+i),summary:`Fictional recorded call ${i+1}`,creditedFundraiser:'Fictional Caller'}))});
+  if(body.operation==='checkExisting')return Response.json({fingerprint:'a'.repeat(64),action:{...action,id:body.actionId}});
+  if(body.operation==='linkExisting'){
+    task.version++;task.stage=body.stage;if(body.nextDate)task.dueDate=body.nextDate;
+    task.events.unshift({id:body.eventId,state:'confirmed',actorId:8,actorName:'Fictional Caller',actionId:body.actionId,result:{...body,source:'nxt_existing',actionDate:action.actionDate,notes:action.description}});
+    return Response.json({state:'confirmed',id:body.eventId,actionId:body.actionId});
+  }
+  throw new Error(`Unsupported fictional operation: ${body.operation}`);
+};
+createRoot(document.getElementById('root')).render(<><header data-app-header className="fixtureHeader">Fictional app navigation</header>{params.has('practice') ? <Practice /> : <main><p className="fixture">Fictional data only / No NXT connection</p><h1>My Tasks</h1><Panel report={report} snapshot={extended} callerMode previewUserId={preview?8:null}/></main>}</>);

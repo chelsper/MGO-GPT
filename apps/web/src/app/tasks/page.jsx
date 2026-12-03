@@ -33,6 +33,7 @@ export default function TasksPage() {
       <a className={styles.home} href="/">Back to Home</a>
       <p className={styles.eyebrow}>ASSIGNED OUTREACH</p>
       <h1>{preview ? `${summary.workspace.name}'s Tasks` : "My Tasks"}</h1>
+      <a className={styles.home} href="/tasks/practice">Practice outreach safely</a>
       <p>{preview ? "Read-only workspace preview. These are the selected MGO's assignments, not your personal calls."
         : "Your current call list opens here. Review a person, record what happened, and continue to the next."}</p>
       {preview && <p className={styles.note}>You can preview each person's call details and outcome fields below. Only the assigned caller can record outcomes or submit NXT actions from their own login. No assignments have been changed.</p>}

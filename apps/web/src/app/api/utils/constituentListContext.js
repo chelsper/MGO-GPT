@@ -14,6 +14,8 @@ export function requireListSameOrigin(request) {
 }
 
 export async function listContext(request, key) {
+  if (key === "list-practice-outreach" || request.headers.get("x-ju-outreach-practice") === "1")
+    throw listError("Practice cannot access live list services.", 403);
   const session = await auth();
   if (!session?.user?.email) throw listError("Unauthorized", 401);
   await ensureAppSchema();
