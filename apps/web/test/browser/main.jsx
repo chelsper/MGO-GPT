@@ -13,6 +13,15 @@ state.tasks[0].guidance={objective:'Ask about year-end plans.',talkingPoints:'Co
 state.tasks.push({...state.tasks[0],id:'33333333-3333-4333-8333-333333333333',constituentId:'456',name:'Fictional Blake',events:[],guidance:null});
 if(preview){state.canRecord=false;state.workspace={id:8,name:'Fictional Caller',readOnly:true};}
 if(scenario==='empty')state.tasks=[];
+if(scenario==='history'){
+  state.tasks[0].stage='follow_up';state.tasks[0].dueDate='2026-12-03';
+  state.tasks[0].events=[
+    {id:'history-old',actorId:8,actorName:'Fictional Caller',state:'review',createdAt:'2026-12-03T20:00:00Z',result:{actionDate:'2026-11-01',outcome:'contact_issue',notes:'Older saved correction requiring verification.'}},
+    {id:'history-one',actorId:8,actorName:'Fictional Caller',state:'confirmed',createdAt:'2026-12-02T20:00:00Z',result:{actionDate:'2026-12-02',outcome:'voicemail',notes:'Fictional voicemail about year-end plans.'}},
+    {id:'history-two',actorId:8,actorName:'Fictional Caller',state:'draft',createdAt:'2026-12-01T20:00:00Z',result:{actionDate:'2026-12-01',outcome:'no_answer',notes:'Fictional earlier unanswered call.'}},
+    {id:'history-three',actorId:8,actorName:'Fictional Caller',state:'confirmed',createdAt:'2026-11-30T20:00:00Z',result:{actionDate:'2026-11-30',outcome:'reached',source:'nxt_existing',notes:'Fictional conversation already recorded.'}},
+  ];
+}
 if(scenario==='many')state.tasks=Array.from({length:26},(_,i)=>({...state.tasks[0],id:`task-${i}`,constituentId:String(1000+i),name:i===0?'Fictional Avery':`Fictional Person ${i}`,events:[],dueDate:i===25?'2026-11-01':'2026-12-31'}));
 const extended={...snapshot,headers:[...snapshot.headers,'Last Gift Amount','Last Gift Date','Last Action Date','Last Action Summary'],
   tableRows:state.tasks.map(task=>[task.constituentId,task.name,'555-0100','','1500','11/1/2026','11/20/2026','Fictional query action'])};

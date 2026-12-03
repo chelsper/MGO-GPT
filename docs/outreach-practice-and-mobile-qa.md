@@ -21,6 +21,14 @@ and explicit completion available without adding steps to a routine missed call.
 Changing an outcome never saves anything and requires confirmation again. Edited
 notes are preserved, including when switching between activities.
 
+Each assigned person's card shows **Recent outreach** once there is saved history
+for that project. It lists the latest three activities by interaction date, the
+staff member, and whether each is app-only, confirmed in NXT, or needs verification.
+The current follow-up date appears separately; an old follow-up from a closed or
+removed assignment is not presented as still due. **View notes & full history**
+opens that person's complete saved notes without a lookup or write. These are
+activities recorded or linked in this project, not a scan of all NXT activity.
+
 On mobile, each assigned person's activity bar stays within that person's card
 while scrolling. When a form is open, **Go to open activity** returns to it without
 replacing the draft or submitting anything. The person's name remains on the bar.

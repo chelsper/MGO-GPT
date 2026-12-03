@@ -28,6 +28,7 @@ import OutreachContactDetails, { OutreachPhoneSummary } from "./OutreachContactD
 import OutreachBriefing from "./OutreachBriefing";
 import OutreachDonorBriefing from "./OutreachDonorBriefing";
 import OutreachCardBriefing from "./OutreachCardBriefing";
+import OutreachRecentHistory from "./OutreachRecentHistory";
 import { outreachBriefings } from "@/utils/outreachBriefing";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
@@ -1894,6 +1895,7 @@ export default function ProjectOutreachPanel({
                             {task?.removed ? "Removed" : task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
                           </span>
                         </div>
+                        {callerMode && task && <OutreachRecentHistory task={task} today={saved.today} practice={!!practice} showHistory={historyEvents.length > 0} />}
                         {callerMode && task && (inlineOpen || inlinePreview || previewUserId || (ownTask && saved.canRecord && !noActionNeeded(task))) &&
                           <section data-outreach-toolbar className={styles.inlineActivities}
                             aria-label={`${inlineOpen || inlinePreview ? "Current" : "Choose"} outreach activity for ${task.name}`}>
@@ -2046,7 +2048,7 @@ export default function ProjectOutreachPanel({
                           </section>}
                         </div>}
                         {historyEvents.length > 0 && (
-                          <details open={callerMode && status === "nxt" ? true : undefined}>
+                          <details data-outreach-history className={styles.fullOutreachHistory} open={callerMode && status === "nxt" ? true : undefined}>
                             <summary>
                               {historyEvents.length} recorded outcome(s)
                             </summary>

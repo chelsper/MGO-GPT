@@ -98,6 +98,9 @@ it("saves on the same card without losing the open-work filter, then offers an e
   record(); fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
   const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
   expect(confirmation).toHaveFocus();
+  const recent = card().getByRole("region", { name: "Recent outreach" });
+  expect(within(recent).getByText("Reached")).toBeVisible();
+  expect(within(recent).getByText(/Saved in app only/)).toBeVisible();
   expect(screen.getByRole("article", { name: "Fictional Avery" })).toBe(original);
   expect(screen.getByLabelText("Status")).toHaveValue("open");
   expect(posts.map(body => body.operation)).toEqual(["record"]);

@@ -336,6 +336,15 @@
 .practiceNotice p { line-height: 1.6; }
 .practiceNotice button { min-height: 44px; padding: 10px 16px; border: 1px solid #9c7126; border-radius: 8px; background: white; color: #624713; font: inherit; cursor: pointer; }
 .savedCard { background: #edf6f1; border-radius: 9px; padding: 12px 16px; margin: 12px 0; }
+.recentOutreach { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); }
+.recentOutreach .heading { margin-bottom: 8px; gap: 6px 12px; }
+.recentOutreach h4 { margin: 0; font-size: 16px; }
+.recentOutreachList { margin: 8px 0; padding: 0; list-style: none; }
+.recentOutreachList li { padding: 6px 0; line-height: 1.5; }
+.recentOutreachList small { display: block; }
+.recentHistoryFooter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.nextFollowUp { color: var(--green); }
+.fullOutreachHistory { scroll-margin-top: calc(var(--outreach-header-height, 0px) + 190px); }
 .identity {
   justify-content: flex-start;
   flex-wrap: nowrap;
