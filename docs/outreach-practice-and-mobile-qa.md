@@ -14,6 +14,13 @@ list still contains real records and its NXT submission controls remain live.
 Practice does not change access, assignments, portfolios, NXT data or app history.
 Calls, copy controls and NXT profile links are unavailable in practice.
 
+For **No answer** or **Left voicemail**, choose when to try again, review the
+short editable note and confirm it is accurate, then save. The assignment stays
+open for follow-up. **More options: call date or finish outreach** keeps backdating
+and explicit completion available without adding steps to a routine missed call.
+Changing an outcome never saves anything and requires confirmation again. Edited
+notes are preserved, including when switching between activities.
+
 On mobile, each assigned person's activity bar stays within that person's card
 while scrolling. When a form is open, **Go to open activity** returns to it without
 replacing the draft or submitting anything. The person's name remains on the bar.
@@ -39,3 +46,10 @@ Browser results are viewport checks in Chromium, not proof of behavior in iOS
 Safari. Before broad rollout, spot-check the sticky bar with a long donor name,
 the mobile keyboard and increased text size on an actual phone. Keep live NXT
 acceptance separate and use an explicitly approved record and operation.
+
+The mandatory browser checks exercise both quick-retry outcomes on desktop and
+mobile: no automatic save, required date and confirmation, correct notes and
+follow-up state, app-only versus NXT submission, next-person navigation, and the
+same paths in practice with no network requests. Component tests also cover edited
+or cleared notes, explicit completion, backdating, canceled discard and rejected
+saves retaining the draft.

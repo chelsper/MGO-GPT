@@ -124,6 +124,28 @@ try{
     await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Next-person focus');
     await finish('local-follow-up-next-person',width);
 
+    for(const outcome of ['no_answer','voicemail']){
+      await load(width);await click('Record outreach');
+      await clickNode(`${first}.querySelector('input[value="${outcome}"]')`);
+      const note=outcome==='no_answer'?'Called; no answer.':'Called; left voicemail.';
+      await check(`${first}.querySelector('form textarea').value===${JSON.stringify(note)}`,'Retry note not filled');
+      await check(`${first}.querySelector('form select').value==='follow_up'&&!${first}.querySelector('form select').checkVisibility()`,'Retry completion options not tucked away');
+      await check(`${first}.innerText.includes('This person will stay on your follow-up list')`,'Retry status unclear');
+      await check(`${button('Save outcome only')}.disabled`,'Retry saved without date and confirmation');
+      assert.deepEqual(await ops(),[]);
+      await click('Tomorrow');
+      await check(`${button('Save outcome only')}.disabled`,'Retry saved without confirmation');
+      await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+      await shot(`quick-retry-${outcome}-${width}`);
+      await click(outcome==='no_answer'?'Save outcome only':'Save & submit NXT action');await confirmation();
+      assert.deepEqual(await ops(),outcome==='no_answer'?['record']:['record','submit']);
+      await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events.length===1`,'Missed call did not stay open or recorded twice');
+      await check(`window.fixture.state.tasks[0].events[0].result.outcome===${JSON.stringify(outcome)}&&window.fixture.state.tasks[0].events[0].result.notes===${JSON.stringify(note)}`,'Saved retry differs from reviewed outcome');
+      await check(`${first}.innerText.includes('Due 2026-12-04')&&${first}.innerText.includes('Follow-up needed')`,'Saved card does not show the next follow-up');
+      await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Retry next-person focus');
+      await finish('quick-retry-'+outcome,width);
+    }
+
     await load(width);await prepare();
     await evaluate(`(()=>{const b=${button('Save & submit NXT action')};b.click();b.click();})()`);await confirmation();
     assert.deepEqual(await ops(),['record','submit']);
@@ -226,6 +248,17 @@ try{
     assert.deepEqual(await evaluate('window.fixture.requests'),[]);
     await check(`!document.querySelector('article').innerText.includes('1 recorded outcome(s)')`,'Practice decision created action');
     await finish('practice-no-action-zero-network',width);
+    for(const outcome of ['no_answer','voicemail']){
+      await click('Restart practice','document');await waitFor(`!!${button('Record outreach')}`);
+      await click('Record outreach');await clickNode(`${first}.querySelector('input[value="${outcome}"]')`);
+      await check(`${first}.querySelector('form textarea').value.includes(${JSON.stringify(outcome==='no_answer'?'no answer':'left voicemail')})`,'Practice retry note missing');
+      await click('Tomorrow');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+      const retryDate=await evaluate(`${button('Tomorrow')}.title`);
+      await click(outcome==='no_answer'?'Save practice outcome only':'Save & simulate NXT submission');await confirmation();
+      await check(`${first}.innerText.includes('Follow-up needed')&&${first}.innerText.includes(${JSON.stringify('Due ' + retryDate)})`,'Practice missed call completed the assignment');
+      assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice retry used live transport');
+      await finish('practice-quick-retry-'+outcome+'-zero-network',width);
+    }
   }
 
   for(const width of [390,320]){
@@ -256,7 +289,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,30,'Incomplete browser scenario suite');
+  assert.equal(results.length,38,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

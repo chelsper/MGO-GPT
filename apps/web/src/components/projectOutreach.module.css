@@ -105,6 +105,9 @@
   min-height: 96px;
   resize: vertical;
 }
+.panel textarea.retryNotes {
+  min-height: 64px;
+}
 .contactDetails {
   margin: 16px 0;
 }

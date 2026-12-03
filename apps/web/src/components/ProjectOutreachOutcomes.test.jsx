@@ -24,7 +24,7 @@ async function open() {
 const select = name => fireEvent.click(screen.getByRole("radio", {name, exact:true}));
 const save = () => screen.getByRole("button", {name:"Save outcome only",exact:true});
 
-it.each(["Reached", "Left voicemail", "No answer", "Follow-up needed", "Declined", "Contact issue"])("selects %s without recording or changing the next step", async name => {
+it.each(["Reached", "Left voicemail", "No answer", "Follow-up needed", "Declined", "Contact issue"])("selects %s without recording or picking a retry date", async name => {
   await open();
   const group = screen.getByRole("group", {name:"What happened?"});
   expect(within(group).getAllByRole("radio")).toHaveLength(6);
@@ -34,12 +34,12 @@ it.each(["Reached", "Left voicemail", "No answer", "Follow-up needed", "Declined
   expect(screen.getByRole("radio", {name,exact:true})).toBeChecked();
   expect(screen.getByLabelText("Next step")).toHaveValue("follow_up");
   expect(screen.getByLabelText("Follow-up date")).toHaveValue("");
-  expect(screen.getByLabelText("Notes")).toHaveValue("");
+  expect(screen.getByLabelText("Notes")).toHaveValue({"No answer":"Called; no answer.","Left voicemail":"Called; left voicemail."}[name] || "");
   expect(screen.getByLabelText(/I confirm this records/)).not.toBeChecked();
   expect(save()).toBeDisabled();
   expect(requests).toEqual([]);
 });
-it("switches the selected outcome without clearing notes, date, confirmation or explicit completion", async () => {
+it("preserves edited notes and the retry date, but requires confirmation again and keeps a new unsuccessful attempt open", async () => {
   await open();
   select("Reached");
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Actual fictional notes"}});
@@ -48,12 +48,86 @@ it("switches the selected outcome without clearing notes, date, confirmation or 
   select("Left voicemail");
   expect(screen.getByRole("radio", {name:"Reached",exact:true})).not.toBeChecked();
   expect(screen.getByLabelText("Follow-up date")).toHaveValue("2026-11-21");
+  expect(screen.getByLabelText(/I confirm this records/)).not.toBeChecked();
+  fireEvent.click(screen.getByText("More options: call date or finish outreach"));
   fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
+  expect(screen.getByText(/You chose to finish outreach/)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   select("No answer");
-  expect(screen.getByLabelText("Next step")).toHaveValue("complete");
+  expect(screen.getByLabelText("Next step")).toHaveValue("follow_up");
+  expect(screen.getByLabelText("Follow-up date")).toHaveValue("");
   expect(screen.getByLabelText("Notes")).toHaveValue("Actual fictional notes");
-  expect(screen.getByLabelText(/I confirm this records/)).toBeChecked();
-  expect(screen.queryByRole("button", {name:"Tomorrow",exact:true})).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/I confirm this records/)).not.toBeChecked();
+  expect(screen.getByRole("button", {name:"Tomorrow",exact:true})).toBeInTheDocument();
+  expect(requests).toEqual([]);
+});
+it("updates only untouched suggested notes when the outcome changes", async () => {
+  await open();
+  select("No answer");
+  expect(screen.getByLabelText("Notes")).toHaveValue("Called; no answer.");
+  expect(screen.getByLabelText("Next step")).not.toBeVisible();
+  expect(screen.getByLabelText("Interaction date")).not.toBeVisible();
+  expect(screen.getByText(/This person will stay on your follow-up list/)).toBeInTheDocument();
+  select("Left voicemail");
+  expect(screen.getByLabelText("Notes")).toHaveValue("Called; left voicemail.");
+  select("Reached");
+  expect(screen.getByLabelText("Notes")).toHaveValue("");
+  expect(screen.getByLabelText("Next step")).toBeVisible();
+  expect(requests).toEqual([]);
+});
+it.each(["My own note", ""])("does not replace a staff-edited note (%j), even across activity choices", async notes => {
+  await open();
+  select("No answer");
+  fireEvent.change(screen.getByLabelText("Notes"), {target:{value:notes}});
+  fireEvent.click(screen.getByRole("button", {name:"Tomorrow",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Change activity"}));
+  fireEvent.click(screen.getByRole("button", {name:"Record outreach",exact:true}));
+  select("Left voicemail");
+  expect(screen.getByLabelText("Notes")).toHaveValue(notes);
+  expect(screen.getByLabelText("Follow-up date")).toHaveValue("2026-11-21");
+  select("Reached");
+  expect(screen.getByLabelText("Notes")).toHaveValue(notes);
+  expect(requests).toEqual([]);
+});
+it.each([["No answer","no_answer","Called; no answer."],["Left voicemail","voicemail","Called; left voicemail."]])(
+  "saves %s only after a valid retry date and explicit confirmation, retaining the draft on failure", async (name, outcome, notes) => {
+    await open();
+    select(name);
+    fireEvent.click(screen.getByLabelText(/I confirm this records/));
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Follow-up date"), {target:{value:"2026-11-19"}});
+    expect(save()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", {name:"Tomorrow",exact:true}));
+    expect(save()).toBeEnabled();
+    expect(requests).toEqual([]);
+    fireEvent.click(save());
+    await screen.findByRole("alert");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({operation:"record",result:{outcome,notes,stage:"follow_up",nextDate:"2026-11-21",outcomeConfirmed:true}});
+    expect(screen.getByLabelText("Notes")).toHaveValue(notes);
+    expect(screen.getByLabelText("Follow-up date")).toHaveValue("2026-11-21");
+  });
+it("keeps explicit completion and backdating available without silently completing a missed call", async () => {
+  await open();
+  select("Left voicemail");
+  fireEvent.click(screen.getByText("More options: call date or finish outreach"));
+  expect(screen.getByLabelText("Interaction date")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Interaction date"), {target:{value:"2026-11-19"}});
+  fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
+  expect(screen.queryByLabelText("Follow-up date")).not.toBeInTheDocument();
+  expect(save()).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
+  fireEvent.click(save());
+  await screen.findByRole("alert");
+  expect(requests[0].result).toMatchObject({outcome:"voicemail",stage:"complete",nextDate:"",actionDate:"2026-11-19"});
+});
+it("requires confirmation before discarding an untouched quick-retry draft", async () => {
+  await open();
+  select("No answer");
+  const confirm = vi.spyOn(window,"confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("button", {name:"Cancel",exact:true}));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("Notes")).toHaveValue("Called; no answer.");
   expect(requests).toEqual([]);
 });
 it("fills editable dates from JU's loaded date rather than a backdated interaction", async () => {
@@ -68,7 +142,7 @@ it("fills editable dates from JU's loaded date rather than a backdated interacti
   expect(screen.getByRole("button", {name:"Tomorrow",exact:true})).toHaveAttribute("aria-pressed","false");
   fireEvent.change(screen.getByLabelText("Follow-up date"), {target:{value:"2027-01-15"}});
   expect(screen.getByRole("button", {name:"Next week",exact:true})).toHaveAttribute("aria-pressed","false");
-  expect(screen.getByText(/2026-12-31, the JU date/)).toBeInTheDocument();
+  expect(screen.getByText("Tomorrow and Next week are based on 2026-12-31.")).toBeInTheDocument();
   expect(requests).toEqual([]);
 });
 it.each(["available", "missing", "rejected"])("Choose date focuses the editable date when the native picker is %s", async mode => {
@@ -90,6 +164,8 @@ it("requires an outcome, notes, date and contact confirmation before either save
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
   expect(save()).toBeDisabled();
   select("Reached");
+  expect(save()).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
   expect(save()).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:" "}});
   expect(save()).toBeDisabled();
