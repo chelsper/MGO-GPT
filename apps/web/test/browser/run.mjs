@@ -35,10 +35,13 @@ try{
   profile=await mkdtemp(path.join(tmpdir(),'ju-browser-'));
   chrome=spawn(executable,['--headless=new','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
     '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--disable-background-networking',
-    '--disable-sync','--disable-extensions','--disable-component-update','about:blank'],{stdio:'ignore'});
+    '--disable-sync','--disable-extensions','--disable-component-update','about:blank'],{stdio:['ignore','ignore','pipe']});
+  let chromeError='';
+  chrome.stderr.on('data',chunk=>{chromeError=(chromeError+chunk.toString()).slice(-6000);});
+  chrome.on('error',error=>{chromeError=error.message;});
   let debugPort;
   for(let i=0;i<100;i++){debugPort=await readFile(path.join(profile,'DevToolsActivePort'),'utf8').then(v=>v.split('\n')[0]).catch(()=>null);if(debugPort)break;await pause(100);}
-  assert(debugPort,'Chrome did not start');
+  assert(debugPort,`Chrome did not start (exit ${chrome.exitCode}): ${chromeError}`);
   const debugOrigin='http://127.0.0.1:'+debugPort;
   let targets;
   for(let i=0;i<100;i++){targets=await fetch(debugOrigin+'/json/list').then(r=>r.json()).catch(()=>null);if(targets?.some(t=>t.type==='page'))break;await pause(100);}
