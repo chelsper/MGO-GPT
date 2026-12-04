@@ -1138,6 +1138,43 @@ export default async function ensureAppSchema() {
       ADD COLUMN IF NOT EXISTS next_action_completed_at TIMESTAMPTZ
     `;
 
+    // Created before pending_actions, which references it; an empty database
+    // cannot be initialized in the other order.
+    await sql`
+      CREATE TABLE IF NOT EXISTS prospect_opportunities (
+        id BIGSERIAL PRIMARY KEY,
+        prospect_id BIGINT REFERENCES prospects(id) ON DELETE CASCADE,
+        constituent_id BIGINT REFERENCES constituents(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        current_stage TEXT NOT NULL,
+        estimated_amount NUMERIC,
+        latest_notes TEXT,
+        last_submission_id BIGINT REFERENCES submissions(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    // Likewise referenced by pending_actions columns added below.
+    await sql`
+      CREATE TABLE IF NOT EXISTS discussion_items (
+        id BIGSERIAL PRIMARY KEY,
+        owner_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        assigned_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        prospect_id BIGINT REFERENCES prospects(id) ON DELETE CASCADE,
+        constituent_id BIGINT REFERENCES constituents(id) ON DELETE SET NULL,
+        prospect_opportunity_id BIGINT REFERENCES prospect_opportunities(id) ON DELETE SET NULL,
+        initiative_name TEXT,
+        subject TEXT NOT NULL,
+        body TEXT,
+        due_date DATE,
+        status TEXT NOT NULL DEFAULT 'Open',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
     await sql`
       CREATE TABLE IF NOT EXISTS pending_actions (
         id BIGSERIAL PRIMARY KEY,
@@ -1296,21 +1333,6 @@ export default async function ensureAppSchema() {
           ON nxt_create_receipts (owner_user_id, kind, constituent_id)
           WHERE state IN ('processing', 'review', 'created');
       END $nxt_create_receipts_schema$
-    `;
-
-    await sql`
-      CREATE TABLE IF NOT EXISTS prospect_opportunities (
-        id BIGSERIAL PRIMARY KEY,
-        prospect_id BIGINT REFERENCES prospects(id) ON DELETE CASCADE,
-        constituent_id BIGINT REFERENCES constituents(id) ON DELETE SET NULL,
-        title TEXT NOT NULL,
-        current_stage TEXT NOT NULL,
-        estimated_amount NUMERIC,
-        latest_notes TEXT,
-        last_submission_id BIGINT REFERENCES submissions(id) ON DELETE SET NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
     `;
 
     await sql`
@@ -1564,25 +1586,6 @@ export default async function ensureAppSchema() {
     await sql`
       ALTER TABLE prospect_updates
       ADD COLUMN IF NOT EXISTS entered_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL
-    `;
-
-    await sql`
-      CREATE TABLE IF NOT EXISTS discussion_items (
-        id BIGSERIAL PRIMARY KEY,
-        owner_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        created_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
-        assigned_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
-        prospect_id BIGINT REFERENCES prospects(id) ON DELETE CASCADE,
-        constituent_id BIGINT REFERENCES constituents(id) ON DELETE SET NULL,
-        prospect_opportunity_id BIGINT REFERENCES prospect_opportunities(id) ON DELETE SET NULL,
-        initiative_name TEXT,
-        subject TEXT NOT NULL,
-        body TEXT,
-        due_date DATE,
-        status TEXT NOT NULL DEFAULT 'Open',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
     `;
 
     await sql`

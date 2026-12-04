@@ -37,6 +37,8 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
     'import.meta.env.VITE_GIT_COMMIT_SHA': JSON.stringify(
       process.env.VERCEL_GIT_COMMIT_SHA || process.env.VITE_GIT_COMMIT_SHA || '',
     ),
+    // Vercel sets VERCEL=1 in its builds; used to skip Vercel-only client scripts.
+    'import.meta.env.VITE_ON_VERCEL': JSON.stringify(process.env.VERCEL ? '1' : ''),
   },
   optimizeDeps: {
     // Explicitly include fast-glob, since it gets dynamically imported and we
@@ -104,7 +106,8 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
     target: 'esnext',
     rollupOptions: isSsrBuild
       ? {
-          // Ensure Vercel SSR uses the custom Hono server entrypoint.
+          // Ensure the SSR build (Vercel and the Node server in server.mjs)
+          // uses the custom Hono server entrypoint.
           input: './__create/index.ts',
           onwarn(warning, warn) {
             if (isBenignSourcemapResolutionWarning(warning)) {

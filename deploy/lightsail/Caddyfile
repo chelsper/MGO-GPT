@@ -1,0 +1,6 @@
+# SITE_ADDRESS is a domain name (Caddy then obtains and renews a certificate
+# automatically) or ":80" for plain HTTP while testing.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

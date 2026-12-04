@@ -118,7 +118,10 @@ async function getAuthConfig() {
 
     const Okta = oktaProviderModule.default;
 
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    // DATABASE_DRIVER=pg: standard PostgreSQL pool instead of Neon's (see sql.js).
+    const PoolClass =
+      process.env.DATABASE_DRIVER === "pg" ? (await import("pg")).default.Pool : Pool;
+    const pool = new PoolClass({ connectionString: process.env.DATABASE_URL });
     globalThis.__mgoAuthPool = pool;
     await ensureAppSchema();
     const adapter = NeonAdapter(pool);

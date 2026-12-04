@@ -273,7 +273,8 @@ function ClientDocumentIntegrations({ isMobile }: { isMobile: boolean }) {
   return (
     <>
       <Toaster position={isMobile ? 'top-center' : 'bottom-right'} />
-      <Analytics />
+      {/* The analytics script is only served by Vercel; skip it on other hosts. */}
+      {import.meta.env.VITE_ON_VERCEL ? <Analytics /> : null}
       <script src="https://kit.fontawesome.com/2c15cc0cc7.js" crossOrigin="anonymous" async />
     </>
   );
