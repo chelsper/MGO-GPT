@@ -10,6 +10,10 @@ production deployment and must not hold production donor data or credentials.
 | `db` | PostgreSQL 17, data in the `pgdata` Docker volume, not reachable from outside |
 | `caddy` | Listens on 80/443, obtains a certificate for `SITE_ADDRESS`, proxies to `app` |
 
+For a step-by-step Lightsail walkthrough (instance, firewall, DNS, secrets,
+verification, backup, troubleshooting) see
+[`docs/lightsail-poc-deployment.md`](../../docs/lightsail-poc-deployment.md).
+
 ## How it differs from production
 
 - **Database driver.** `DATABASE_DRIVER=pg` makes the app use a standard
