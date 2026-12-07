@@ -16,6 +16,7 @@ import OpportunityEditor from "./OpportunityEditor";
 import { pipelineExportCsv } from "@/utils/pipelineExport";
 import OpportunityInstallmentEditor from "@/components/OpportunityInstallmentEditor";
 import FundingSummary from "./FundingSummary";
+import NxtRefresh from "./NxtRefresh";
 
 const PAGE_SIZE = 25;
 const money = (value) => value === null ? "Not recorded" : new Intl.NumberFormat("en-US", {
@@ -44,6 +45,7 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
   const [editor, setEditor] = useState(null);
   const [installmentId, setInstallmentId] = useState(null);
   const [message, setMessage] = useState("");
+  const [nxtRefreshing, setNxtRefreshing] = useState(false);
   const allRows = report.opportunities;
   const rows = selectPipelineRows(allRows, { year, view, search, owner, stage, status, sort });
   const totals = pipelineTotals(rows);
@@ -74,9 +76,10 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
   return <>
     <SharedReportHeader activeReportKey={PIPELINE_REPORT_KEY} eyebrow="Organization-wide report"
       title={report.title || "Opportunity Pipeline"}
-      description="Every saved app opportunity, across workspaces. Explore the expected fiscal year without waiting for a new NXT pull."
-      action={<div className={styles.actions}><button className={styles.button} onClick={exportRows} disabled={!rows.length}>Export CSV ({rows.length})</button><button className={styles.button} onClick={reload} disabled={refreshing}><RefreshCw size={16} aria-hidden="true" />{refreshing ? "Reloading..." : "Reload saved data"}</button></div>} />
+      description="Explore opportunities across workspaces and fiscal years, with changed and newly discovered opportunities from your latest completed NXT refresh."
+      action={<div className={styles.actions}><button className={styles.button} onClick={exportRows} disabled={!rows.length}>Export CSV ({rows.length})</button><button className={styles.button} onClick={reload} disabled={refreshing || nxtRefreshing}><RefreshCw size={16} aria-hidden="true" />{refreshing ? "Reloading..." : "Reload saved data"}</button></div>} />
     <nav className={styles.actions} aria-label="Pipeline reports"><a className={styles.button} href="/reports/opportunity-pipeline" aria-current="page">Opportunities</a><a className={styles.button} href="/reports/opportunity-pipeline/lifecycle">Prospect Lifecycle</a></nav>
+    <NxtRefresh source={report.nxtSource} canRefresh={report.canRefreshNxt} disabled={Boolean(editor || installmentId)} onChanged={onChanged} onRunningChange={setNxtRefreshing} />
     {message && <p className={styles.notice} role="status">{message}</p>}
     {installmentId && <OpportunityInstallmentEditor opportunityId={installmentId} onClose={() => setInstallmentId(null)} onSaved={async () => { setMessage("Annual installment saved in the app. NXT is unchanged."); await onChanged(); }} />}
     {editor && <OpportunityEditor row={editor.row} operation={editor.operation} onClose={() => setEditor(null)} onSaved={async result => { if (result.message) setMessage(result.message); await onChanged(); }} />}
@@ -122,22 +125,22 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
       {visibleRows.length === 0 ? <div className={styles.empty}><h3>No opportunities in this view</h3><p>Try another fiscal year, clear a filter, or check Needs FY / review for opportunities without an expected date.</p></div> : <div className={styles.tableScroll}><table>
         <caption className={styles.srOnly}>Saved opportunities with constituent, fundraiser, stage, ask amount, and expected date</caption>
         <thead><tr><th scope="col">Constituent / opportunity</th><th scope="col">Fundraiser</th><th scope="col">{view === "active" ? "Stage" : "Outcome / stage"}</th><th scope="col">Ask amount</th><th scope="col">Expected date</th><th scope="col"><span className={styles.srOnly}>Details</span></th></tr></thead>
-        <tbody>{visibleRows.map((row) => <PipelineRow key={row.id} row={row} view={view} expanded={expanded === row.id} toggle={() => setExpanded(expanded === row.id ? null : row.id)} edit={operation => setEditor({ row, operation })} plan={report.canManageForecast ? () => setInstallmentId(row.id) : null} reloadKey={report.loadedAt} />)}</tbody>
+        <tbody>{visibleRows.map((row) => <PipelineRow key={row.id} row={row} view={view} expanded={expanded === row.id} toggle={() => setExpanded(expanded === row.id ? null : row.id)} edit={operation => setEditor({ row, operation })} plan={report.canManageForecast ? () => setInstallmentId(row.id) : null} reloadKey={report.loadedAt} disabled={nxtRefreshing} />)}</tbody>
       </table></div>}
       {pages > 1 && <div className={styles.pagination}><button className={styles.button} disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setExpanded(null); }}>Previous page</button><span aria-live="polite">Page {currentPage} of {pages}</span><button className={styles.button} disabled={currentPage >= pages} onClick={() => { setPage(currentPage + 1); setExpanded(null); }}>Next page</button></div>}
     </section>
 
-    <p className={styles.source}>Saved app opportunities only; opportunities that exist only in NXT are not included. Fiscal year follows each opportunity&apos;s expected date, not the prospect&apos;s legacy FY label.</p>
+    <p className={styles.source}>{report.nxtSource?.publishedAt ? "Saved app opportunities plus the last complete NXT report refresh. Newly discovered opportunities are read-only until linked in Top Prospects." : "Showing saved app opportunities until the first NXT refresh completes."} Fiscal year follows each opportunity&apos;s expected date, not the prospect&apos;s legacy FY label.</p>
     <details className={styles.method}><summary>Report definitions and saved-data details</summary><p>All open stages are included. Closed and archived records stay separate; if their expected date is missing, their recorded close date is used and labeled. No date is inferred for an open opportunity.</p><p>Explicit shared or NXT opportunity identities count once, using the most recently saved version. {report.copiesCollapsed} extra workspace copies were combined. Fundraiser filters include joint owners; adding separate fundraiser subtotals can therefore double count joint asks.</p><p>Past fiscal years show the current saved status of those opportunities, not a point-in-time historical snapshot. Reopening this report does not synchronize NXT. Reload saved data reads the app database only.</p><p>Loaded {report.loadedAt ? new Date(report.loadedAt).toLocaleString("en-US") : "just now"}. Individual NXT check dates are in row details.</p></details>
   </>;
 }
 
-function PipelineRow({ row, view, expanded, toggle, edit, plan, reloadKey }) {
+function PipelineRow({ row, view, expanded, toggle, edit, plan, reloadKey, disabled }) {
   const nxtHref = row.constituentId ? buildBlackbaudConstituentProfileUrl(row.constituentId) : "";
   return <>
     <tr>
-      <td><strong>{row.constituentName}</strong><span className={styles.secondary}>{row.title}</span>{row.pendingChange && <span className={styles.secondary}>Awaiting NXT verification</span>}</td>
-      <td>{row.fundraisers.map((user) => user.name).join(", ") || "Unassigned"}</td>
+      <td><strong>{row.constituentName}</strong><span className={styles.secondary}>{row.title}</span>{row.sourceOnly && <span className={styles.secondary}>Discovered in NXT</span>}{row.sourceWarning && <span className={styles.secondary}>{row.sourceWarning}</span>}{row.pendingChange && <span className={styles.secondary}>Awaiting NXT verification</span>}</td>
+      <td>{row.fundraisers.map((user) => user.name).join(", ") || (row.fundraisersUnknown ? "Not returned by NXT" : "Unassigned")}</td>
       <td>{view !== "active" && <span className={styles.outcome}>{row.status}</span>}<span>{row.stage}</span></td>
       <td className={styles.amount}>{money(row.amount)}</td>
       <td>{date(row.expectedDate)}{row.yearBasis === "closed" && <span className={styles.secondary}>FY from close date: {date(row.closedDate)}</span>}</td>
@@ -149,13 +152,14 @@ function PipelineRow({ row, view, expanded, toggle, edit, plan, reloadKey }) {
         {row.status !== "Active" && <div><dt>Closed date</dt><dd>{date(row.closedDate)}</dd></div>}
         <div><dt>Workspace records</dt><dd>{row.copyCount} {row.copyCount > 1 ? "copies counted once" : "record"}</dd></div></dl>
       {nxtHref && <a href={nxtHref} target="_blank" rel="noreferrer">Open constituent in NXT</a>}
-      {!row.identityConflict && <FundingSummary row={row} reloadKey={reloadKey} />}
-      {plan && row.nxtOpportunityId && !row.identityConflict && <div className={styles.actions}><button className={styles.button} onClick={plan}>Annual installment / FY goal</button></div>}
+      {row.sourceOnly && <p>This NXT opportunity is not linked to an app portfolio yet. Link it in Top Prospects before editing, funding it, or adding an annual installment here.</p>}
+      {!row.identityConflict && !row.sourceOnly && <FundingSummary row={row} reloadKey={reloadKey} />}
+      {plan && row.nxtOpportunityId && !row.identityConflict && !row.sourceOnly && <div className={styles.actions}><button className={styles.button} disabled={disabled} onClick={plan}>Annual installment / FY goal</button></div>}
       {(row.canEdit || row.canArchive) && (row.nxtOpportunityId ? <div className={styles.actions}>
-        {row.pendingChange ? <button className={styles.button} onClick={() => edit("edit")}>Check sync status</button> : <>
-          {row.canEdit && <button className={styles.button} onClick={() => edit("edit")}>Edit opportunity</button>}
-          {row.canEdit && row.status === "Active" && <button className={styles.primary} onClick={() => edit("fund")}>Mark funded</button>}
-          {row.canArchive && row.status !== "Archived" && <button className={styles.button} onClick={() => edit("archive")}>Archive opportunity</button>}
+        {row.pendingChange ? <button className={styles.button} disabled={disabled} onClick={() => edit("edit")}>Check sync status</button> : <>
+          {row.canEdit && <button className={styles.button} disabled={disabled} onClick={() => edit("edit")}>Edit opportunity</button>}
+          {row.canEdit && row.status === "Active" && <button className={styles.primary} disabled={disabled} onClick={() => edit("fund")}>Mark funded</button>}
+          {row.canArchive && row.status !== "Archived" && <button className={styles.button} disabled={disabled} onClick={() => edit("archive")}>Archive opportunity</button>}
         </>}
       </div> : <p className={styles.source}>Not linked to NXT. Link this opportunity in Top Prospects before editing here; this report never creates duplicate opportunities.</p>)}
     </div></td></tr>}

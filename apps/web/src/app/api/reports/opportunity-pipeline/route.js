@@ -5,6 +5,9 @@ import { getReportAccessForUser } from "@/app/api/utils/reportAccess";
 import sql from "@/app/api/utils/sql";
 import { buildPipelineReport, PIPELINE_REPORT_KEY } from "@/utils/pipelineReport";
 import { canManageWorkspaceRole } from "@/utils/workspaceRoles";
+import { readPipelineNxtSource } from "@/app/api/utils/pipelineNxtSourceStore";
+import { pipelineNxtStatus } from "@/app/api/utils/pipelineNxtSource";
+import { mergePipelineNxtSnapshot } from "@/utils/pipelineNxtSnapshot";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -37,8 +40,12 @@ export async function GET() {
       LIMIT ${PIPELINE_ROW_LIMIT + 1}
     `;
     if (rows.length > PIPELINE_ROW_LIMIT) return Response.json({ error: "This pipeline exceeds the supported report size. Ask an administrator to enable a larger paged report; no partial totals are shown." }, { status: 422, headers });
-    const users = rows.length ? await sql`SELECT id, name FROM users ORDER BY id` : [];
-    return Response.json({ ...buildPipelineReport(rows, users, new Date(), user), canManageForecast: canManageWorkspaceRole(user.role), title: access.title || "Opportunity Pipeline" }, { headers });
+    const snapshot = await readPipelineNxtSource();
+    const users = rows.length || snapshot.published_at ? await sql`SELECT id, name, blackbaud_constituent_id FROM users ORDER BY id` : [];
+    const report = mergePipelineNxtSnapshot(buildPipelineReport(rows, users, new Date(), user), snapshot, users);
+    if (report.opportunities.length > PIPELINE_ROW_LIMIT) return Response.json({ error: "The combined pipeline exceeds the supported report size. No partial totals are shown." }, { status: 422, headers });
+    return Response.json({ ...report, nxtSource: pipelineNxtStatus(snapshot, user.id),
+      canRefreshNxt: canManageWorkspaceRole(user.role), canManageForecast: canManageWorkspaceRole(user.role), title: access.title || "Opportunity Pipeline" }, { headers });
   } catch {
     console.error("Opportunity pipeline read failed");
     return Response.json({ error: "The saved pipeline could not be loaded. Please try again." }, { status: 500, headers });

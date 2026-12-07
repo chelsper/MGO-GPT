@@ -102,6 +102,30 @@ try{
   }
   await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?pipeline=1'});
+    await waitFor(`!!${button('Refresh from NXT','document')}`);
+    await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Pipeline must not pull NXT on page load');
+    await click('Refresh from NXT','document');
+    await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await check(`document.body.innerText.includes('Fictional updated opportunity')&&document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('$5,000.00')`,'Pipeline did not show changes and discoveries');
+    await check(`JSON.stringify(window.fixture.requests.filter(r=>r.body).map(r=>r.body.action))==='["start","continue"]'`,'Unexpected pipeline refresh calls');
+    await click('Show details for Fictional newly discovered opportunity','document');
+    await check(`!${button('Mark funded','document')}&&!${button('Annual installment / FY goal','document')}`,'Discovered source rows must not enable unlinked writes');
+    await shot(`pipeline-nxt-${width}`);await finish('pipeline NXT refresh and new discoveries',width);
+    await call('Page.navigate',{url:origin+'/?pipeline=1'});
+    await waitFor(`!!${button('Refresh from NXT','document')}`);
+    await click('Refresh from NXT','document');await click('Pause after this batch','document');
+    await waitFor(`!!${button('Resume NXT refresh','document')}`);
+    await check(`!document.body.innerText.includes('Fictional newly discovered opportunity')`,'Partial source replaced saved report');
+    await click('Resume NXT refresh','document');await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await finish('pipeline pause, preserve saved report, resume',width);
+    await call('Page.navigate',{url:origin+'/?pipeline=1&pipelineViewer=1'});
+    await waitFor(`document.body.innerText.includes('Fictional saved opportunity')`);
+    await check(`!${button('Refresh from NXT','document')}&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only viewer may not start NXT refresh');
+    await finish('pipeline viewer remains read-only',width);
+  }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
@@ -387,7 +411,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,48,'Incomplete browser scenario suite');
+  assert.equal(results.length,57,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
