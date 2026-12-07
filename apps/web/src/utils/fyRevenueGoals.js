@@ -4,6 +4,7 @@ export const FY_REVENUE_QUERY_NAME = "Gifts Eligible for Gift Tax - JUMGOGPT";
 export const REVENUE_LABEL = "Total Gifts Received Eligible for Re-Investment";
 export const PROJECTION_LABEL = "Projected Gift Re-Investment To Date";
 export const DEFAULT_PROJECTION = "set_aside";
+export const EXISTING_CASH_LABEL = "Existing Cash - Counted";
 
 export function revenueError(message, status = 400) {
   return Object.assign(new Error(message), { revenueSafe: true, status });

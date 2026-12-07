@@ -26,20 +26,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 it("shows selected annual amounts separately and adds them only to the unrestricted projection", async () => {
   render(<Page />);
-  await waitFor(() => expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("$2,850.00"));
-  expect(scope().getByText("Cash counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
+  await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
+  expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
   expect(scope().getByRole("progressbar")).not.toHaveAttribute("aria-valuetext", expect.stringContaining("$2,850.00"));
-  expect(within(screen.getByRole("region", { name: "Expected this FY" })).getByText(/Fictional Donor/)).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Opportunity forecasts" })).getByText(/Fictional Donor/)).toBeVisible();
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("preserves cash while holding the projection on forecast failure, then recovers from a saved-only reload", async () => {
   const original = fetch.getMockImplementation();
   fetch.mockImplementation(async (url, options) => url === OPP ? Response.json({ error: "Saved planning unavailable" }, { status: 503 }) : original(url, options));
   render(<Page />); await screen.findByText(/Saved planning unavailable/);
-  await waitFor(() => expect(scope().getByText("Cash counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00"));
-  expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("Not refreshed");
+  await waitFor(() => expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00"));
+  expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("Awaiting projection");
   fetch.mockImplementation(original); fireEvent.click(await screen.findByRole("button", { name: "Reload opportunity installments" }));
-  await waitFor(() => expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("$2,850.00"));
+  await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
 });
 it("rechecks saved overlaps after pledge refresh and removes held opportunity amounts from the projection", async () => {
   const original = fetch.getMockImplementation();
@@ -51,11 +51,11 @@ it("rechecks saved overlaps after pledge refresh and removes held opportunity am
     }
     return original(url, options);
   });
-  render(<Page />); await waitFor(() => expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("$2,850.00"));
+  render(<Page />); await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
   fireEvent.click(screen.getByRole("button", { name: "Refresh pledge installments" }));
   await screen.findByText("Linked pledge already counted");
-  await waitFor(() => expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("$2,600.00"));
-  expect(scope().getByText("Cash counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
+  await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,600.00"));
+  expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
 });
 it("removes a planned amount with an app-only confirmation while preserving cash and prior source totals", async () => {
   const original = fetch.getMockImplementation();
@@ -66,12 +66,12 @@ it("removes a planned amount with an app-only confirmation while preserving cash
     }
     return original(url, options);
   });
-  render(<Page />); await waitFor(() => expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("$2,850.00"));
+  render(<Page />); await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
   await waitFor(() => expect(screen.getByRole("button", { name: "Remove from projection" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Remove from projection" }));
   fireEvent.change(screen.getByLabelText("Reason for removal"), { target: { value: "Now counted elsewhere" } });
   fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
-  await waitFor(() => expect(scope().getByText("Received + expected").nextElementSibling).toHaveTextContent("$2,600.00"));
-  expect(scope().getByText("Cash counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
+  await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,600.00"));
+  expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
   expect(fetch.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(1);
 });

@@ -1,0 +1,49 @@
+import React from 'react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {MemoryRouter} from 'react-router';
+import Page from '@/app/reports/dashboards/fy-revenue-goals/page.jsx';
+import {BUDGET_CASH_GROUPS, defaultBudgetFundNames} from '@/utils/fyBudgetCash';
+import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
+
+export function revenueFixture() {
+  // No live configuration or donor records are used by this browser fixture.
+  const year = new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 6 ? 1 : 0);
+  const period = {label: `FY${String(year).slice(-2)}`, startsOn: `${year - 1}-07-01`, endsOn: `${year}-06-30`};
+  const refreshedAt = `${year - 1}-12-01T12:00:00Z`;
+  const entries = [
+    {key: 'received', label: 'Fictional received contribution', cents: 10000000, status: 'received', origin: 'manual', reason: 'Fictional separate receipt'},
+    {key: 'expected', label: 'Fictional counted contribution', cents: 20000000, status: 'expected', origin: 'manual', reason: 'Fictional planned receipt'},
+  ];
+  const savingsEntries = [
+    {key: 'operating', label: 'Fictional operating saving', cents: 1000000, category: 'operating', status: 'realized', reason: 'Fictional expense saving'},
+    {key: 'salary', label: 'Fictional salary saving', cents: 2000000, category: 'salary', status: 'expected', reason: 'Fictional expense forecast'},
+  ];
+  const base = '/api/reports/fy-revenue-goals';
+  const responses = {
+    '/api/reports/configurations': {canManage: false, configurations: [{key: 'fy-revenue-goals', title: 'FY Revenue Goals', canView: true}]},
+    [base]: {title: 'FY Revenue Goals', revision: 'revenue-one', canManage: true,
+      source: {queryId: '31074', queryName: 'Fictional eligible gifts', projection: 'set_aside', columns: {}, confirmed: true},
+      goal: {...period, cents: 650000000, salaryGoal: {cents: 85000000, fundGroup: 'impact', fundName: 'Future. Made. Impact Fund', includeReinvestment: true},
+        fixedContributions: entries, manual: {revision: 'manual-one', entries, history: [], historyCount: 0}},
+      savings: {revision: 'savings-one', period, activeFiscalYear: true, entries: savingsEntries, totals: manualSavingsTotals(savingsEntries), history: [], historyCount: 0},
+      snapshot: {receivedCents: 100000000, projectedCents: 10000000, giftCount: 10, rawRows: 10, duplicateRows: 0, refreshedAt}},
+    [`${base}/budget-cash`]: {revision: 'cash-one', canManage: true, source: {mode: 'gift', columns: {}, confirmed: true, fundNames: defaultBudgetFundNames()},
+      snapshot: {receivedCents: 90000000, giftCount: 9, rawRows: 9, duplicateRows: 0, funds: [], refreshedAt,
+        groups: BUDGET_CASH_GROUPS.map(group => ({...group, receivedCents: group.key === 'impact' ? 40000000 : group.key === 'other' ? 50000000 : 0, fundCount: 1}))}},
+    [`${base}/budget-pledges`]: {revision: 'pledge-one', canManage: true, source: {queryName: 'Fictional pledge installments', columns: {}},
+      rows: [], page: 1, pages: 1, matchedCount: 0, job: null, snapshot: {period, refreshedAt, outstandingCents: 30000000, countableCents: 30000000,
+        fundTotals: [{fundName: 'Future. Made. Impact Fund', countableCents: 20000000}, {fundName: 'Other Scholarship', countableCents: 10000000}],
+        installmentCount: 3, pledgeCount: 3, checkedPledges: 3, settledCount: 0, duplicateRows: 0, outsidePeriodRows: 0}},
+    [`${base}/opportunity-installments`]: {canManage: true, forecast: {revision: 'forecast-one', period, activeFiscalYear: true, totalCents: 5000000,
+      pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
+  };
+  window.fixture = {requests: []};
+  window.fetch = async (url, options = {}) => {
+    window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (options.method && options.method !== 'GET') throw new Error('Revenue fixture blocks all writes and refreshes');
+    if (!Object.hasOwn(responses, url)) throw new Error('Unexpected revenue fixture request');
+    return Response.json(responses[url]);
+  };
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  return <QueryClientProvider client={client}><MemoryRouter><Page /></MemoryRouter></QueryClientProvider>;
+}

@@ -111,6 +111,7 @@ export default function FYRevenueGoalsPage() {
       dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing} aria-controls="revenue-source" onClick={() => setSetup(!editing)}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>
+      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} />
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
         <div className={styles.cashHeader}><div><h2>Keep dashboard totals current</h2>
           <p>Refresh re-investment, budget-relieving cash, and pledge installments together. Manual cash entries stay unchanged. Nothing is written to NXT.</p></div>
@@ -125,7 +126,6 @@ export default function FYRevenueGoalsPage() {
         </div>}
       </section>}
       <fieldset className={styles.refreshLock} disabled={allBusy}>
-      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} />
       <OpportunityInstallmentsPanel pledgeRevision={pledgeData?.revision} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} />
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} onRefreshBlockedChange={setSavingsBlocked}
         onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
