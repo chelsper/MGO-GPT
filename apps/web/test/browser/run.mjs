@@ -102,6 +102,44 @@ try{
   }
   await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1'});
+    const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
+    const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
+    const overview=`document.querySelector('[aria-label="Fiscal year goals"]')`;
+    await waitFor(`!!${unrestricted} && ${unrestricted}.innerText.includes('$960,000.00')`);
+    await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$720,000.00')`,'Revenue headline/projection allocations changed');
+    await check(`${overview}.compareDocumentPosition(document.querySelector('[aria-label="Refresh dashboard sources"]')) & Node.DOCUMENT_POSITION_FOLLOWING`,'Goals are below maintenance controls');
+    await check(`${overview}.querySelectorAll('details[open]').length===0`,'Goal breakdowns start expanded');
+    await check(`(()=>{const amounts=[...${overview}.querySelectorAll('dd')].filter(el=>el.checkVisibility());return amounts.every(el=>{const node=el.firstChild;if(node?.nodeType!==Node.TEXT_NODE&&!el.querySelector('span'))return true;const range=document.createRange();range.selectNodeContents(node.nodeType===Node.TEXT_NODE?node:el.querySelector('span'));return range.getClientRects().length===1;});})()`,'A goal amount wraps across lines');
+    await check(`(()=>{const a=${unrestricted}.getBoundingClientRect(),b=${salary}.getBoundingClientRect();return ${width>900?'Math.abs(a.top-b.top)<1&&b.left>=a.right':'b.top>=a.bottom&&Math.abs(a.left-b.left)<1'}})()`,'Goal cards are not correctly arranged');
+    for(const label of ['Counted toward goal','Remaining to goal','Projected year-end total']){
+      await check(`${unrestricted}.innerText.includes(${JSON.stringify(label)})&&${salary}.innerText.includes(${JSON.stringify(label)})`,'Inconsistent goal labels');
+    }
+    await evaluate(`${overview}.scrollIntoView({block:'start'})`);await shot('revenue-overview-'+width);
+    const summary=`${unrestricted}.querySelector('summary')`;
+    await evaluate(`${summary}.focus()`);
+    await check(`document.activeElement===${summary}`,'Breakdown summary cannot receive keyboard focus');
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await waitFor(`${unrestricted}.querySelector('details').open`);
+    await check(`${unrestricted}.innerText.includes('Fictional counted contribution')&&${unrestricted}.innerText.includes('Opportunity forecasts')`,'Goal details missing');
+    await finish('revenue-goal-overview-and-labels',width);
+    await clickNode(summary);
+    await clickNode(`${salary}.querySelector('summary')`);
+    await check(`${salary}.innerText.includes('Gift re-investment allocated to salaries')`,'Salary allocation details inaccessible');
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Expanded salary details overflow');
+    const manual=`document.querySelector('[aria-labelledby="manual-cash-heading"]')`;
+    await check(`${manual}.querySelector('h2').textContent==='Existing Cash - Counted'`,'Manual group name incorrect');
+    await click('Add contribution',manual);
+    await check(`!!${manual}.querySelector('form select option[value="received"]')&&!!${manual}.querySelector('form select option[value="expected"]')`,'Receipt status controls removed');
+    await check(`${button('Refresh all dashboard sources','document')}.disabled`,'Manual edit does not block source refresh');
+    await click('Cancel',manual);
+    await check(`!${manual}.querySelector('form')`,'Cannot cancel manual entry');
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Manual section overflows mobile viewport');
+    await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Overview interaction caused write or refresh');
+  }
   for(const width of [1280,390]){
     await load(width);await evaluate(`${first}.scrollIntoView({block:'start'})`);
     await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
@@ -306,7 +344,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,40,'Incomplete browser scenario suite');
+  assert.equal(results.length,43,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

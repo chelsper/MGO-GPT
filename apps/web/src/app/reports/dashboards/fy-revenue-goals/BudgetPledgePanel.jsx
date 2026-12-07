@@ -71,7 +71,7 @@ export default function BudgetPledgePanel({ goalConfig, onDataChange, refreshRes
   const period = getStandingsPeriods().fiscalYear;
   const staleYear = snapshot && (snapshot.period.startsOn !== period.startsOn || snapshot.period.endsOn !== period.endsOn);
   return <section className={styles.cashPanel} aria-labelledby="budget-pledge-heading">
-    <header className={styles.cashHeader}><div><p className={styles.eyebrow}>EXPECTED THIS FISCAL YEAR</p><h2 id="budget-pledge-heading">Budget-relieving pledge installments</h2>
+    <header className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="budget-pledge-heading">Pledge installments due</h2>
       <p className={styles.help}>Query 31076 · Unpaid balances, not cash received</p></div>
       {data?.canManage && <div className={styles.cashActions}>
         {source && <button disabled={busy || automatic || unsaved || Boolean(adjustment)} onClick={() => command("refresh", { input: source })}>{job ? "Start a new pledge refresh" : "Refresh pledge installments"}</button>}

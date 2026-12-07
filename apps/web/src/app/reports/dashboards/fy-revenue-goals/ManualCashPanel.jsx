@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { revenueMoney } from "@/utils/fyRevenueGoals";
+import { EXISTING_CASH_LABEL, revenueMoney } from "@/utils/fyRevenueGoals";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { contributionReceiptStatus, manualContributionTotals, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import styles from "./revenue.module.css";
@@ -46,8 +46,8 @@ export default function ManualCashPanel({ config, canManage, onChange, onRefresh
     <thead><tr><th scope="col">Description</th><th scope="col">Receipt status</th><th scope="col">Receipt / expected date</th><th scope="col">Amount</th><th scope="col">Notes</th>{canManage && <th scope="col">Actions</th>}</tr></thead>
     <tbody>{rows(entries)}</tbody></table></div>;
   return <section className={styles.cashPanel} aria-labelledby="manual-cash-heading"><header className={styles.cashHeader}><div>
-    <p className={styles.eyebrow}>GOAL CONTRIBUTIONS · {config.label}</p><h2 id="manual-cash-heading">Manual goal contributions</h2>
-    <p className={styles.help}>Choose Received or Expected for each item. Both count toward the goal; expected amounts are not cash already received. Manual entries must be separate from all dashboard queries.</p></div>
+    <p className={styles.eyebrow}>MANUAL ENTRIES · {config.label}</p><h2 id="manual-cash-heading">{EXISTING_CASH_LABEL}</h2>
+    <p className={styles.help}>These are manually maintained contributions. Choose Received or Expected for each item. Both count toward the goal; expected amounts are not cash already received. Manual entries must be separate from all dashboard queries.</p></div>
     {canManage && <button className={styles.primary} disabled={busy || Boolean(draft)} onClick={() => begin(null)}>Add contribution</button>}</header>
     {error && <div className={styles.error} role="alert">{error} <button disabled={busy} onClick={() => submit(true)}>Reload manual entries</button></div>}
     {notice && <p role="status">{notice}</p>}

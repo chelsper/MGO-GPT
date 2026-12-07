@@ -4,6 +4,7 @@ import Panel from '@/components/ProjectOutreachPanel.jsx';
 import {report,snapshot,saved} from '../fixtures/projectOutreach.js';
 import './fixture.css';
 import Practice from '@/components/OutreachPractice.jsx';
+import {revenueFixture} from './revenue.jsx';
 const params=new URL(location.href).searchParams, scenario=params.get('scenario'), preview=params.has('preview');
 const state=structuredClone(saved);
 state.canManage=false;state.canManageAccounts=false;state.today='2026-12-03';
@@ -75,4 +76,4 @@ window.fetch=async(url,options={})=>{
   }
   throw new Error(`Unsupported fictional operation: ${body.operation}`);
 };
-createRoot(document.getElementById('root')).render(<><header data-app-header className="fixtureHeader">Fictional app navigation</header>{params.has('practice') ? <Practice /> : <main><p className="fixture">Fictional data only / No NXT connection</p><h1>My Tasks</h1><Panel report={report} snapshot={extended} callerMode previewUserId={preview?8:null}/></main>}</>);
+createRoot(document.getElementById('root')).render(params.has('revenue') ? revenueFixture() : <><header data-app-header className="fixtureHeader">Fictional app navigation</header>{params.has('practice') ? <Practice /> : <main><p className="fixture">Fictional data only / No NXT connection</p><h1>My Tasks</h1><Panel report={report} snapshot={extended} callerMode previewUserId={preview?8:null}/></main>}</>);

@@ -2,6 +2,16 @@
 
 Route: `/reports/dashboards/fy-revenue-goals`. Built-in dashboard, initially restricted to Admins until viewers are selected in Report configurations. Admins and Advancement Services manage sources; authorized viewers receive saved totals and the saved installment detail described below.
 
+## Goal Overview And Labels (December 7, 2026)
+
+- The unrestricted goal appears first, beside the salary goal on wide screens and above it on mobile. Both show Annual goal, Counted toward goal, Remaining to goal, and Projected year-end total before the refresh and source panels.
+- Each goal's detailed allocation and projection breakdown is expandable and initially closed. Existing source dates, allocation explanations, links, surplus notices, and missing-source safeguards remain available. Reading or expanding a breakdown does not refresh any source.
+- **Existing Cash - Counted** is the user-selected display name for manual contributions. Entries still carry Received, Expected, or Needs review status, with unchanged edit/archive/restore controls. The progress bar uses this label for its Expected-status manual segment and explicitly says so; received manual contributions remain in the Received segment. Renaming does not reclassify an entry as received or count it twice.
+- **Pledge installments due** and **Opportunity forecasts** replace broad expected-funding headings. Both remain projection-only. Realized operating savings remain separate from received cash, and expected savings remain projection-only.
+- No goal calculations, salary-first rules, data sources, permissions, saved entries, NXT operations, or refresh behavior change. Local browser checks use fictional data at desktop, 390px, and 320px widths; they cover card order, keyboard expansion, receipt statuses, and canceling manual edits without writes.
+
+The dated sections below document the original implementations and subsequent allocation changes.
+
 ## First Source
 
 Gift query **31074**, **Gifts Eligible for Gift Tax - JUMGOGPT**. The query defines eligibility and the fiscal period. This first release does not impose an additional fiscal-year filter or infer campaign goals.

@@ -11,7 +11,7 @@ it("shows named, patterned segments with always-visible amounts rather than hove
   vi.stubGlobal("fetch", vi.fn());
   render(<UnrestrictedGoalProgress config={config} goal={goal} />);
   expect(bar()).toHaveAttribute("aria-valuenow", "60");
-  expect(bar()).toHaveAttribute("aria-valuetext", "60% of goal; $60.00 counted toward $100.00. Received: $30.00; Expected: $20.00; Needs review: $10.00; To go: $40.00. Expected includes manual contributions only.");
+  expect(bar()).toHaveAttribute("aria-valuetext", "60% of goal; $60.00 counted toward $100.00. Received: $30.00; Existing Cash - Counted: $20.00; Needs review: $10.00; To go: $40.00. The Existing Cash - Counted segment contains manual entries marked Expected, not received cash.");
   expect([...bar().children].map(item => [item.dataset.status, item.style.width])).toEqual([
     ["received", "30%"], ["expected", "20%"], ["unclassified", "10%"], ["remaining", "40%"],
   ]);
@@ -21,8 +21,8 @@ it("shows named, patterned segments with always-visible amounts rather than hove
     expect([...item.children].map(child => child.tagName)).toEqual(["DT", "DD"]);
     expect(item.querySelector("dd small")).not.toBeNull();
   }
-  expect(screen.getByText("Expected")).toBeVisible();
-  expect(screen.getByText(/pledge installments and expected savings stay in the separate projection/)).toBeVisible();
+  expect(screen.getByText("Existing Cash - Counted")).toBeVisible();
+  expect(screen.getByText(/manual entries marked Expected, not received cash/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Choose Received or Expected for each item." })).toHaveAttribute("href", "#manual-cash-heading");
   expect(fetch).not.toHaveBeenCalled();
 });

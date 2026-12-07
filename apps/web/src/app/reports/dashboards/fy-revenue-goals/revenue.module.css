@@ -66,3 +66,35 @@
 .savingsTotals dl div:last-child { margin-top: 6px; padding-top: 12px; border-top: 1px solid #cbdcd7; font-weight: 700; }
 .savingsTotals dd { margin: 0; font-variant-numeric: tabular-nums; }
 .segmentedTrack [data-status="savings"], .progressSwatch[data-status="savings"] { background: repeating-linear-gradient(90deg, #bf823b 0 5px, #e5c08d 5px 7px); }
+
+.goalOverview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; margin: 28px 0; }
+.goalOverview > .goalSummary { min-width: 0; margin: 0; padding: 28px; }
+.goalOverview > .goalSummary:only-child { grid-column: 1 / -1; }
+.goalOverview .goalHeader h2 { font-size: 25px; }
+.goalOverview .goalHeader p { margin-bottom: 0; }
+.goalTarget { margin: 18px 0 0; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.goalTarget > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.goalTarget dt { font-size: 14px; color: var(--muted); }
+.goalTarget dd { margin: 0; font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.goalOverview .goalMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.goalOverview .goalMetrics > div:first-child { grid-column: 1 / -1; }
+.goalOverview .goalMetrics dd { font-size: clamp(21px, 2.1vw, 30px); }
+.goalOverview .goalMetrics .goalTotal { font-size: clamp(32px, 3.4vw, 44px); }
+.goalOverview .progressLegend { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+.goalOverview .progressLegend dd { font-size: 22px; }
+.goalDetails { border-top: 1px solid var(--line); margin-top: 20px; }
+.goalDetails > summary { min-height: 48px; padding: 14px 0; font-weight: 750; cursor: pointer; }
+.goalDetails .goalBreakdown { border-top: 0; padding-top: 6px; }
+.goalDetails .expectedSummary { margin: 4px 0 20px; padding: 18px; }
+.goalOverview .goalBreakdown dl > div { flex-wrap: wrap; gap: 8px 16px; }
+.goalOverview .goalBreakdown dd { margin-left: auto; }
+@media (max-width: 900px) {
+  .goalOverview { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 500px) {
+  .goalOverview > .goalSummary { padding: 22px 18px; }
+  .goalOverview .goalMetrics dd { font-size: clamp(16px, 4.9vw, 21px); }
+  .goalOverview .goalMetrics .goalTotal { font-size: 34px; }
+  .goalOverview .progressLegend dd { font-size: clamp(16px, 4.7vw, 20px); }
+  .goalTarget dd { font-size: 22px; }
+}

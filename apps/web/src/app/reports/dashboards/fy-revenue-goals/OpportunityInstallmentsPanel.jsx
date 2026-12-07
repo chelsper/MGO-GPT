@@ -40,7 +40,7 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, onChange,
   }
   const forecast = data?.forecast;
   return <section className={styles.cashPanel} aria-labelledby="opportunity-installments-heading" aria-busy={busy}>
-    <div className={styles.cashHeader}><div><h2 id="opportunity-installments-heading">Expected this FY</h2>
+    <div className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="opportunity-installments-heading">Opportunity forecasts</h2>
       <p>Selected opportunity installments for the unrestricted goal. These are app-only plans, not received cash or NXT pledges.</p></div>
       <button disabled={busy || Boolean(editor) || Boolean(removal)} onClick={() => setReload(value => value + 1)}>{busy ? "Checking saved installments..." : "Reload opportunity installments"}</button></div>
     {error && <p role="alert" className={styles.error}>{error} The combined projection waits until these totals can be checked.</p>}
