@@ -102,6 +102,7 @@ try{
   }
   await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
+  const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1'});
@@ -117,7 +118,9 @@ try{
     for(const label of ['Counted toward goal','Remaining to goal','Projected year-end total']){
       await check(`${unrestricted}.innerText.includes(${JSON.stringify(label)})&&${salary}.innerText.includes(${JSON.stringify(label)})`,'Inconsistent goal labels');
     }
-    await evaluate(`${overview}.scrollIntoView({block:'start'})`);await shot('revenue-overview-'+width);
+    await evaluate(`${overview}.scrollIntoView({block:'start'})`);
+    await check(`(()=>{const nav=${revenueNav('overview')}.closest('nav').getBoundingClientRect();return nav.top>=0&&nav.bottom<innerHeight;})()`,'View navigation is not visible while scrolling');
+    await shot('revenue-overview-'+width);
     const summary=`${unrestricted}.querySelector('summary')`;
     await evaluate(`${summary}.focus()`);
     await check(`document.activeElement===${summary}`,'Breakdown summary cannot receive keyboard focus');
@@ -130,16 +133,56 @@ try{
     await clickNode(`${salary}.querySelector('summary')`);
     await check(`${salary}.innerText.includes('Gift re-investment allocated to salaries')`,'Salary allocation details inaccessible');
     await check(`document.documentElement.scrollWidth<=innerWidth`,'Expanded salary details overflow');
+    await waitFor(`!${button('Refresh all dashboard sources','document')}.disabled`);
+    const initialReads=await evaluate('window.fixture.requests.length');
+    await clickNode(`${salary}.querySelector('a[href="#manual-savings"]')`);
+    await waitFor(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`);
+    await waitFor(`document.activeElement.id==='manual-savings'`);
+    await check(`!${overview}.checkVisibility()`,'Overview was not hidden');
+    await check(`![...document.querySelectorAll('button')].some(b=>b.textContent==='Add contribution'&&b.checkVisibility())`,'Funding Details exposes entry edits');
+    await shot('revenue-funding-'+width);
+    await evaluate(`${revenueNav('manage')}.focus()`);
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await waitFor(`${revenueNav('manage')}.getAttribute('aria-current')==='page'`);
+    await shot('revenue-manage-'+width);
     const manual=`document.querySelector('[aria-labelledby="manual-cash-heading"]')`;
     await check(`${manual}.querySelector('h2').textContent==='Existing Cash - Counted'`,'Manual group name incorrect');
     await click('Add contribution',manual);
     await check(`!!${manual}.querySelector('form select option[value="received"]')&&!!${manual}.querySelector('form select option[value="expected"]')`,'Receipt status controls removed');
     await check(`${button('Refresh all dashboard sources','document')}.disabled`,'Manual edit does not block source refresh');
+    await evaluate(`(()=>{const input=${manual}.querySelector('form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Fictional draft kept');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await clickNode(revenueNav('overview'));
+    await check(`${unrestricted}.innerText.includes('$810,000.00')`,'Draft changed counted total');
+    await clickNode(`document.querySelector('a[href="#revenue-manage"]:not(nav a)')`);
+    await check(`${manual}.querySelector('form input').value==='Fictional draft kept'`,'Navigation lost manual draft');
+    await evaluate('history.back()');
+    await waitFor(`${revenueNav('overview')}.getAttribute('aria-current')==='page'`);
+    await evaluate('history.forward()');
+    await waitFor(`${revenueNav('manage')}.getAttribute('aria-current')==='page'`);
+    await check(`${manual}.querySelector('form input').value==='Fictional draft kept'`,'Back/forward lost manual draft');
     await click('Cancel',manual);
     await check(`!${manual}.querySelector('form')`,'Cannot cancel manual entry');
     await check(`document.documentElement.scrollWidth<=innerWidth`,'Manual section overflows mobile viewport');
     await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Overview interaction caused write or refresh');
+    await check(`window.fixture.requests.length===${initialReads}`,'View changes caused extra saved reads');
+    await clickNode(revenueNav('overview'));
+    await check(`${salary}.querySelector('details').open`,'View changes collapsed goal details');
+    await finish('revenue-navigation-drafts-and-history',width);
   }
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await call('Page.navigate',{url:origin+'/?revenue=1#manual-savings'});
+  await waitFor(`document.querySelector('#manual-savings')?.checkVisibility()`);
+  await waitFor(`document.activeElement.id==='manual-savings'`);
+  await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Saved section link opened wrong view');
+  await finish('revenue-direct-section-link',390);
+  await call('Page.navigate',{url:origin+'/?revenue=1&revenueViewer=1#revenue-manage'});
+  await waitFor(`document.querySelector('#manual-savings')?.checkVisibility()`);
+  await check(`!${revenueNav('manage')}`,'Shared viewer sees Manage Entries');
+  await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Viewer management link not redirected to readable details');
+  await check(`![...document.querySelectorAll('button')].some(b=>b.checkVisibility()&&/^(Add |Edit |Archive|Restore|Manage |Refresh )/.test(b.textContent.trim()))`,'Shared viewer has management controls');
+  await check(`document.querySelector('[aria-labelledby="manual-cash-heading"]').innerText.includes('Fictional counted contribution')`,'Shared viewer lost readable manual entries');
+  await finish('revenue-shared-viewer-navigation',390);
   for(const width of [1280,390]){
     await load(width);await evaluate(`${first}.scrollIntoView({block:'start'})`);
     await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
@@ -344,7 +387,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,43,'Incomplete browser scenario suite');
+  assert.equal(results.length,48,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

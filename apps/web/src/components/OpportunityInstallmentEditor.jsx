@@ -9,7 +9,7 @@ async function request(id, options = {}) {
   if (!response.ok || !value?.forecast?.editor) throw new Error(value?.error || "The save result could not be confirmed. Reload saved details before trying again.");
   return value.forecast;
 }
-export default function OpportunityInstallmentEditor({ opportunityId, onClose, onSaved }) {
+export default function OpportunityInstallmentEditor({ opportunityId, onClose, onSaved, visible = true }) {
   const dialog = useRef(null), working = useRef(false), active = useRef(null);
   const [data, setData] = useState(null), [busy, setBusy] = useState(true), [error, setError] = useState("");
   const [draft, setDraft] = useState({ amount: "", include: false, confirmed: false, reason: "" });
@@ -27,6 +27,11 @@ export default function OpportunityInstallmentEditor({ opportunityId, onClose, o
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => { active.current?.abort(); element.close(); previous?.focus?.(); };
   }, [opportunityId]);
+  useEffect(() => {
+    const element = dialog.current;
+    if (visible && !element.open) element.showModal();
+    else if (!visible && element.open) element.close();
+  }, [visible]);
   const close = () => { if (!working.current && !busy && (!dirty || window.confirm("Discard unsaved installment changes?"))) onClose(); };
   async function run(save) {
     if (working.current || busy) return;

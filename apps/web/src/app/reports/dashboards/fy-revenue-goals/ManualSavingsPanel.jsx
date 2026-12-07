@@ -6,7 +6,7 @@ import styles from "./revenue.module.css";
 
 const API = "/api/reports/fy-revenue-goals/manual-savings";
 const blank = () => ({ key: null, label: "", category: "", amount: "", status: "", date: "", reason: "", confirmed: false });
-export default function ManualSavingsPanel({ savings, loadError, canManage, onChange, onRefreshBlockedChange }) {
+export default function ManualSavingsPanel({ savings, loadError, canManage, managementMode = true, onChange, onRefreshBlockedChange }) {
   const [draft, setDraft] = useState(null), [operation, setOperation] = useState("save");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [needsReload, setNeedsReload] = useState(false), [accessLost, setAccessLost] = useState(false);
@@ -17,7 +17,7 @@ export default function ManualSavingsPanel({ savings, loadError, canManage, onCh
   const available = savings && !accessLost;
   const active = available ? savings.entries.filter(item => !item.archived) : [];
   const archived = available ? savings.entries.filter(item => item.archived) : [];
-  const canEdit = canManage && available && savings.activeFiscalYear;
+  const canEdit = canManage && managementMode && available && savings.activeFiscalYear;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   function begin(item, mode = "save") {
     setOperation(mode); setNotice(""); setError("");
@@ -114,8 +114,8 @@ export default function ManualSavingsPanel({ savings, loadError, canManage, onCh
           <button type="button" onClick={() => setDraft(null)}>Cancel</button></div>
       </fieldset></form>}
       {active.length ? table(active, "Active savings") : <p>No savings entered yet.{canEdit && " Add an operating or salary saving to begin."}</p>}
-      {archived.length > 0 && <details className={styles.details}><summary>Archived savings ({archived.length})</summary>{table(archived, "Archived savings")}</details>}
-      <details className={styles.details}><summary>Savings change history ({savings.historyCount})</summary>
+      {archived.length > 0 && <details hidden={canManage && !managementMode} className={styles.details}><summary>Archived savings ({archived.length})</summary>{table(archived, "Archived savings")}</details>}
+      <details hidden={canManage && !managementMode} className={styles.details}><summary>Savings change history ({savings.historyCount})</summary>
         {savings.history.length ? <><p>Most recent 25 changes. The full history is retained.</p><ol>{savings.history.map((event, index) => <li key={`${event.at}:${index}`}>
           <strong>{event.after.label}</strong>: {event.operation} / {event.by} / {new Date(event.at).toLocaleString()}<br />
           {event.before ? `${SAVINGS_CATEGORIES[event.before.category]} / ${revenueMoney(event.before.cents)} / ${SAVINGS_STATUSES[event.before.status]}` : "New entry"} to {event.after.archived ? "Archived (not counted)" : `${SAVINGS_CATEGORIES[event.after.category]} / ${revenueMoney(event.after.cents)} / ${SAVINGS_STATUSES[event.after.status]}`}. {event.reason}

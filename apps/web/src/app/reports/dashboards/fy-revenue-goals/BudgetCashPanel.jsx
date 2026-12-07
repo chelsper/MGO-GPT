@@ -13,7 +13,7 @@ async function request(options) {
   if (!response.ok) throw Object.assign(new Error(data.error || "Budget cash totals could not be loaded."), { status: response.status });
   return data;
 }
-export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnapshot, onDataChange, refreshResult, onRefreshBlockedChange } = {}) {
+export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnapshot, onDataChange, refreshResult, onRefreshBlockedChange, onEditingChange } = {}) {
   const [data, setData] = useState(null), [draft, setDraft] = useState(newSource), [fields, setFields] = useState(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [setup, setSetup] = useState(false);
   const [notice, setNotice] = useState("");
@@ -66,6 +66,7 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
   const unsaved = Boolean(data?.source && settings(draft) !== settings(data.source));
   const refreshBlocked = busy || setup || unsaved || (!data && !error);
   useEffect(() => { onRefreshBlockedChange?.(refreshBlocked); }, [refreshBlocked, onRefreshBlockedChange]);
+  useEffect(() => { onEditingChange?.(setup || unsaved); }, [setup, unsaved, onEditingChange]);
   const correctedNames = correctedBudgetFundNames(draft.fundNames);
   const hasNameCorrections = JSON.stringify(correctedNames) !== JSON.stringify(draft.fundNames);
   const returnedNames = [...new Set((snapshot?.funds || []).map(fund => fund.name))].sort((a, b) => a.localeCompare(b));

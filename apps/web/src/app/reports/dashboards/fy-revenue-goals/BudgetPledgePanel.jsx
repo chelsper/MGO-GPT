@@ -12,7 +12,7 @@ async function request(url = API, options = {}) {
   if (!response.ok) throw Object.assign(new Error(data.error || "Pledge installments could not be loaded."), { status: response.status });
   return data;
 }
-export default function BudgetPledgePanel({ goalConfig, onDataChange, refreshResult, onRefreshBlockedChange } = {}) {
+export default function BudgetPledgePanel({ goalConfig, managementMode = true, sourceMode = true, onDataChange, refreshResult, onRefreshBlockedChange, onSourceEditingChange, onEntryEditingChange } = {}) {
   const [data, setData] = useState(null), [draft, setDraft] = useState(newSource), [fields, setFields] = useState(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [setup, setSetup] = useState(false), [automatic, setAutomatic] = useState(false);
   const [search, setSearch] = useState(""), [appliedSearch, setAppliedSearch] = useState("");
@@ -68,12 +68,14 @@ export default function BudgetPledgePanel({ goalConfig, onDataChange, refreshRes
   const unsaved = Boolean(source && settings(draft) !== settings(source));
   const refreshBlocked = busy || automatic || setup || unsaved || Boolean(adjustment) || (!data && !error);
   useEffect(() => { onRefreshBlockedChange?.(refreshBlocked); }, [refreshBlocked, onRefreshBlockedChange]);
+  useEffect(() => { onSourceEditingChange?.(setup || unsaved); }, [setup, unsaved, onSourceEditingChange]);
+  useEffect(() => { onEntryEditingChange?.(Boolean(adjustment)); }, [adjustment, onEntryEditingChange]);
   const period = getStandingsPeriods().fiscalYear;
   const staleYear = snapshot && (snapshot.period.startsOn !== period.startsOn || snapshot.period.endsOn !== period.endsOn);
   return <section className={styles.cashPanel} aria-labelledby="budget-pledge-heading">
     <header className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="budget-pledge-heading">Pledge installments due</h2>
       <p className={styles.help}>Query 31076 · Unpaid balances, not cash received</p></div>
-      {data?.canManage && <div className={styles.cashActions}>
+      {data?.canManage && <div hidden={!sourceMode} className={styles.cashActions}>
         {source && <button disabled={busy || automatic || unsaved || Boolean(adjustment)} onClick={() => command("refresh", { input: source })}>{job ? "Start a new pledge refresh" : "Refresh pledge installments"}</button>}
         <button disabled={busy || automatic || Boolean(adjustment)} aria-expanded={setup} aria-controls="budget-pledge-source" onClick={() => { setSetup(!setup); if (!setup && !fields) command("fields"); }}>{source ? "Manage pledge source" : "Connect pledge query"}</button>
       </div>}</header>
@@ -111,11 +113,11 @@ export default function BudgetPledgePanel({ goalConfig, onDataChange, refreshRes
             <td><strong>{revenueMoney(row.countableCents ?? row.outstandingCents)}</strong>
               {row.adjustment && <small>{row.adjustment.reason}<br />{row.adjustment.updatedBy} · {new Date(row.adjustment.updatedAt).toLocaleDateString()}
                 {row.adjustment.needsReview && <span className={styles.editNotice}>Source details changed. Review this adjustment.</span>}</small>}
-              {data.canManage && <button aria-label={`Adjust ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || Boolean(adjustment) || setup || staleYear}
+              {data.canManage && managementMode && <button aria-label={`Adjust ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || Boolean(adjustment) || setup || staleYear}
                 onClick={() => setAdjustment({ key: row.key, name: row.name, maximum: row.outstandingCents, amount: ((row.countableCents ?? row.outstandingCents) / 100).toFixed(2), reason: "", hasAdjustment: Boolean(row.adjustment) })}>Adjust</button>}
             </td></tr>)}</tbody>
         </table></div>
-        {adjustment && data.canManage && <form className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Installment adjustment" onSubmit={e => { e.preventDefault(); command("adjust", { input: { key: adjustment.key, amount: adjustment.amount, reason: adjustment.reason } }); }}>
+        {adjustment && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Installment adjustment" onSubmit={e => { e.preventDefault(); command("adjust", { input: { key: adjustment.key, amount: adjustment.amount, reason: adjustment.reason } }); }}>
           <fieldset disabled={busy}><legend>Count toward goal: {adjustment.name}</legend><p>Unpaid installment balance: {revenueMoney(adjustment.maximum)}. This changes the expected projection only.</p>
             <div className={styles.formGrid}><label>Amount counted toward goal<input autoFocus required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={adjustment.amount} onChange={e => setAdjustment({ ...adjustment, amount: e.target.value })} /></label>
               <label>Reason for this adjustment<input required maxLength={500} value={adjustment.reason} onChange={e => setAdjustment({ ...adjustment, reason: e.target.value })} /></label></div>
@@ -129,7 +131,7 @@ export default function BudgetPledgePanel({ goalConfig, onDataChange, refreshRes
           <span>Page {data.page} of {data.pages}</span><button disabled={busy || automatic || data.page >= data.pages} onClick={() => command("reload", { page: data.page + 1 })}>Next installments</button></div>
         <p>{snapshot.checkedPledges} pledges verified against NXT schedules; {snapshot.settledCount} settled installments excluded. {snapshot.duplicateRows} repeated query rows counted once; {snapshot.outsidePeriodRows} rows outside this fiscal year excluded.</p>
       </details>}
-      {data.canManage && setup && <div className={styles.setup} id="budget-pledge-source"><h3>Pledge installment source</h3>
+      {data.canManage && setup && <div hidden={!sourceMode} className={styles.setup} id="budget-pledge-source"><h3>Pledge installment source</h3>
         <p>{draft.queryName} (31076)</p><button disabled={busy} onClick={() => command("fields")}>Reload pledge query fields</button>
         <form onSubmit={e => { e.preventDefault(); command("refresh", { input: draft }); }}><fieldset disabled={busy}><legend>Check the suggested fields</legend>
           <div className={styles.formGrid}>{Object.entries(PLEDGE_COLUMNS).map(([key, label]) => <label key={key}>{label}<select required disabled={!fields} value={draft.columns[key] || ""}

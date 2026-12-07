@@ -37,6 +37,9 @@ export function revenueFixture() {
     [`${base}/opportunity-installments`]: {canManage: true, forecast: {revision: 'forecast-one', period, activeFiscalYear: true, totalCents: 5000000,
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
+  if (new URLSearchParams(window.location.search).has('revenueViewer')) {
+    for (const value of Object.values(responses)) value.canManage = false;
+  }
   window.fixture = {requests: []};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});

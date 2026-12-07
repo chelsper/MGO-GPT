@@ -6,7 +6,8 @@ import styles from "./revenue.module.css";
 
 const API = "/api/reports/fy-revenue-goals/manual-cash";
 const blank = () => ({ key: null, label: "", amount: "", status: "", receivedDate: "", expectedDate: "", reason: "", confirmed: false });
-export default function ManualCashPanel({ config, canManage, onChange, onRefreshBlockedChange }) {
+export default function ManualCashPanel({ config, canManage: permission, managementMode = true, onChange, onRefreshBlockedChange }) {
+  const canManage = permission && managementMode;
   const [draft, setDraft] = useState(null), [operation, setOperation] = useState("save");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const refreshBlocked = busy || Boolean(draft);
@@ -78,8 +79,8 @@ export default function ManualCashPanel({ config, canManage, onChange, onRefresh
         <button type="button" onClick={() => setDraft(null)}>Cancel</button></div>
     </fieldset></form>}
     {table(active)}
-    {archived.length > 0 && <details className={styles.details}><summary>Archived entries ({archived.length})</summary>{table(archived)}</details>}
-    <details className={styles.details}><summary>Recent changes ({manual.historyCount})</summary>
+    {archived.length > 0 && <details hidden={permission && !managementMode} className={styles.details}><summary>Archived entries ({archived.length})</summary>{table(archived)}</details>}
+    <details hidden={permission && !managementMode} className={styles.details}><summary>Recent changes ({manual.historyCount})</summary>
       {manual.history.length ? <><p>Most recent 25 changes. The full change history is retained in the app.</p><ol>{manual.history.map((event, index) => <li key={`${event.at}:${index}`}>
         <strong>{event.after?.label || event.before?.label}</strong>: {event.operation} · {event.by} · {new Date(event.at).toLocaleString()}<br />
         {event.before ? `${revenueMoney(event.before.cents)} / ${RECEIPT_STATUS_LABELS[contributionReceiptStatus(event.before)]}` : "New entry"} to {event.after.archived ? "Archived (not counted)" : `${revenueMoney(event.after.cents)} / ${RECEIPT_STATUS_LABELS[contributionReceiptStatus(event.after)]}`}. {event.reason}
