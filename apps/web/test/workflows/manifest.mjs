@@ -170,6 +170,10 @@ export const workflowGroups = {
     "src/app/api/pending-actions/[id]/quick-action/route.test.js",
   ],
   "Opportunity pipeline": [
+    "src/utils/pipelineNxtSnapshot.test.js",
+    "src/app/api/utils/pipelineNxtSource.test.js",
+    "src/app/api/reports/opportunity-pipeline/refresh/route.test.js",
+    "src/app/reports/opportunity-pipeline/NxtRefresh.test.jsx",
     "src/components/OpportunityInstallmentEditor.test.jsx",
     "src/app/api/utils/opportunityInstallments.test.js",
     "src/app/api/reports/fy-revenue-goals/opportunity-installments/route.test.js",

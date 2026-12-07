@@ -114,6 +114,7 @@ export function buildPipelineReport(rows, users = [], now = new Date(), viewer =
       constituentName: text([row.prospect_name, row.constituent_name].find((name) => !isPlaceholderProspectName(name))) || "Unnamed constituent",
       constituentId: identityConflict ? null : [...constituentIds][0] || null,
       nxtOpportunityId: identityConflict ? null : [...nxtIds][0] || null,
+      nxtIdentityIds: [...nxtIds],
       stage: text(row.current_stage) || "Stage not recorded", status,
       amount: identityConflict ? null : pipelineAmount(row.estimated_amount),
       fundedAmount: identityConflict || !["Funded", "Archived"].includes(status) ? null : pipelineAmount(row.closed_amount),

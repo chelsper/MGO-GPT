@@ -2,6 +2,26 @@
 
 Initial read-only version and subsequent editing, archiving, and CSV export enhancement deployed to JU September 27, 2026. Signed-in read-only release checks passed; live NXT mutation acceptance remains a separate, explicitly authorized check.
 
+## NXT Report Refresh (December 2026)
+
+The new explicit **Refresh from NXT** control reads changed and previously unseen opportunities into a separate report snapshot. It is not a portfolio import: it does not create prospects, assign MGOs, update NXT, or alter local notes, gifts, forecast entries, or portfolio mirrors. The older saved-app-only scope described below remains the fallback before the first completed scan.
+
+- Admin and Advancement Services users with report access can start/resume a scan using their own NXT connection. Viewing/reloading/filtering/exporting never triggers an NXT request. Existing viewer and editor permissions are unchanged.
+- The scan pages through the authorized NXT connection's opportunity list, including inactive records. It does not apply Top Prospects' creation-date/purpose import rules because the discovered records are report-only. Coverage is limited by that connection's NXT permissions; this is not proof of unrestricted organization-wide completeness.
+- Calls are serial GETs, at most eight per turn, with an eight-second timeout, zero inline retries, and a 16-second scheduling budget. Existing subscription cooldowns still apply. The browser continues bounded turns only after an explicit user start/resume, and can pause between turns. Closing the tab stops further turns.
+- A 90-second database lease fences concurrent workers and expired responses. Resumption belongs to the original actor; an explicit confirmed restart can begin a new scan without discarding the last completed report. Reconnection or a scan older than 24 hours requires restart.
+- Staged pages/names never replace visible totals. All pages and names must finish before one atomic publication. Malformed/oversized/changing lists and rate limits preserve the last-good snapshot. Names unavailable due to 403/404 are labeled and counted; opportunities are not silently dropped. The snapshot and combined report are capped at 20,000 opportunities.
+- NXT IDs, not names, match existing app opportunities. Pending edits and newer app values (including a ten-minute grace period) take precedence. Omitted optional fields preserve app values; explicit zero/null values remain distinguishable. Identity conflicts remain held for review; local archives are not silently revived.
+- Opportunities not returned on a later completed scan retain their saved details in **Needs FY / review**, rather than being assumed deleted or closed. The provider list is not a transactionally consistent point-in-time snapshot.
+- Newly discovered records are labeled **Discovered in NXT**. They are read-only until linked through the existing Top Prospects workflow, which preserves its eligibility/ownership checks. No automatic MGO assignment is inferred from viewing this report. Fundraisers are matched to staff using exact NXT IDs; other fundraiser IDs remain distinct filters.
+- The report snapshot is independent of Top Prospects and FY Revenue Goals' manually managed forecasts. This change does not silently rewrite those workspaces or goal entries. Existing linked-opportunity editors still fetch current NXT details and use their existing guarded save/verification flow.
+
+The API's pagination and inactive-record parameters follow the [official connector reference](https://learn.microsoft.com/en-us/connectors/blackbaudprospects/#list-opportunities). NXT list updates can lag the underlying transaction; see [Blackbaud's list architecture](https://developer.blackbaud.com/skyapi/docs/in-depth-topics/api-lists).
+
+Implementation: `pipelineNxtSource.js`, `pipelineNxtSourceStore.js`, `pipelineNxtSnapshot.js`, the `/api/reports/opportunity-pipeline/refresh` route, and `NxtRefresh.jsx`. The additive `pipeline_nxt_source` table contains only report data and refresh progress. Retain it on rollback; no existing donor tables or access configurations are migrated.
+
+Tests cover bounded read-only calls, paging/identity validation, publication/failure behavior, role/origin checks, source merging and UI pause/resume. Offline browser scenarios cover desktop and narrow mobile widths. `pipelineNxtSourceStore.integration.test.js` uses only an explicitly supplied disposable PostgreSQL socket. `scripts/check-pipeline-nxt-source-sql.mjs` is an optional embedded PostgreSQL alternative for SQL/lease-fencing checks on hosts that cannot start a server; it is not a multi-session server concurrency test. Neither harness reads production credentials.
+
 ## Where To Find It
 
 Reports > Opportunity Pipeline, at `/reports/opportunity-pipeline`.

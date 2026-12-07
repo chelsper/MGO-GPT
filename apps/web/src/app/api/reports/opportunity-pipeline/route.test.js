@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), schema: vi.fn(), user: vi.fn(), sql: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), schema: vi.fn(), user: vi.fn(), sql: vi.fn(), source: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/app/api/utils/ensureAppSchema", () => ({ default: mocks.schema }));
 vi.mock("@/app/api/utils/getOrCreateUser", () => ({ default: mocks.user }));
 vi.mock("@/app/api/utils/sql", () => ({ default: mocks.sql }));
+vi.mock("@/app/api/utils/pipelineNxtSourceStore", () => ({ readPipelineNxtSource: mocks.source }));
 import { GET, PIPELINE_ROW_LIMIT } from "./route";
 
 const opportunity = { id: 1, user_id: 2, prospect_name: "Demo Donor", blackbaud_constituent_id: "100", title: "Scholarship", estimated_amount: "250000", expected_date: "2027-05-01", current_stage: "Cultivation", opportunity_status: "Active", latest_notes: "private notes", email: "private@example.test" };
@@ -16,6 +17,7 @@ describe("organization opportunity pipeline API", () => {
     vi.clearAllMocks();
     config = [];
     records = [opportunity];
+    mocks.source.mockResolvedValue({ rows: [], published_rows: [], published_at: null });
     mocks.auth.mockResolvedValue({ user: { email: "admin@example.test" } });
     mocks.user.mockResolvedValue({ id: 1, role: "admin", active: true });
     mocks.sql.mockImplementation(async (strings) => {

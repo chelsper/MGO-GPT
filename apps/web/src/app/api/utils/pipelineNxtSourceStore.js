@@ -1,0 +1,62 @@
+import sql from "./sql";
+
+export async function ensurePipelineNxtSource(db = sql) {
+  await db`DO $pipeline_nxt$
+    BEGIN
+      IF to_regclass('pipeline_nxt_source') IS NULL THEN
+        PERFORM set_config('lock_timeout', '5s', true);
+        PERFORM pg_advisory_xact_lock(734019, 91);
+        CREATE TABLE IF NOT EXISTS pipeline_nxt_source (
+          id integer PRIMARY KEY CHECK (id = 1),
+          published_rows jsonb NOT NULL DEFAULT '[]'::jsonb,
+          published_at timestamptz,
+          run jsonb,
+          actor_id bigint,
+          lease uuid,
+          lease_until timestamptz,
+          updated_at timestamptz NOT NULL DEFAULT NOW()
+        );
+      END IF;
+    END $pipeline_nxt$`;
+  await db`INSERT INTO pipeline_nxt_source(id) VALUES (1) ON CONFLICT DO NOTHING`;
+}
+
+export async function readPipelineNxtSource(db = sql) {
+  await ensurePipelineNxtSource(db);
+  const [state] = await db`SELECT * FROM pipeline_nxt_source WHERE id = 1`;
+  return { ...state, rows: state.published_rows || [] };
+}
+
+export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
+  await ensurePipelineNxtSource(db);
+  // One provider scan per organization. A resume never borrows another user's connection.
+  const [state] = await db`UPDATE pipeline_nxt_source SET lease = ${token}::uuid,
+    lease_until = NOW() + INTERVAL '90 seconds',
+    run = CASE WHEN ${action} IN ('start', 'restart') THEN NULL ELSE run END,
+    actor_id = ${actorId}::bigint, updated_at = NOW()
+    WHERE id = 1 AND (lease_until IS NULL OR lease_until <= NOW())
+      AND (${action} = 'restart' OR run IS NULL OR run->>'status' = 'complete' OR actor_id = ${actorId}::bigint)
+      AND (${action} <> 'start' OR run IS NULL OR run->>'status' = 'complete')
+      AND (${action} <> 'start' OR published_at IS NULL OR published_at <= NOW() - INTERVAL '30 seconds')
+      AND (${action} <> 'continue' OR (actor_id = ${actorId}::bigint AND run IS NOT NULL AND run->>'status' <> 'complete'))
+      AND (run IS NULL OR run->>'retryAt' IS NULL OR (run->>'retryAt')::timestamptz <= NOW())
+    RETURNING *`;
+  return state || null;
+}
+
+export async function savePipelineNxtSource(token, run, published, db = sql) {
+  const [saved] = await db`UPDATE pipeline_nxt_source SET run = ${JSON.stringify(run)}::jsonb,
+    published_rows = CASE WHEN ${published !== null} THEN ${JSON.stringify(published || [])}::jsonb ELSE published_rows END,
+    published_at = CASE WHEN ${published !== null} THEN NOW() ELSE published_at END,
+    lease = NULL, lease_until = NULL, updated_at = NOW()
+    WHERE id = 1 AND lease = ${token}::uuid AND lease_until > NOW() RETURNING id`;
+  return Boolean(saved);
+}
+
+export async function savedPipelineConstituentNames(ids, db = sql) {
+  if (!ids.length) return {};
+  const rows = await db`SELECT DISTINCT ON (blackbaud_constituent_id) blackbaud_constituent_id, name
+    FROM constituents WHERE blackbaud_constituent_id = ANY(${ids}::text[])
+      AND NULLIF(BTRIM(name), '') IS NOT NULL ORDER BY blackbaud_constituent_id, updated_at DESC NULLS LAST, id`;
+  return Object.fromEntries(rows.map(row => [row.blackbaud_constituent_id, row.name]));
+}
