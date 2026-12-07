@@ -14,7 +14,9 @@ const cash = { revision: "c1", canManage: true, source: { columns: {}, mode: "gi
     groups: BUDGET_CASH_GROUPS.map((group, index) => ({ ...group, receivedCents: index === 0 ? 200000 : 0, fundCount: index === 0 ? 1 : 0 })) } };
 let pledge, forecast;
 const scope = () => within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
+const show = label => fireEvent.click(within(screen.getByRole("navigation", { name: "FY Revenue Goals views" })).getByRole("link", { name: label }));
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-02T17:00:00Z"));
   pledge = { revision: "p1", canManage: true, source: { queryName: "Pledges", columns: {} }, rows: [], page: 1, pages: 1, matchedCount: 0, job: null,
     snapshot: { period, outstandingCents: 50000, countableCents: 50000, fundTotals: [], installmentCount: 1, pledgeCount: 1,
@@ -29,6 +31,7 @@ it("shows selected annual amounts separately and adds them only to the unrestric
   await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
   expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
   expect(scope().getByRole("progressbar")).not.toHaveAttribute("aria-valuetext", expect.stringContaining("$2,850.00"));
+  show("Funding Details");
   expect(within(screen.getByRole("region", { name: "Opportunity forecasts" })).getByText(/Fictional Donor/)).toBeVisible();
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
@@ -38,7 +41,9 @@ it("preserves cash while holding the projection on forecast failure, then recove
   render(<Page />); await screen.findByText(/Saved planning unavailable/);
   await waitFor(() => expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00"));
   expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("Awaiting projection");
+  show("Funding Details");
   fetch.mockImplementation(original); fireEvent.click(await screen.findByRole("button", { name: "Reload opportunity installments" }));
+  show("Overview");
   await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
 });
 it("rechecks saved overlaps after pledge refresh and removes held opportunity amounts from the projection", async () => {
@@ -52,8 +57,10 @@ it("rechecks saved overlaps after pledge refresh and removes held opportunity am
     return original(url, options);
   });
   render(<Page />); await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
+  show("Funding Details");
   fireEvent.click(screen.getByRole("button", { name: "Refresh pledge installments" }));
   await screen.findByText("Linked pledge already counted");
+  show("Overview");
   await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,600.00"));
   expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
 });
@@ -67,10 +74,12 @@ it("removes a planned amount with an app-only confirmation while preserving cash
     return original(url, options);
   });
   render(<Page />); await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
+  show("Manage Entries");
   await waitFor(() => expect(screen.getByRole("button", { name: "Remove from projection" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Remove from projection" }));
   fireEvent.change(screen.getByLabelText("Reason for removal"), { target: { value: "Now counted elsewhere" } });
   fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+  show("Overview");
   await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,600.00"));
   expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
   expect(fetch.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(1);

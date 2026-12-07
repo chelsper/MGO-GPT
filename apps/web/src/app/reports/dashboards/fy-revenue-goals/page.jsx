@@ -10,6 +10,7 @@ import ManualCashPanel from "./ManualCashPanel";
 import ManualSavingsPanel from "./ManualSavingsPanel";
 import OpportunityInstallmentsPanel from "./OpportunityInstallmentsPanel";
 import { refreshRevenueSources } from "@/utils/refreshRevenueSources";
+import useRevenueView, { REVENUE_VIEWS } from "./useRevenueView";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -31,6 +32,10 @@ export default function FYRevenueGoalsPage() {
   const [cashBlocked, setCashBlocked] = useState(true), [pledgeBlocked, setPledgeBlocked] = useState(true), [manualBlocked, setManualBlocked] = useState(false);
   const [savingsBlocked, setSavingsBlocked] = useState(false);
   const [opportunityForecast, setOpportunityForecast] = useState(null), [opportunityBlocked, setOpportunityBlocked] = useState(true);
+  const [cashEditing, setCashEditing] = useState(false), [pledgeEditing, setPledgeEditing] = useState(false);
+  const [pledgeAdjusting, setPledgeAdjusting] = useState(false), [opportunityEditing, setOpportunityEditing] = useState(false);
+  const { view, navigate, followSection } = useRevenueView(data?.canManage, Boolean(data));
+  const managing = view === "manage" && Boolean(data?.canManage);
   const allActive = useRef(null), allWorking = useRef(false);
   const active = useRef(null);
   useEffect(() => {
@@ -105,13 +110,25 @@ export default function FYRevenueGoalsPage() {
   }
   const mode = data?.source?.projection || DEFAULT_PROJECTION;
   const formula = mode === "remaining" ? "Eligible gifts received minus 10% (90% remaining)" : "Eligible gifts received multiplied by 10% (amount set aside)";
-  return <main className={styles.page}><div className={styles.content}>
+  return <main className={styles.page} onClick={followSection}><div className={styles.content}>
     <SharedReportHeader compact activeReportKey={FY_REVENUE_KEY} reportSection="dashboards"
       title={data?.title || "FY Revenue Goals"} description="Track funding, operating and salary savings, and expected receipts toward the salary and unrestricted revenue goals."
-      dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing} aria-controls="revenue-source" onClick={() => setSetup(!editing)}>Manage source</button>} />
+      dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing && view === "funding"} aria-controls="revenue-source" onClick={() => { setSetup(view === "funding" ? !editing : true); navigate("revenue-source"); }}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>
+      <nav className={styles.viewNav} aria-label="FY Revenue Goals views">
+        {REVENUE_VIEWS.filter(item => item.key !== "manage" || data.canManage).map(item => <a key={item.key}
+          href={`#revenue-${item.key}`} aria-current={view === item.key ? "page" : undefined}>{item.label}</a>)}
+      </nav>
+      <div hidden={view !== "overview"}>
+      <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
+      <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>
       <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} />
+      </div>
+      {data.canManage && <div className={styles.openWork} aria-live="polite">
+        {(manualBlocked || savingsBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
+        {(editing || unsaved || cashEditing || pledgeEditing) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
+      </div>}
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
         <div className={styles.cashHeader}><div><h2>Keep dashboard totals current</h2>
           <p>Refresh re-investment, budget-relieving cash, and pledge installments together. Manual cash entries stay unchanged. Nothing is written to NXT.</p></div>
@@ -125,10 +142,15 @@ export default function FYRevenueGoalsPage() {
           {allResults.some(result => ["error", "attention"].includes(result.status)) && <p>Sources may have different refresh dates. Check those dates before using the combined goal projection.</p>}
         </div>}
       </section>}
+      {/* Keep every data panel mounted: navigation must not reset drafts or refetch sources. */}
+      <div hidden={view === "overview"}>
+      <h2 id={managing ? "revenue-manage" : "revenue-funding"} className={styles.viewHeading}>{managing ? "Manage Entries" : "Funding Details"}</h2>
+      <p className={styles.help}>{managing
+        ? "Add or update contributions and savings, adjust pledge amounts, and review opportunity forecasts and change history."
+        : "See what makes up each goal, including received funding and projected amounts."}
+        {!managing && data.canManage && <> To make changes, open <a href="#revenue-manage">Manage Entries</a>.</>}</p>
       <fieldset className={styles.refreshLock} disabled={allBusy}>
-      <OpportunityInstallmentsPanel pledgeRevision={pledgeData?.revision} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} />
-      <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} onRefreshBlockedChange={setSavingsBlocked}
-        onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
+      <div hidden={managing}>
       <div className={styles.status}><p>{snapshot ? `Re-investment last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Ready to connect your first revenue source."}</p>
         {data.canManage && data.source && <button disabled={busy || unsaved} onClick={() => command("refresh", data.source)}>{busy ? "Working..." : "Refresh re-investment totals"}</button>}</div>
       <section id="reinvestment-totals" aria-label="Gift re-investment totals" className={styles.metrics} aria-busy={busy}>
@@ -165,10 +187,15 @@ export default function FYRevenueGoalsPage() {
         </form><p className={styles.help}>The previous successful totals stay visible while refreshing. Source settings and new totals are saved together only after all rows pass validation. Manage viewers in <a href="/report-configurations">Report configurations</a>.</p>
       </section>}
       {busy && <p role="status">Working with the shared reporting account. Previous totals stay visible; no NXT gifts are changed.</p>}
-      <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} />
-      <BudgetPledgePanel goalConfig={data.goal} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} />
-      <ManualCashPanel config={data.goal} canManage={data.canManage} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
+      <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} onEditingChange={setCashEditing} />
+      </div>
+      <ManualCashPanel config={data.goal} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
+      <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}
+        onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
+      <BudgetPledgePanel goalConfig={data.goal} managementMode={managing} sourceMode={!managing} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} onSourceEditingChange={setPledgeEditing} onEntryEditingChange={setPledgeAdjusting} />
+      <OpportunityInstallmentsPanel managementMode={managing} pledgeRevision={pledgeData?.revision} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} onEditingChange={setOpportunityEditing} />
       </fieldset>
+      </div>
     </>}
   </div></main>;
 }

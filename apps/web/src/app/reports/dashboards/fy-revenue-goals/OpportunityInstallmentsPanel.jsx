@@ -4,7 +4,7 @@ import OpportunityInstallmentEditor from "@/components/OpportunityInstallmentEdi
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import styles from "./revenue.module.css";
 
-export default function OpportunityInstallmentsPanel({ pledgeRevision, onChange, onRefreshBlockedChange }) {
+export default function OpportunityInstallmentsPanel({ pledgeRevision, managementMode = true, onChange, onRefreshBlockedChange, onEditingChange }) {
   const [data, setData] = useState(null), [error, setError] = useState("");
   const [busy, setBusy] = useState(true), [editor, setEditor] = useState(null), [reload, setReload] = useState(0);
   const [removal, setRemoval] = useState(null), removing = useRef(false);
@@ -24,6 +24,7 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, onChange,
     return () => controller.abort();
   }, [pledgeRevision, reload]);
   useEffect(() => { block.current?.(Boolean(editor) || Boolean(removal) || busy); return () => block.current?.(false); }, [editor, removal, busy]);
+  useEffect(() => { onEditingChange?.(Boolean(editor) || Boolean(removal)); }, [editor, removal, onEditingChange]);
   async function remove(event) {
     event.preventDefault();
     if (removing.current || busy || removal?.uncertain) return;
@@ -39,27 +40,28 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, onChange,
     finally { removing.current = false; setBusy(false); setReload(value => value + 1); }
   }
   const forecast = data?.forecast;
+  const canEdit = data?.canManage && managementMode;
   return <section className={styles.cashPanel} aria-labelledby="opportunity-installments-heading" aria-busy={busy}>
     <div className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="opportunity-installments-heading">Opportunity forecasts</h2>
       <p>Selected opportunity installments for the unrestricted goal. These are app-only plans, not received cash or NXT pledges.</p></div>
       <button disabled={busy || Boolean(editor) || Boolean(removal)} onClick={() => setReload(value => value + 1)}>{busy ? "Checking saved installments..." : "Reload opportunity installments"}</button></div>
     {error && <p role="alert" className={styles.error}>{error} The combined projection waits until these totals can be checked.</p>}
     {forecast && <><p><strong>{revenueMoney(forecast.totalCents)}</strong> counted in the {forecast.period.label} unrestricted projection.</p>
-      {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Counted this FY</th><th>Status</th>{data.canManage && <th>Review</th>}</tr></thead>
+      {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Counted this FY</th><th>Status</th>{canEdit && <th>Review</th>}</tr></thead>
         <tbody>{forecast.entries.map(entry => <tr key={entry.nxtOpportunityId}><td>{entry.constituentName}<br />{entry.title}</td>
           <td>{entry.fundraisers.map(user => user.name).join(", ") || "Unassigned"}</td><td>{revenueMoney(entry.cents)}</td><td>{revenueMoney(entry.countedCents)}</td>
-          <td>{entry.issue || "Included"}</td>{data.canManage && <td><button onClick={() => setEditor(entry.opportunityId)} disabled={busy || Boolean(removal)}>Review installment</button><button onClick={() => setRemoval({ entry, reason: "", uncertain: false })} disabled={busy || Boolean(removal)}>Remove from projection</button></td>}</tr>)}</tbody></table></div>
+          <td>{entry.issue || "Included"}</td>{canEdit && <td><button onClick={() => setEditor(entry.opportunityId)} disabled={busy || Boolean(removal)}>Review installment</button><button onClick={() => setRemoval({ entry, reason: "", uncertain: false })} disabled={busy || Boolean(removal)}>Remove from projection</button></td>}</tr>)}</tbody></table></div>
         : <p>No opportunity installments selected yet. In Opportunity Pipeline, open an opportunity's Details and choose Annual installment / FY goal.</p>}
       <p className={styles.help}>Shared opportunities count once. Linked pledges already in this year's installment list are held out. Unlinked gifts cannot be checked automatically; confirm that planned amounts are not already in cash or other goal entries. Uncheck an installment when it is received or counted elsewhere.</p>
       <a href="/reports/opportunity-pipeline">Open Opportunity Pipeline</a>
-      {data.canManage && forecast.history.length > 0 && <details><summary>Recent installment changes</summary><ul>{forecast.history.map((item, index) => <li key={index}>{item.by}: {item.reason}</li>)}</ul></details>}
+      {data.canManage && forecast.history.length > 0 && <details hidden={!managementMode}><summary>Recent installment changes</summary><ul>{forecast.history.map((item, index) => <li key={index}>{item.by}: {item.reason}</li>)}</ul></details>}
     </>}
-    {removal && <form className={styles.setup} onSubmit={remove}>
+    {removal && <form hidden={!managementMode} className={styles.setup} onSubmit={remove}>
       <h3>Remove {removal.entry.title} from the projection?</h3><p>The saved installment and change history will be retained. NXT is unchanged.</p>
       <label>Reason for removal<textarea required maxLength={500} disabled={busy || removal.uncertain} value={removal.reason} onChange={e => setRemoval({ ...removal, reason: e.target.value })} /></label>
       {removal.uncertain ? <button type="button" disabled={busy} onClick={() => { setRemoval(null); setReload(value => value + 1); }}>Reload saved details</button>
         : <><button type="button" disabled={busy} onClick={() => setRemoval(null)}>Cancel removal</button><button type="submit" disabled={busy}>Confirm removal</button></>}
     </form>}
-    {editor && <OpportunityInstallmentEditor opportunityId={editor} onClose={() => setEditor(null)} onSaved={() => { notify.current(null); setReload(value => value + 1); }} />}
+    <div hidden={!managementMode}>{editor && <OpportunityInstallmentEditor visible={managementMode} opportunityId={editor} onClose={() => setEditor(null)} onSaved={() => { notify.current(null); setReload(value => value + 1); }} />}</div>
   </section>;
 }

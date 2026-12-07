@@ -39,3 +39,18 @@ it("keeps an overlap excluded while allowing removal from the projection", async
   expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
   fireEvent.click(screen.getByLabelText(/Include in FY27/)); expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeEnabled();
 });
+it("releases modal focus while another dashboard view is active and keeps the draft", async () => {
+  const onClose = vi.fn();
+  const { rerender } = render(<Editor opportunityId="1" onClose={onClose} />);
+  fireEvent.change(await screen.findByLabelText(/Annual installment amount/), { target: { value: "2500" } });
+  fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Keep my forecast draft" } });
+  expect(screen.getByRole("dialog")).toHaveAttribute("open");
+  rerender(<Editor opportunityId="1" onClose={onClose} visible={false} />);
+  expect(document.querySelector("dialog")).not.toHaveAttribute("open");
+  rerender(<Editor opportunityId="1" onClose={onClose} visible />);
+  expect(screen.getByRole("dialog")).toHaveAttribute("open");
+  expect(screen.getByLabelText(/Annual installment amount/)).toHaveValue("2500");
+  expect(screen.getByLabelText(/Reason/)).toHaveValue("Keep my forecast draft");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+});

@@ -2,6 +2,15 @@
 
 Route: `/reports/dashboards/fy-revenue-goals`. Built-in dashboard, initially restricted to Admins until viewers are selected in Report configurations. Admins and Advancement Services manage sources; authorized viewers receive saved totals and the saved installment detail described below.
 
+## Three Views (December 7, 2026)
+
+- **Overview** opens by default with the unrestricted and salary goal cards, progress bars, and expandable breakdowns.
+- **Funding Details** shows saved re-investment, budget cash, manual contributions, savings, pledge installments, and opportunity forecasts. Source refresh/setup controls remain manager-only. Entry edits are collected in Manage Entries rather than mixed into the readable tables.
+- **Manage Entries**, available only to managers, contains contribution and savings edits, archive/restore/history, pledge adjustments, and opportunity forecast edits/removals. The original confirmation, revision, and permission checks still apply.
+- Navigation stays visible while scrolling, with accessible links and a current-view indicator. Existing breakdown anchors reveal the correct view before scrolling/focusing; direct section links and browser Back/Forward work. A viewer opening the management link sees readable Funding Details, not edit controls.
+- Data panels stay mounted across view changes. Drafts, searches, open details, and saved snapshots survive navigation without extra reads or automatic NXT refreshes. An open-work notice links back to unfinished entries or source settings; refresh-all stays locked until work is finished or canceled. An opportunity editor temporarily releases its modal when navigating away, retaining the draft for return.
+- No arithmetic, saved data, API routes, source mappings, access grants, or NXT operations changed. QA covers desktop and 390px/320px mobile navigation, keyboard activation, deep links, shared-viewer restrictions, draft preservation, and existing refresh/save/roll-up workflows using fictional data only.
+
 ## Goal Overview And Labels (December 7, 2026)
 
 - The unrestricted goal appears first, beside the salary goal on wide screens and above it on mobile. Both show Annual goal, Counted toward goal, Remaining to goal, and Projected year-end total before the refresh and source panels.
