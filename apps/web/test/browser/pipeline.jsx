@@ -18,6 +18,7 @@ export function pipelineFixture() {
     current_stage: 'Cultivation', opportunity_status: 'Active', expected_date: `${year}-04-01`, updated_at: '2020-01-01'};
   const original = buildPipelineReport([raw], users);
   let source = {status: 'idle', publishedAt: null}, snapshot = null, nameStage = 0;
+  if (new URLSearchParams(location.search).has('pipelineBackground')) source = {status:'running', mode:'full', canResume:true, backgroundEnabled:true, fetched:0};
   window.fixture = {requests: []};
   let forecastEntry = null;
   window.fetch = async (url, options = {}) => {
@@ -38,7 +39,8 @@ export function pipelineFixture() {
         editor:{opportunityId:'nxt:901',version:'fixture-version',title:'Fictional newly discovered opportunity',
           constituentName:'Fictional Blake',issue:'',entry:forecastEntry}}});
     }
-    if (viewer || url !== '/api/reports/opportunity-pipeline/refresh' || options.method !== 'POST' || !['start','continue','full','query'].includes(body?.action)) throw new Error('Unsupported fictional pipeline request');
+    if (viewer || url !== '/api/reports/opportunity-pipeline/refresh' || options.method !== 'POST' || !['start','continue','full','query','pause'].includes(body?.action)) throw new Error('Unsupported fictional pipeline request');
+    if (body.action === 'pause') { source = {...source, accepted:true, backgroundEnabled:false}; return Response.json(source); }
     await new Promise(resolve => setTimeout(resolve, 400));
     if (body.action === 'query') source = {status:'running',accepted:true,canResume:true,phase:'query',mode:'query',fetched:0,publishedAt:snapshot?.published_at};
     else if (body.action === 'start' || body.action === 'full') source = {status: 'running', accepted: true, canResume: true,

@@ -174,6 +174,7 @@ export const workflowGroups = {
     "src/app/api/utils/pipelineNxtSource.test.js",
     "src/app/api/utils/pipelineQueryScope.test.js",
     "src/app/api/reports/opportunity-pipeline/refresh/route.test.js",
+    "src/app/api/internal/pipeline-refresh/route.test.js",
     "src/app/reports/opportunity-pipeline/NxtRefresh.test.jsx",
     "src/components/OpportunityInstallmentEditor.test.jsx",
     "src/app/api/utils/opportunityInstallments.test.js",

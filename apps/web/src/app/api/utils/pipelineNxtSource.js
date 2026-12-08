@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { blackbaudApiFetch, getValidBlackbaudConnection } from "./blackbaud";
 import { normalizeLinkedOpportunity } from "./prospectOpportunityRefresh";
-import { claimPipelineNxtSource, readPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames, checkpointPipelineNxtRun } from "./pipelineNxtSourceStore";
+import { claimPipelineNxtSource, readPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames, checkpointPipelineNxtRun, pausePipelineNxtSource, PIPELINE_BACKGROUND_TURNS } from "./pipelineNxtSourceStore";
 import { advancePipelineScope, pipelineScopeTransport, PIPELINE_SCOPE_BATCH } from "./pipelineQueryScope";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
 import { freshPipelineName, preparePipelineNames, usablePipelineName } from "./pipelineNxtNames";
@@ -25,6 +25,8 @@ export function pipelineNxtStatus(state, actorId) {
     missingNames: run?.missingNames || 0, message: run?.message || null, retryAt: run?.retryAt || null,
     opportunitiesPublished: Boolean(run?.opportunitiesPublished), namesReused: run?.namesReused || 0, namesUpdated: run?.namesUpdated || 0,
     restartRequired: Boolean(run?.restartRequired),
+    backgroundEnabled: Boolean(state?.background_enabled && run?.status !== "complete" && !run?.restartRequired && !run?.connectionRequired && (state?.background_turns || 0) < PIPELINE_BACKGROUND_TURNS),
+    backgroundLimitReached: Boolean(run && run.status !== "complete" && (state?.background_turns || 0) >= PIPELINE_BACKGROUND_TURNS),
     canResume: Boolean(run && run.status !== "complete" && String(state.actor_id) === String(actorId)),
     busyUntil: state?.lease_until || null, busy: Date.parse(state?.lease_until || "") > Date.now() };
 }
@@ -215,6 +217,10 @@ export function finishPipelineNxtRows(run, previousRows) {
 }
 
 export async function refreshPipelineNxtSource({ actor, origin, action }) {
+  if (action === "pause") {
+    const accepted = await pausePipelineNxtSource(actor.id);
+    return { ...pipelineNxtStatus(await readPipelineNxtSource(), actor.id), accepted };
+  }
   const token = randomUUID();
   const state = await claimPipelineNxtSource(actor.id, token, action);
   if (!state) return { ...(pipelineNxtStatus(await readPipelineNxtSource(), actor.id)), accepted: false,
@@ -228,6 +234,7 @@ export async function refreshPipelineNxtSource({ actor, origin, action }) {
   try {
     const connection = await getValidBlackbaudConnection(actor.id, origin);
     if (!connection?.access_token) throw new Error("connection unavailable");
+    run.connectionRequired = false;
     const connectionKey = String(connection.connected_at || "");
     if (!state.run) run = createPipelineNxtRun(state, { actorId: actor.id, connectionKey, action });
     if (run.connectionKey !== undefined && run.connectionKey !== connectionKey) throw invalid();
@@ -241,6 +248,7 @@ export async function refreshPipelineNxtSource({ actor, origin, action }) {
     });
   } catch (error) {
     run.status = "paused"; run.restartRequired = Boolean(error?.restartRequired);
+    run.connectionRequired = !run.restartRequired;
     run.message = error?.restartRequired ? "The source connection changed or this scan expired. Restart the refresh to keep the report consistent." : "Connect your NXT account, then resume the refresh. Your saved report is unchanged.";
   }
   let published = null;
