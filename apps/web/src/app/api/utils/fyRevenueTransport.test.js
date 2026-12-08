@@ -41,3 +41,10 @@ it("does not expand the original cash queries' capabilities or accept unknown qu
   expect(await revenueTransport("https://app.example", "31075")).not.toHaveProperty("pledge");
   await expect(revenueTransport("https://app.example", "1")).rejects.toThrow("Unknown");
 });
+it.each(["31162", "31163"])("uses the shared connection for fixed comparison query %s without gift write capabilities", async queryId => {
+  const transport = await revenueTransport("https://app.example", queryId);
+  await transport.metadata(); await transport.execute();
+  expect(m.read).toHaveBeenCalledWith(`/query/queries/${queryId}`, expect.objectContaining({ userId: 7, maxRetries: 0 }));
+  expect(m.execute).toHaveBeenCalledWith(expect.objectContaining({ queryId }));
+  expect(transport).not.toHaveProperty("pledge");
+});

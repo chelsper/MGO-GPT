@@ -3,6 +3,8 @@ export const REVENUE_REFRESH_SOURCES = [
   { key: "reinvestment", label: "Gift re-investment", queryId: "31074", url: ROOT },
   { key: "cash", label: "Budget-relieving cash", queryId: "31075", url: `${ROOT}/budget-cash` },
   { key: "pledges", label: "Pledge installments", queryId: "31076", url: `${ROOT}/budget-pledges` },
+  { key: "comparisonTax", label: "FY26 gift-tax comparison", queryId: "31162", url: `${ROOT}/same-period/tax` },
+  { key: "comparisonCash", label: "FY26 budget-cash comparison", queryId: "31163", url: `${ROOT}/same-period/cash` },
 ];
 
 function waitForNextBatch(signal) {

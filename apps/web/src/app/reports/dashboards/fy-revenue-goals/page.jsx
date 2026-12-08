@@ -11,6 +11,8 @@ import ManualSavingsPanel from "./ManualSavingsPanel";
 import OpportunityInstallmentsPanel from "./OpportunityInstallmentsPanel";
 import { refreshRevenueSources } from "@/utils/refreshRevenueSources";
 import useRevenueView, { REVENUE_VIEWS } from "./useRevenueView";
+import SamePeriodPanel, { SamePeriodTotals } from "./SamePeriodPanel";
+import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -26,6 +28,8 @@ export default function FYRevenueGoalsPage() {
   const [draft, setDraft] = useState(initial), [fields, setFields] = useState(null);
   const [busy, setBusy] = useState(false), [setup, setSetup] = useState(null);
   const [cashData, setCashData] = useState(null);
+  const [samePeriodData, setSamePeriodData] = useState(undefined), [comparisonBlocked, setComparisonBlocked] = useState({});
+  const [today, setToday] = useState(() => new Date());
   const [pledgeData, setPledgeData] = useState(null);
   const [allBusy, setAllBusy] = useState(false), [allProgress, setAllProgress] = useState(""), [allResults, setAllResults] = useState(null);
   const [cashRefreshResult, setCashRefreshResult] = useState(null), [pledgeRefreshResult, setPledgeRefreshResult] = useState(null);
@@ -41,10 +45,19 @@ export default function FYRevenueGoalsPage() {
   useEffect(() => {
     const controller = new AbortController(); active.current = controller;
     request({ signal: controller.signal }).then(result => {
-      setData(result); setDraft(result.source || initial);
+      setData(result); setDraft(result.source || initial); setSamePeriodData(result.samePeriod);
     }).catch(e => { if (e.name !== "AbortError") setError(e.message); });
     return () => { active.current?.abort(); allActive.current?.abort(); };
   }, []);
+  useEffect(() => {
+    const checkDay = () => setToday(previous => easternRevenueDay(previous) === easternRevenueDay() ? previous : new Date());
+    const timer = setInterval(checkDay, 60000);
+    document.addEventListener("visibilitychange", checkDay);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", checkDay); };
+  }, []);
+  function comparisonChanged(kind, result) { setSamePeriodData(previous => ({ ...previous, [kind]: result })); }
+  function comparisonBlocking(kind, blocked) { setComparisonBlocked(previous => previous[kind] === blocked ? previous : { ...previous, [kind]: blocked }); }
+  const comparison = samePeriodEstimates(samePeriodData, today, cashData?.source?.fundNames?.impact || data?.goal?.salaryGoal?.fundName);
   async function command(operation, source) {
     if (busy || allWorking.current) return;
     setBusy(true); setError("");
@@ -80,7 +93,8 @@ export default function FYRevenueGoalsPage() {
   const snapshot = data?.snapshot;
   const editing = setup ?? !data?.source;
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
-  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || opportunityBlocked;
+  const comparisonWorking = Object.values(comparisonBlocked).some(Boolean);
+  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || opportunityBlocked || comparisonWorking;
   async function refreshAll() {
     if (allWorking.current || refreshBlocked || !data?.canManage) return;
     allWorking.current = true; setAllBusy(true); setAllResults(null); setError("");
@@ -92,6 +106,8 @@ export default function FYRevenueGoalsPage() {
           if (key === "reinvestment") { setData(result); setDraft(result.source || initial); }
           if (key === "cash") { setCashData(result); setCashRefreshResult(result); }
           if (key === "pledges") { setPledgeData(result); setPledgeRefreshResult(result); }
+          if (key === "comparisonTax") comparisonChanged("tax", result);
+          if (key === "comparisonCash") comparisonChanged("cash", result);
         },
       });
       setAllResults(results);
@@ -123,21 +139,22 @@ export default function FYRevenueGoalsPage() {
       <div hidden={view !== "overview"}>
       <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
       <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>
-      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} />
+      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} comparison={comparison} now={today} />
+      {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={comparison} /><a href="#same-period-heading">Review comparison sources</a></section>}
       </div>
       {data.canManage && <div className={styles.openWork} aria-live="polite">
         {(manualBlocked || savingsBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
-        {(editing || unsaved || cashEditing || pledgeEditing) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
+        {(editing || unsaved || cashEditing || pledgeEditing || comparisonWorking) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
       </div>}
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
         <div className={styles.cashHeader}><div><h2>Keep dashboard totals current</h2>
-          <p>Refresh re-investment, budget-relieving cash, and pledge installments together. Manual cash entries stay unchanged. Nothing is written to NXT.</p></div>
+          <p>Refresh re-investment, budget-relieving cash, pledge installments, and both FY26 comparison sources together. Manual cash entries stay unchanged. Nothing is written to NXT.</p></div>
           <button className={styles.primary} disabled={allBusy || refreshBlocked} onClick={refreshAll}>
             {allBusy ? "Refreshing dashboard sources..." : "Refresh all dashboard sources"}</button></div>
         {refreshBlocked && !allBusy && <p className={styles.help}>Finish current work and close source settings or edit forms before refreshing all sources.</p>}
         {allBusy && <p role="status">{allProgress} Keep this page open until the checks finish. Saved totals stay visible.</p>}
         {allResults && <div role="status"><strong>{allResults.every(result => result.status === "updated")
-          ? "All three dashboard sources updated." : `${allResults.filter(result => result.status === "updated").length} of 3 sources updated. Review the details below.`}</strong>
+          ? "All dashboard sources updated." : `${allResults.filter(result => result.status === "updated").length} of ${allResults.length} sources updated. Review the details below.`}</strong>
           <ul>{allResults.map(result => <li key={result.key}><strong>{result.label}</strong> (query {result.queryId}): {result.message}</li>)}</ul>
           {allResults.some(result => ["error", "attention"].includes(result.status)) && <p>Sources may have different refresh dates. Check those dates before using the combined goal projection.</p>}
         </div>}
@@ -188,6 +205,8 @@ export default function FYRevenueGoalsPage() {
       </section>}
       {busy && <p role="status">Working with the shared reporting account. Previous totals stay visible; no NXT gifts are changed.</p>}
       <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} onEditingChange={setCashEditing} />
+      <SamePeriodPanel states={samePeriodData} comparison={comparison} canManage={data.canManage} disabled={busy || allBusy} now={today} onData={comparisonChanged} onBlocked={comparisonBlocking}
+        onAccessLost={message => { setError(message); setData(null); setCashData(null); setPledgeData(null); setSamePeriodData(undefined); }} />
       </div>
       <ManualCashPanel config={data.goal} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}

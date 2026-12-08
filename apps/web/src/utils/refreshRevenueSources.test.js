@@ -16,16 +16,16 @@ function harness(handle = () => null) {
 it("refreshes each source sequentially using its latest saved settings and revision", async () => {
   const h = harness();
   const results = await refreshRevenueSources(h);
-  expect(results.map(result => result.status)).toEqual(["updated", "updated", "updated"]);
-  expect(h.calls.map(call => call.key)).toEqual(["reinvestment", "reinvestment", "cash", "cash", "pledges", "pledges"]);
+  expect(results.map(result => result.status)).toEqual(["updated", "updated", "updated", "updated", "updated"]);
+  expect(h.calls.map(call => call.key)).toEqual(["reinvestment", "reinvestment", "cash", "cash", "pledges", "pledges", "comparisonTax", "comparisonTax", "comparisonCash", "comparisonCash"]);
   for (const call of h.calls.filter(call => call.body)) expect(call.body).toEqual({ operation: "refresh", input: saved(call.key).source, revision: `${call.key}-saved` });
-  expect(h.onData).toHaveBeenCalledTimes(6);
+  expect(h.onData).toHaveBeenCalledTimes(10);
   expect(h.fetcher.mock.calls.every(([url, options]) => url.startsWith("/api/reports/fy-revenue-goals") && options.cache === "no-store")).toBe(true);
 });
 it("keeps successful sources and continues to other sources after a validation failure", async () => {
   const h = harness((key, body) => key === "cash" && body ? json({ error: "Query outputs changed. Reload fields." }, 409) : null);
   const results = await refreshRevenueSources(h);
-  expect(results.map(result => result.status)).toEqual(["updated", "error", "updated"]);
+  expect(results.map(result => result.status)).toEqual(["updated", "error", "updated", "updated", "updated"]);
   expect(results[1].message).toMatch(/Reload fields/);
   expect(h.onData.mock.calls.filter(([key]) => key === "cash")).toEqual([["cash", saved("cash")]]);
 });
@@ -47,7 +47,7 @@ it("does not post when the latest saved response no longer allows management", a
 it("honors throttling without retrying or starting more sources", async () => {
   const h = harness((key, body) => key === "cash" && body ? json({ error: "NXT requested a pause." }, 429) : null);
   const results = await refreshRevenueSources(h);
-  expect(results.map(result => result.status)).toEqual(["updated", "error", "attention"]);
+  expect(results.map(result => result.status)).toEqual(["updated", "error", "attention", "attention", "attention"]);
   expect(h.calls.some(call => call.key === "pledges")).toBe(false);
 });
 it("waits for all pledge balance batches before reporting completion", async () => {
@@ -60,7 +60,8 @@ it("waits for all pledge balance batches before reporting completion", async () 
   expect((await refreshRevenueSources(h))[2].status).toBe("updated");
   expect(h.calls.filter(call => call.body?.operation === "continue").map(call => call.body.revision)).toEqual(["batch-one", "batch-two"]);
   expect(h.wait).toHaveBeenCalledTimes(2);
-  expect(h.onData).toHaveBeenLastCalledWith("pledges", expect.objectContaining({ revision: "finished", job: null }));
+  expect(h.onData).toHaveBeenCalledWith("pledges", expect.objectContaining({ revision: "finished", job: null }));
+  expect(h.calls.findIndex(call => call.key === "comparisonTax")).toBeGreaterThan(h.calls.findIndex(call => call.body?.revision === "batch-two"));
 });
 it("resumes an existing pledge job without rerunning its query", async () => {
   const h = harness((key, body) => key === "pledges" && !body ? json({ ...saved(key), job: { source: saved(key).source, status: "running", completed: 3, total: 4 } }) : null);

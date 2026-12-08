@@ -5,6 +5,7 @@ const sections = {
   "revenue-funding": "funding", "budget-cash-heading": "funding", "reinvestment-totals": "funding",
   "revenue-source": "funding", "budget-cash-source": "funding", "budget-pledge-source": "funding",
   "budget-pledge-heading": "funding", "opportunity-installments-heading": "funding",
+  "same-period-heading": "funding",
   "manual-cash-heading": "funding", "manual-savings": "funding", "manual-savings-heading": "funding",
   "revenue-manage": "manage",
 };
