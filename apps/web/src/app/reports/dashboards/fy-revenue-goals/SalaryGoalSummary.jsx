@@ -1,7 +1,8 @@
 import { revenueMoney } from "@/utils/fyRevenueGoals";
+import { SalaryProjectionReview } from "./ProjectionReview";
 import styles from "./revenue.module.css";
 
-export default function SalaryGoalSummary({ config, goal, expected }) {
+export default function SalaryGoalSummary({ config, goal, expected, comparison }) {
   const salary = goal.salary;
   if (!salary) return null;
   const counted = salary.countedCents ?? salary.allocatedCents;
@@ -30,15 +31,12 @@ export default function SalaryGoalSummary({ config, goal, expected }) {
     {ready && salary.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(salary.aboveGoalCents)} above the salary goal.</p>}
     <p className={styles.help}>The projection adds pledge installments, expected salary savings, and FY26-based estimates allocated to this goal. Only excess Impact Fund cash supports the unrestricted goal.</p>
     <details className={styles.goalDetails}><summary>View salary breakdown</summary>
+    <SalaryProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} ready={ready} counted={counted} projected={projected} />
+    <h3>Impact Fund cash allocation</h3>
+    <p className={styles.help}>For reference only; these source amounts are not added again to the projection.</p>
     <div className={styles.goalBreakdown}><dl>
       <div><dt>Impact Fund cash received<small>Included in query 31075's fund breakdown</small></dt><dd>{revenueMoney(ready ? salary.receivedCents : null)}</dd></div>
-      <div><dt>Impact Fund cash allocated to salaries</dt><dd>{revenueMoney(ready ? salary.impactAllocatedCents : null)}</dd></div>
-      {config.salaryGoal.includeReinvestment && <div><dt>Gift re-investment allocated to salaries<small>Full 10% set-aside from query 31074; not counted toward the unrestricted goal</small></dt><dd>{revenueMoney(ready ? salary.reinvestmentCents : null)}</dd></div>}
-      {hasSavings && <div><dt><a href="#manual-savings">Realized salary savings</a><small>Costs avoided, not gift cash</small></dt><dd>{revenueMoney(ready ? salary.savingsCents : null)}</dd></div>}
       <div><dt>Excess Impact Fund cash toward unrestricted goal</dt><dd>{revenueMoney(ready ? salary.excessCents : null)}</dd></div>
-      <div><dt>Pledge installments due<small>Allocated to salaries; not received cash; fills only the remaining salary need</small></dt><dd>{revenueMoney(ready ? expected.salaryExpectedCents : null)}</dd></div>
-      {expected.samePeriodIncluded !== undefined && <div><dt><a href="#same-period-heading">FY26-based estimates allocated to salaries</a><small>Projected gift tax and any needed Impact Fund estimate; not received cash</small></dt><dd>{revenueMoney(ready ? expected.salarySamePeriodCents : null)}</dd></div>}
-      {hasSavings && <div><dt>Expected salary savings counted in projection<small>Limited to the remaining salary need; excess is not transferred to the unrestricted goal</small></dt><dd>{revenueMoney(ready && expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null)}</dd></div>}
     </dl></div>
     <p className={styles.help}>{config.salaryGoal.includeReinvestment && "The full 10% set-aside stays allocated to salaries."}{hasSavings && " Salary savings stay with this goal; they are not automatically reclassified as operating savings."}</p>
     <p className={styles.help}>This tracks {hasSavings ? "salary funding and savings" : "cash allocated for salaries"}, not payroll payments. The source gifts stay unchanged; the same cash is not allocated to both goals.</p>

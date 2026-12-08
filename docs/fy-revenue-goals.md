@@ -243,6 +243,14 @@ Validation before deployment: **7,147 tests passed / 192 existing environment-de
 - Excluding prior-year pledge payments reduces overlap with expected installments but does not prove that an opportunity or manual expected contribution is disjoint from the statistical estimate. The dashboard calls out this review requirement. No gift, portfolio, pledge, access, or schedule changes are made.
 - This section documents implementation, not production deployment or verification of the live query criteria.
 
+## Projection Review (December 8, 2026)
+
+- Each goal's existing expandable breakdown begins with **How we reach the goal**: already counted, specific expected funding, and prior-year estimates. The overview stays compact; no new top-level cards or financial formulas are introduced.
+- Received cash, expected manual cash already in the headline, unclassified manual cash, and realized savings are separately labeled. Expected manual entries are not added again. Salary rows use the existing salary allocation; gross Impact Fund cash and excess cash are explicitly reference-only below the review.
+- The comparison includes its moving date range and each source's saved time in Eastern. Missing sources remain pending, zero and negative net amounts remain visible, and the review updates with the existing daily rollover without another source request.
+- **Review possible overlap** links to readable manual entries, opportunity forecasts, and comparison sources. This is a staff review aid, not donor-level automatic matching or a verification sign-off. No amount is deducted, no entry is reclassified, and no NXT or app data is written by opening or navigating the review.
+- Required tests cover component-to-headline reconciliation, receipt statuses, salary allocation, missing/wrong-year data, signed estimates, comparison dates, and unchanged inputs/no requests. Offline browser checks cover desktop/390px/320px layouts, source links, retained drafts, daily rollover, and read-only viewer access without edit controls.
+
 ## Manual Contribution Receipt Status (December 1, 2026)
 
 - The unrestricted headline is **Cash counted toward goal**, with **GOAL TRACKING** instead of **CASH BASIS**. By staff request, active manual contributions remain included whether Received or Expected. Separate receipt-status subtotals distinguish received amounts, expected manual contributions, and older entries needing review.
