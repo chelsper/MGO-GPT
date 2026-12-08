@@ -1,0 +1,55 @@
+// @vitest-environment node
+import { expect, it } from "vitest";
+import { PDFDocument } from "pdf-lib";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { revenueGoalExport } from "./revenueGoalExport";
+import { renderRevenueGoalPdf } from "./revenueGoalPdf";
+import { revenueExportFixture, exportTime } from "../../test/fixtures/revenueExport.mjs";
+
+async function inspect(report) {
+  const bytes = await renderRevenueGoalPdf(report);
+  const doc = await PDFDocument.load(bytes);
+  expect(doc.getTitle()).toContain("FY Revenue Goals");
+  const task = getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true });
+  try {
+    const pdf = await task.promise, texts = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i), content = await page.getTextContent();
+      texts.push(content.items.map(item => item.str || "").join(" "));
+      for (const item of content.items.filter(item => item.str)) {
+        expect(item.transform[4]).toBeGreaterThanOrEqual(43);
+        expect(item.transform[4] + item.width).toBeLessThanOrEqual(569);
+        expect(item.transform[5]).toBeGreaterThanOrEqual(28);
+        expect(item.transform[5]).toBeLessThanOrEqual(753);
+      }
+      expect(texts.at(-1)).toContain(`Page ${i} of ${pdf.numPages}`);
+    }
+    return texts;
+  } finally { await task.destroy(); }
+}
+it("creates readable letter-size pages with exact totals, all sections and bounded text", async () => {
+  const pages = await inspect(revenueGoalExport(revenueExportFixture(), exportTime));
+  const text = pages.join(" ");
+  expect(pages.length).toBeGreaterThanOrEqual(4); expect(pages.length).toBeLessThanOrEqual(6);
+  for (const label of ["$810,000.00", "$1,230,000.00", "$850,000.00", "Conservative", "High-end", "Fictional estate", "Source dates and reporting basis", "31162", "31163"])
+    expect(text).toContain(label);
+  expect(text).not.toMatch(/NaN|undefined|null/);
+});
+it("prints missing amounts as awaiting source instead of fabricated zero values", async () => {
+  const input = revenueExportFixture(); input.cashData = null;
+  const pages = await inspect(revenueGoalExport(input, exportTime));
+  expect(pages.join(" ")).toContain("Awaiting source");
+  expect(pages[0]).toContain("Some totals are awaiting");
+});
+it("paginates long manual lists and unbroken labels without dropping or clipping rows", async () => {
+  const input = revenueExportFixture();
+  input.data.goal.fixedContributions = Array.from({ length: 55 }, (_, i) => ({ key: String(i), label: `Fictional-${i}-` + "X".repeat(130), cents: 100000, status: "expected" }));
+  const pages = await inspect(revenueGoalExport(input, exportTime));
+  expect(pages.length).toBeGreaterThan(6);
+  for (let i = 0; i < 55; i++) expect(pages.join(" ")).toContain(`Fictional-${i}-`);
+});
+it("fails visibly rather than silently corrupting an unsupported label", async () => {
+  const report = revenueGoalExport(revenueExportFixture(), exportTime);
+  report.blocks[0].rows[0].label = "\u4e2d";
+  await expect(renderRevenueGoalPdf(report)).rejects.toThrow();
+});

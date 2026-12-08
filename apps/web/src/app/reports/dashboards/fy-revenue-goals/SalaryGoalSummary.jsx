@@ -1,17 +1,15 @@
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { SalaryProjectionReview } from "./ProjectionReview";
+import { salaryGoalDisplay } from "@/utils/revenueGoalDisplay";
 import styles from "./revenue.module.css";
 
 export default function SalaryGoalSummary({ config, goal, expected, comparison }) {
   const salary = goal.salary;
   if (!salary) return null;
-  const counted = salary.countedCents ?? salary.allocatedCents;
-  const ready = goal.activeFiscalYear && !salary.overflow && counted !== null;
+  const { counted, ready, projected } = salaryGoalDisplay(goal, expected);
   const hasSavings = salary.savingsCents > 0 || salary.expectedSavingsCents > 0;
   const progress = ready ? counted / salary.targetCents * 100 : 0;
   const percent = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(progress);
-  const projectedValue = ready && expected.salaryExpectedCents !== null ? BigInt(counted) + BigInt(expected.salaryExpectedCents) + BigInt(expected.salarySavingsExpectedCents || 0) + BigInt(expected.salarySamePeriodCents || 0) : null;
-  const projected = projectedValue !== null && Number.isSafeInteger(Number(projectedValue)) ? Number(projectedValue) : null;
   return <section className={`${styles.goalSummary} ${styles.salarySummary}`} aria-labelledby="salary-goal-heading">
     <header className={styles.goalHeader}><div><p className={styles.eyebrow}>{config.label} · ADDITIONAL GOAL</p>
       <h2 id="salary-goal-heading">Salary funding goal</h2>

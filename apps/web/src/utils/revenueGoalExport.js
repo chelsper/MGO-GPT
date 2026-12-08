@@ -1,0 +1,99 @@
+import { EXISTING_CASH_LABEL } from "./fyRevenueGoals";
+import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
+import { projectedRevenueGoal } from "./fySamePeriodGoal";
+import { samePeriodEstimates } from "./fySamePeriod";
+import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
+import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
+import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
+import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
+
+export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
+  ? new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }) + " Eastern"
+  : "Not available";
+
+// Only saved, authorized page data enters this model. No query runs or writes.
+export function revenueGoalExport({ data, cashData, pledgeData, opportunityForecast, samePeriodData }, now = new Date()) {
+  const config = data?.goal;
+  if (!config) throw new Error("Load the saved goals before exporting.");
+  const comparison = samePeriodEstimates(samePeriodData, now, cashData?.source?.fundNames?.impact || config.salaryGoal?.fundName);
+  const goal = unrestrictedRevenueGoal(config, data.snapshot, cashData?.snapshot, now, cashData?.source?.fundNames, data.savings ?? null);
+  const expected = projectedRevenueGoal(config, goal, pledgeData?.snapshot, opportunityForecast, comparison);
+  const salary = salaryGoalDisplay(goal, expected);
+  const blocks = [];
+  const add = (title, rows = [], notes = [], newPage = false) => blocks.push({ title, rows, notes, newPage });
+  const overviewRows = (target, counted, remaining, projected, above) => [
+    { label: "Annual goal", cents: target },
+    { label: "Counted toward goal", cents: counted },
+    { label: "Remaining to goal", cents: remaining },
+    { label: "Projected year-end total", cents: projected },
+    ...(above > 0 ? [{ label: "Above goal (already counted)", cents: above }] : []),
+  ];
+  add("Unrestricted revenue goal", overviewRows(config.cents, goal.totalCents, goal.remainingCents, expected.totalCents, goal.aboveGoalCents), [
+    "Counted funding includes received cash, expected manual contributions, and realized operating savings. It is not all cash received.",
+  ]);
+  if (goal.salary) add("Salary funding goal", overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
+    salary.ready ? goal.salary.remainingCents : null, salary.projected, salary.ready ? goal.salary.aboveGoalCents : null), [
+    "Impact Fund cash and the configured re-investment allocation support salaries first. Savings are costs avoided, not gifts or payroll payments.",
+  ]);
+  add("Unrestricted year-end scenarios", [
+    { label: "Conservative", cents: expected.conservativeTotalCents },
+    { label: "Expected", cents: expected.totalCents },
+    { label: "High-end", cents: expected.highEndTotalCents },
+  ], ["These are alternative totals, not additional funding. Only the opportunity forecast varies. Blank opportunity scenarios use the expected installment."]);
+
+  function bridge(title, rows, counted, projected, remaining, above) {
+    add(title, [], ["Already counted + specific expected funding + available prior-year estimates."], true);
+    add("1. Already counted", [...rows.countedRows, { label: "Starting total", cents: counted, emphasis: true }]);
+    add("2. Specific expected funding", rows.expectedRows);
+    if (comparison !== undefined) add("3. Prior-year estimates", rows.estimateRows);
+    add("Year-end outlook", [
+      { label: "Projected total", cents: projected, emphasis: true },
+      { label: "Remaining after projection", cents: remaining },
+      ...(above > 0 ? [{ label: "Projected above goal", cents: above }] : []),
+    ], ["Expected funding and estimates are not received cash. Prior-year estimates may overlap with manual entries or opportunities; no overlap has been automatically deducted."]);
+  }
+  bridge("Unrestricted funding breakdown", unrestrictedProjectionRows(config, goal, expected), goal.totalCents,
+    expected.totalCents, expected.remainingCents, expected.aboveGoalCents);
+  if (goal.salary) bridge("Salary funding breakdown", salaryProjectionRows(config, goal, expected, salary.ready),
+    salary.ready ? salary.counted : null, salary.projected,
+    salary.projected === null ? null : Math.max(0, goal.salary.targetCents - salary.projected),
+    salary.projected === null ? null : Math.max(0, salary.projected - goal.salary.targetCents));
+
+  add("Funding detail", [], ["The source amounts below explain the totals. They are not additional amounts to add again."], true);
+  const manual = (config.fixedContributions || []).filter(item => !item.archived);
+  add(EXISTING_CASH_LABEL, manual.map(item => ({ label: item.label, cents: item.cents,
+    note: RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)] })),
+  [manual.length ? "Manual entries marked Expected still count in the headline. Their status does not mean cash was received." : "No active manual contributions."]);
+  const savings = goal.savings.available ? data.savings?.entries.filter(item => !item.archived) || [] : [];
+  add("Operating and salary savings", savings.map(item => ({ label: item.label, cents: item.cents,
+    note: `${SAVINGS_CATEGORIES[item.category]} / ${SAVINGS_STATUSES[item.status]}` })),
+  [!goal.savings.available ? "Savings are unavailable; combined totals are held." : !savings.length ? "No active savings entries." : "Realized savings count toward their corresponding goals. Expected savings appear only in projections."]);
+  add("Budget-relieving cash by fund", (cashData?.snapshot?.groups || []).map(group => ({
+    label: cashData.source?.fundNames?.[group.key] || BUDGET_CASH_GROUPS.find(item => item.key === group.key)?.label || group.label || "Other scholarships",
+    cents: group.receivedCents,
+  })), [cashData?.snapshot ? "Gross source cash, before the Impact Fund salary allocation shown above." : "No saved cash breakdown is available."]);
+
+  const sourceRows = [
+    ["Gift re-investment / query 31074", data.snapshot?.refreshedAt],
+    ["Budget-relieving cash / query 31075", cashData?.snapshot?.refreshedAt],
+    ["Pledge installments / query 31076", pledgeData?.snapshot?.refreshedAt],
+    ...(comparison === undefined ? [] : [
+      ["Prior-year gift tax / query 31162", comparison?.tax?.refreshedAt],
+      ["Prior-year budget cash / query 31163", comparison?.cash?.refreshedAt],
+    ]),
+  ].map(([label, stamp]) => ({ label, text: revenueExportStamp(stamp) }));
+  sourceRows.push({ label: "Opportunity forecast pledge check", text: revenueExportStamp(opportunityForecast?.pledgeRefreshedAt),
+    note: "Date of the saved pledge list used to check overlap, not a live NXT refresh." });
+  const window = comparison?.tax?.window;
+  add("Source dates and reporting basis", sourceRows, [
+    "This PDF captures saved data at export time. Exporting does not refresh NXT, save drafts, or change any record. Sources may have different update dates.",
+    ...(window?.active ? [window.empty ? "No future days remain in this fiscal year's comparison."
+      : `Prior-year comparison period: ${window.startsOn} through ${window.endsOn}, inclusive. Its start advances daily at midnight Eastern.`] : []),
+    "Missing or unverified totals are shown as Awaiting source, never as zero. This summary excludes individual pledge and opportunity lists and edit history.",
+  ], true);
+  return { title: "FY Revenue Goals", period: `${config.label} | ${config.startsOn} through ${config.endsOn}`,
+    generatedAt: now.toISOString(), filename: `JU-${String(config.label).replace(/[^a-z0-9-]/gi, "")}-Revenue-Goals-${now.toLocaleDateString("en-CA", { timeZone: "America/New_York" })}.pdf`, blocks,
+    warning: !goal.activeFiscalYear ? "Fiscal-year settings need updating. Combined totals are unavailable."
+      : goal.totalCents === null || expected.totalCents === null || (goal.salary && salary.projected === null)
+        ? "Some totals are awaiting saved or verified sources. Do not treat this as a complete projection." : "" };
+}

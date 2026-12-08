@@ -7,6 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import WebSocket from 'ws';
+import {PDFDocument} from 'pdf-lib';
 import {createServer} from 'vite';
 import {sourceFingerprint} from '../../scripts/release-build.mjs';
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -101,6 +102,7 @@ try{
     results.push({scenario:name,width,status:'passed'});console.log(JSON.stringify(results.at(-1)));
   }
   await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
+  await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:output});
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
@@ -189,6 +191,22 @@ try{
     const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
     const comparison=`document.querySelector('[aria-label="FY26-based estimates"]')`;
     await waitFor(`!!${comparison} && ${unrestricted}.innerText.includes('$1,230,000.00')`);
+    const pdfPath=path.join(output,'JU-FY27-Revenue-Goals-2026-12-07.pdf');
+    await rm(pdfPath,{force:true});
+    await waitFor(`!!${button('Download PDF','document')}&&!${button('Download PDF','document')}.disabled`);
+    const exportReads=await evaluate('window.fixture.requests.length');
+    await click('Download PDF','document');
+    await waitFor(`document.querySelector('[aria-label="Export revenue report"]').innerText.includes('Check your browser downloads')`);
+    let downloaded;
+    for(let attempt=0;attempt<100;attempt++){
+      downloaded=await readFile(pdfPath).catch(()=>null);if(downloaded)break;await pause(100);
+    }
+    assert(downloaded?.subarray(0,5).toString()==='%PDF-','Revenue export did not download a real PDF');
+    const revenuePdf=await PDFDocument.load(downloaded);
+    assert(revenuePdf.getPageCount()>=4&&revenuePdf.getPageCount()<=6,'Unexpected revenue PDF layout');
+    await check(`window.fixture.requests.length===${exportReads}`,'PDF export made a data request');
+    await shot('revenue-pdf-export-'+width);
+    await finish('revenue-pdf-download-without-refresh-or-writes',width);
     const scenarios=`document.querySelector('[aria-label="Alternative year-end projections"]')`;
     await check(`${scenarios}.innerText.includes('$1,180,000.00')&&${scenarios}.innerText.includes('$1,230,000.00')&&${scenarios}.innerText.includes('$1,280,000.00')`,'Year-end scenarios must replace only opportunity funding');
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or salary allocation');
@@ -544,7 +562,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,77,'Incomplete browser scenario suite');
+  assert.equal(results.length,80,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
