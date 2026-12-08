@@ -115,6 +115,29 @@ describe("bounded read-only NXT pipeline scan", () => {
     expect(result.rows).toHaveLength(252);
     expect(get.mock.calls.map(([, params]) => params.offset)).toEqual([0, 250, 251]);
   });
+  it.each(["?limit=250", "?offset=250&limit=250", "?offset=6"])("finishes an exhausted filtered page despite a redundant next link (%s)", suffix => {
+    const value = Array.from({ length: 6 }, (_, i) => remote(String(i + 1)));
+    expect(validatePipelinePage({ count: 6, value, next_link: `https://api.sky.blackbaud.com/opportunity/v1/opportunities${suffix}` }, fresh()))
+      .toEqual({ nextOffset: 6, complete: true });
+  });
+  it("finishes both incremental streams with redundant terminal links without replaying either", async () => {
+    const next_link = "https://api.sky.blackbaud.com/opportunity/v1/opportunities?limit=250";
+    const get = vi.fn().mockResolvedValueOnce({ ...page([remote()]), next_link })
+      .mockResolvedValueOnce({ ...page([]), next_link });
+    const cached = baseline({ published_rows: [{ blackbaud_constituent_id: "100", constituent_name: "Saved Name", nxt_name_checked_at: "2026-12-05T12:00:00Z" }] });
+    const run = await advancePipelineNxtRun(plan(cached), { get, names: vi.fn(), now });
+    expect(run).toMatchObject({ status: "complete", opportunitiesReady: true, phase: "names" });
+    expect(run.rows).toHaveLength(1); expect(get).toHaveBeenCalledTimes(2);
+    expect(get.mock.calls[0][1]).toHaveProperty("last_modified");
+    expect(get.mock.calls[1][1]).toHaveProperty("date_added");
+  });
+  it("completes a multi-page full scan with a redundant link only on its final page", async () => {
+    const get = vi.fn().mockResolvedValueOnce({ count: 2, value: [remote()] })
+      .mockResolvedValueOnce({ count: 2, value: [remote("11")], next_link: "/opportunity/v1/opportunities?limit=250" });
+    const run = await advancePipelineNxtRun(fresh(), { get, names: async () => ({ "100": "Saved Name" }), now });
+    expect(run).toMatchObject({ status: "complete", offset: 2 });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
   it("stops after eight calls and resumes without replaying processed pages", async () => {
     const get = vi.fn().mockImplementation(async (path, params) => path.includes("/constituents/")
       ? { id: path.split("/").at(-1), name: "Fictional Donor" }
@@ -141,6 +164,9 @@ describe("bounded read-only NXT pipeline scan", () => {
     { value: [remote()], count: 20001 },
     { value: [remote()], count: 2, next_link: "https://attacker.test/opportunity/v1/opportunities?offset=1" },
     { value: [remote()], count: 2, next_link: "https://api.sky.blackbaud.com/opportunity/v1/opportunities?offset=0" },
+    { value: [remote()], count: 2, next_link: "https://api.sky.blackbaud.com/opportunity/v1/opportunities?limit=250" },
+    { value: [remote()], count: 1, next_link: "https://attacker.test/opportunity/v1/opportunities?limit=250" },
+    { value: [remote()], count: 1, next_link: "https://api.sky.blackbaud.com/constituent/v1/constituents?limit=250" },
     { value: [remote()], count: 0 },
     { value: Array.from({ length: 251 }, () => remote()), count: 251 },
     { value: [remote()], count: 1.5 },
