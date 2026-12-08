@@ -7,9 +7,10 @@ import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
 
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
+  const RealDate = Date;
+  let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode) {
-    const RealDate = Date;
-    window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : ['2026-12-07T15:00:00Z'])); } static now() { return new RealDate('2026-12-07T15:00:00Z').getTime(); } };
+    window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [fixtureTime])); } static now() { return fixtureTime; } };
   }
   // No live configuration or donor records are used by this browser fixture.
   const year = new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 6 ? 1 : 0);
@@ -57,7 +58,10 @@ export function revenueFixture() {
   if (new URLSearchParams(window.location.search).has('revenueViewer')) {
     for (const value of Object.values(responses)) value.canManage = false;
   }
-  window.fixture = {requests: []};
+  window.fixture = {requests: [], ...(comparisonMode ? {setTime(value) {
+    fixtureTime = RealDate.parse(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
     if (options.method && options.method !== 'GET') throw new Error('Revenue fixture blocks all writes and refreshes');

@@ -149,7 +149,16 @@ try{
     await clickNode(button('Cancel source changes',source));
     await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Opening comparison fetched live data or wrote changes');
     await shot('revenue-same-period-'+width);
-    await finish('revenue-same-period-projections-and-draft-guard',width);
+    await clickNode(revenueNav('overview'));
+    const readsBeforeRollover = await evaluate(`window.fixture.requests.length`);
+    await evaluate(`window.fixture.setTime('2026-12-08T04:59:59Z')`);
+    await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${unrestricted}.innerText.includes('$1,230,000.00')`,'Comparison advanced before Eastern midnight');
+    await evaluate(`window.fixture.setTime('2026-12-08T05:00:00Z')`);
+    await waitFor(`${comparison}.innerText.includes('Dec 9, 2025 through Jun 30, 2026')&&${unrestricted}.innerText.includes('$960,000.00')`);
+    await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$720,000.00')`,'Daily rollover changed counted funding or used the prior projection');
+    await check(`window.fixture.requests.length===${readsBeforeRollover}`,'Daily rollover made additional requests');
+    await shot('revenue-same-period-next-day-'+width);
+    await finish('revenue-same-period-projections-drafts-and-midnight',width);
   }
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
