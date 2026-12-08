@@ -56,7 +56,7 @@ it("hides configuration and refresh from shared viewers", async () => {
   render(<Page />); await screen.findByText("$900.00");
   show("funding");
   expect(screen.queryByRole("link", { name: "Manage Entries", exact: true })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Download PDF" })]);
 });
 it("removes saved figures if access is revoked", async () => {
   render(<Page />); await screen.findByText("$900.00"); show("funding");
@@ -64,6 +64,7 @@ it("removes saved figures if access is revoked", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Refresh re-investment totals" }));
   await screen.findByRole("alert"); expect(screen.queryByText("$900.00")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Manage source" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
 });
 it("retains a setup draft and recovers the latest revision after a conflict", async () => {
   render(<Page />); await screen.findByText("$900.00");
@@ -105,7 +106,7 @@ it("routes a viewer's management deep link to readable details without edit cont
   expect(screen.getByText("$900.00")).toBeVisible();
   expect(screen.getByRole("link", { name: "Funding Details", exact: true })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("link", { name: "Manage Entries", exact: true })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Download PDF" })]);
 });
 
 it("keeps a source mapping draft and recovery link when navigating away", async () => {

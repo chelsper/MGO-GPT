@@ -1,4 +1,5 @@
-import { EXISTING_CASH_LABEL, revenueMoney } from "@/utils/fyRevenueGoals";
+import { revenueMoney } from "@/utils/fyRevenueGoals";
+import { unrestrictedProjectionRows, salaryProjectionRows } from "@/utils/revenueGoalDisplay";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import styles from "./revenue.module.css";
 
@@ -49,23 +50,7 @@ function Review({ name, countedRows, expectedRows, estimateRows, counted, projec
 }
 
 export function UnrestrictedProjectionReview({ config, goal, expected, comparison }) {
-  const current = value => goal.activeFiscalYear ? value : null;
-  // Display the existing calculator's allocations; this review never adjusts totals.
-  const countedRows = [
-    { label: "Received cash", cents: goal.receivedCents, note: `Includes manual entries marked Received${goal.salary ? "; after salary allocation" : ""}.` },
-    { label: `${EXISTING_CASH_LABEL}: expected`, cents: current(goal.manual.expectedCents), href: "#manual-cash-heading", note: "Already in the headline; not added again below." },
-    ...(goal.manual.unclassifiedCount > 0 ? [{ label: "Manual cash: status needs review", cents: current(goal.manual.unclassifiedCents), href: "#manual-cash-heading", note: "Counted, but not confirmed as received or expected." }] : []),
-    { label: "Realized operating savings", cents: current(goal.operatingSavingsCents), href: "#manual-savings" },
-  ];
-  const expectedRows = [
-    { label: "Pledge installments due", cents: current(expected.expectedCents), href: "#budget-pledge-heading", note: `After ${goal.salary ? "salary allocation and " : ""}saved installment adjustments.` },
-    { label: "Opportunity forecasts", cents: current(expected.opportunityExpectedCents), href: "#opportunity-installments-heading" },
-    { label: "Expected operating savings", cents: current(expected.operatingSavingsExpectedCents), href: "#manual-savings" },
-  ];
-  const estimateRows = [
-    { label: "Budget-relieving cash estimate", cents: current(expected.samePeriodCashCents), href: "#same-period-heading", note: goal.salary ? "After any Impact Fund estimate allocated to salaries." : undefined },
-    ...(!config.salaryGoal?.includeReinvestment ? [{ label: "Gift tax estimate (10%)", cents: current(expected.samePeriodTaxCents), href: "#same-period-heading" }] : []),
-  ];
+  const { countedRows, expectedRows, estimateRows } = unrestrictedProjectionRows(config, goal, expected);
   return <Review name="Unrestricted" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={goal.totalCents} projected={expected.totalCents} comparison={comparison}>
     {comparison !== undefined && <>
@@ -86,19 +71,8 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
 }
 
 export function SalaryProjectionReview({ config, goal, expected, comparison, ready, counted, projected }) {
-  const salary = goal.salary;
   const current = value => ready ? value : null;
-  const countedRows = [
-    { label: "Impact Fund cash allocated to salaries", cents: current(salary.impactAllocatedCents), href: "#budget-cash-heading" },
-    ...(config.salaryGoal.includeReinvestment ? [{ label: "Gift re-investment allocated to salaries", cents: current(salary.reinvestmentCents), href: "#reinvestment-totals", note: "Full 10% set-aside; not counted toward the unrestricted goal." }] : []),
-    { label: "Realized salary savings", cents: current(salary.savingsCents), href: "#manual-savings" },
-  ];
-  const expectedRows = [
-    { label: "Pledge installments allocated to salaries", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Fills only the remaining salary need." },
-    { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to unrestricted revenue." },
-  ];
-  const estimateRows = [{ label: "Estimates allocated to salaries", cents: current(expected.salarySamePeriodCents), href: "#same-period-heading",
-    note: `${config.salaryGoal.includeReinvestment ? "Projected gift tax and any" : "Any"} needed Impact Fund cash estimate.` }];
+  const { countedRows, expectedRows, estimateRows } = salaryProjectionRows(config, goal, expected, ready);
   return <Review name="Salary" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={current(counted)} projected={projected} comparison={comparison} />;
 }

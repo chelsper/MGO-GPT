@@ -124,3 +124,9 @@
 .overlapReview h4{margin:0;font-size:16px}
 .overlapReview ul{padding-left:18px;display:grid;gap:10px}
 .projectionNotes{margin-bottom:20px}
+.pdfExport { margin: 1rem 0; }
+.pdfExport > div:first-child { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.pdfExport > div:first-child p { flex: 1 1 18rem; margin: 0; }
+.pdfExport button { border: 1px solid #bad4ce; border-radius: .65rem; background: white; color: #0e5c4d; padding: .7rem 1rem; font: inherit; font-weight: 700; min-height: 44px; }
+.pdfExport button:disabled { opacity: .55; cursor: not-allowed; }
+.pdfExport button:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }

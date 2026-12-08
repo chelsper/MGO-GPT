@@ -13,6 +13,7 @@ import { refreshRevenueSources } from "@/utils/refreshRevenueSources";
 import useRevenueView, { REVENUE_VIEWS } from "./useRevenueView";
 import SamePeriodPanel, { SamePeriodTotals } from "./SamePeriodPanel";
 import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
+import RevenuePdfExport from "./RevenuePdfExport";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -136,6 +137,7 @@ export default function FYRevenueGoalsPage() {
         {REVENUE_VIEWS.filter(item => item.key !== "manage" || data.canManage).map(item => <a key={item.key}
           href={`#revenue-${item.key}`} aria-current={view === item.key ? "page" : undefined}>{item.label}</a>)}
       </nav>
+      <RevenuePdfExport sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} disabled={allBusy || refreshBlocked} />
       <div hidden={view !== "overview"}>
       <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
       <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>

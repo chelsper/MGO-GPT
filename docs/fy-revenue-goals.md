@@ -285,3 +285,27 @@ Deployed to JU on October 19, 2026: `dpl_HQB8RYYStXn7xNvURobS8z8kkE3Q`, source `
 Validation: **7,190 tests passed / 192 pre-existing environment-dependent skips**; build, typecheck, release-worktree and whitespace checks passed. Tests include original-entry seeding, new receipts, edits/archive/restore, concurrent revisions in isolated PostgreSQL, invalid/future/wrong-year amounts and dates, exact cents, audit retention, source-refresh survival, payment reductions, cash/projection separation, search-invariant totals, and role checks. Local fictional-data browser checks covered adjustment/save, manual addition, immediate roll-ups and 390px mobile layout. No live adjustment or manual receipt was entered.
 
 Release verification: **137 focused tests passed**, including isolated PostgreSQL checks; typecheck and release checks passed again. Hosted build, candidate and live release/asset/access checks passed. The normal signed-in dashboard URL showed the new installment column and manual cash controls. Cash remained $3,452,296.51 and received plus expected remained $5,544,296.51, with zero adjustments and the three original cash entries totaling $3,030,000. Opening and canceling the empty entry form did not save anything. JU settings and all five schedules were preserved. A separate sandbox CLI deployment occurred concurrently with a different source commit; no sandbox settings were changed by this release.
+
+## PDF Export
+
+`Download PDF` is available to authorized report viewers from every report view.
+It creates a private browser download from the same saved state used on screen;
+it does not refresh NXT, call a PDF service, change records, or save open drafts.
+Loading, refreshes, and unfinished source/entry edits block export. If the data
+changes, access is lost (the control unmounts), or the Eastern reporting day rolls
+over during generation, the download is cancelled rather than using a mixed basis.
+
+The letter-size PDF includes both goals, conservative/expected/high-end totals,
+the shared allocation breakdowns, active manual contributions and savings, the
+cash fund breakdown, export time, source dates, and the historical comparison
+window. Missing totals remain unavailable, never zero. Expected manual cash stays
+in the counted headline but is labeled Expected; savings are not labeled gifts.
+Opportunity and pledge donor-level lists and audit history are omitted. The export
+is a saved planning snapshot, not proof of a fresh NXT reconciliation. Long lists
+paginate; labels that the PDF font cannot safely represent fail visibly instead
+of silently dropping or changing characters.
+
+Required workflow tests exercise calculation parity, unavailable and stale inputs,
+salary allocation, scenario replacement, day rollover, archive exclusion, PDF text
+and page bounds, export races, and failure recovery. Offline browser checks download
+a real PDF at desktop and mobile widths with no extra data requests or writes.

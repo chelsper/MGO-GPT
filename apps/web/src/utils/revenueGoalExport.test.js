@@ -1,0 +1,66 @@
+import { expect, it } from "vitest";
+import { revenueGoalExport, revenueExportStamp } from "./revenueGoalExport";
+import { revenueExportFixture, exportTime } from "../../test/fixtures/revenueExport.mjs";
+const block = (report, title) => report.blocks.find(b => b.title === title);
+const amount = (report, title, label) => block(report, title).rows.find(r => r.label === label)?.cents;
+
+it("matches both goals, full 10% salary allocation and distinct forecast scenarios without modifying sources", () => {
+  const input = revenueExportFixture(), before = structuredClone(input), report = revenueGoalExport(input, exportTime);
+  expect(report.warning).toBe(""); expect(input).toEqual(before);
+  expect(amount(report, "Unrestricted revenue goal", "Counted toward goal")).toBe(81000000);
+  expect(amount(report, "Unrestricted revenue goal", "Projected year-end total")).toBe(123000000);
+  expect(amount(report, "Salary funding goal", "Counted toward goal")).toBe(50000000);
+  expect(amount(report, "Salary funding goal", "Projected year-end total")).toBe(85000000);
+  expect(block(report, "Unrestricted year-end scenarios").rows.map(r => r.cents)).toEqual([118000000, 123000000, 128000000]);
+  expect(report.blocks.flatMap(b => b.rows).find(r => r.label === "Gift re-investment allocated to salaries").cents).toBe(10000000);
+  expect(report.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.pdf");
+});
+it("keeps expected manual entries in counted totals, with status labels and distinct savings", () => {
+  const report = revenueGoalExport(revenueExportFixture(), exportTime);
+  expect(block(report, "Existing Cash - Counted").rows.map(r => r.note)).toEqual(["Received", "Expected"]);
+  expect(block(report, "Operating and salary savings").rows.map(r => r.note)).toEqual(["Operating savings / Realized", "Salary savings / Expected"]);
+  expect(amount(report, "1. Already counted", "Received cash")).toBe(60000000);
+  expect(amount(report, "1. Already counted", "Existing Cash - Counted: expected")).toBe(20000000);
+});
+it.each(["cash", "pledges", "savings", "opportunities", "history"])("withholds incomplete totals when %s is unavailable", key => {
+  const input = revenueExportFixture();
+  if (key === "cash") input.cashData = null;
+  if (key === "pledges") input.pledgeData = null;
+  if (key === "savings") input.data.savings = null;
+  if (key === "opportunities") input.opportunityForecast = null;
+  if (key === "history") input.samePeriodData.cash.snapshot = null;
+  const report = revenueGoalExport(input, exportTime);
+  expect(report.warning).toMatch(/awaiting/);
+  expect(amount(report, "Unrestricted revenue goal", "Projected year-end total")).toBeNull();
+  expect(block(report, "Unrestricted year-end scenarios").rows.every(r => r.cents === null)).toBe(true);
+});
+it("does not label a stale forecast or wrong-year rollup as verified", () => {
+  const input = revenueExportFixture(); input.opportunityForecast.pledgeRefreshedAt = "old";
+  expect(amount(revenueGoalExport(input, exportTime), "Unrestricted revenue goal", "Projected year-end total")).toBeNull();
+  const future = revenueGoalExport(revenueExportFixture(), new Date("2027-07-02T12:00:00Z"));
+  expect(future.warning).toMatch(/Fiscal-year settings/);
+  expect(amount(future, "Unrestricted revenue goal", "Counted toward goal")).toBeNull();
+});
+it("advances the historical window at export time, not when the page first opened", () => {
+  const report = revenueGoalExport(revenueExportFixture(), new Date("2026-12-09T04:59:00Z"));
+  expect(amount(report, "Unrestricted revenue goal", "Projected year-end total")).toBe(96000000);
+  expect(block(report, "Source dates and reporting basis").notes.join(" ")).toContain("2025-12-09 through 2026-06-30");
+  expect(report.filename).toContain("2026-12-08.pdf");
+});
+it("excludes archived entries, donor-level opportunity lists and private edit history", () => {
+  const input = revenueExportFixture();
+  input.data.savings.entries.push({ key: "old", label: "Archived expense", archived: true, cents: 999 });
+  input.opportunityForecast.history = [{ reason: "PRIVATE HISTORY" }];
+  input.opportunityForecast.entries = [{ constituentName: "PRIVATE DONOR" }];
+  const report = revenueGoalExport(input, exportTime), text = JSON.stringify(report);
+  expect(text).not.toMatch(/Archived expense|PRIVATE/);
+  expect(revenueExportStamp("invalid")).toBe("Not available");
+  expect(revenueExportStamp("2026-12-07T13:00:00Z")).toContain("8:00 AM Eastern");
+});
+it("keeps legacy no-comparison/no-salary configurations readable and rejects absent goals", () => {
+  const input = revenueExportFixture(); input.samePeriodData = undefined; input.data.goal.salaryGoal = null;
+  const report = revenueGoalExport(input, exportTime);
+  expect(block(report, "Salary funding goal")).toBeUndefined();
+  expect(block(report, "3. Prior-year estimates")).toBeUndefined();
+  expect(() => revenueGoalExport({ data: null })).toThrow(/Load the saved goals/);
+});

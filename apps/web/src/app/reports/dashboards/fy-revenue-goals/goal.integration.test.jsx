@@ -40,6 +40,7 @@ it("saves and archives operating savings with immediate goal and bar updates and
   show("Manage Entries");
   fireEvent.click(screen.getByRole("button", { name: "Add savings" }));
   expect(screen.getByRole("button", { name: "Refresh all dashboard sources" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Savings description"), { target: { value: "Fictional contract reduction" } });
   fireEvent.change(screen.getByLabelText("Savings type"), { target: { value: "operating" } });
   fireEvent.change(screen.getByLabelText("Savings amount"), { target: { value: "1000" } });
@@ -52,6 +53,7 @@ it("saves and archives operating savings with immediate goal and bar updates and
   fireEvent.click(screen.getByRole("button", { name: "Save savings" }));
   show("Overview");
   await waitFor(() => expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,531,000.00"));
+  expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled();
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,631,000.00");
   expect(goal().getByRole("progressbar")).toHaveTextContent("");
   expect(goal().getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("Realized operating savings: $1,000.00"));
