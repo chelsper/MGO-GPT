@@ -8,6 +8,22 @@ beforeEach(()=>{
   vi.stubGlobal("fetch",vi.fn(()=>{throw new Error("No network allowed");}));
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+it("shows every labeled phone and email while keeping manager previews non-dialing", () => {
+  const person={contactDetails:[
+    {label:"Cell phone",type:"phone",values:["904-555-0100"]},
+    {label:"Home phone",type:"phone",values:["904-555-0101"]},
+    {label:"Business phone",type:"phone",values:["904-555-0102"]},
+    {label:"Primary email",type:"email",values:["avery@example.test"]},
+    {label:"Business email",type:"email",values:["work@example.test"]},
+  ]};
+  const {rerender}=render(<Details person={person}/>);
+  expect(screen.getAllByRole("link")).toHaveLength(3);
+  for (const contact of person.contactDetails) expect(screen.getByText(contact.label)).toBeVisible();
+  rerender(<Details person={person} readOnly/>);
+  expect(screen.queryAllByRole("link")).toHaveLength(0);
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(fetch).not.toHaveBeenCalled();
+});
 it("shows useful contact choices and copies only on request, without creating actions or email drafts", async ()=>{
   render(<Details person={{phones:["904-555-0100"],alternatePhones:["904-555-0101"],emails:["avery@example.test"]}}/>);
   expect(screen.getByRole("link",{name:"Call 904-555-0100"})).toHaveAttribute("href","tel:9045550100");

@@ -155,7 +155,7 @@ function Setup({ saved, headers, report, snapshot, busy, onSave }) {
       </section>
       <details>
         <summary>Additional contact details (optional)</summary>
-        <p>Show an email address on the call card using only the saved query. Leave it blank if not needed. Primary and alternate phone columns are above.</p>
+        <p>Choose the phone and email fields to show on call cards. Use query outputs filtered to current contacts. Blank values stay hidden, and the same contact is shown only once.</p>
         <div className={styles.fields}>
           {[["emailColumn", "Email address"]].map(([key, label]) => (
             <label key={key}>{label}
@@ -167,6 +167,27 @@ function Setup({ saved, headers, report, snapshot, busy, onSave }) {
             </label>
           ))}
         </div>
+        {(settings.additionalContacts || []).map((contact, index) => <fieldset key={index} disabled={busy}>
+          <legend>Additional contact {index + 1}</legend>
+          <div className={styles.fields}>
+            <label>Contact type {index + 1}<select value={contact.type} onChange={e => setSettings({ ...settings,
+              additionalContacts: settings.additionalContacts.map((item, i) => i === index ? { ...item, type: e.target.value } : item) })}>
+              <option value="phone">Phone</option><option value="email">Email</option>
+            </select></label>
+            <label>Contact column {index + 1}<select value={contact.column} onChange={e => setSettings({ ...settings,
+              additionalContacts: settings.additionalContacts.map((item, i) => i === index ? { ...item, column: e.target.value } : item) })}>
+              <option value="">Choose output column</option>{headers.map(h => <option key={h} value={h}>{h}</option>)}
+            </select></label>
+            <label>Contact label {index + 1}<input value={contact.label} maxLength={40} placeholder="Business phone"
+              onChange={e => setSettings({ ...settings, additionalContacts: settings.additionalContacts.map((item, i) =>
+                i === index ? { ...item, label: e.target.value } : item) })} /></label>
+          </div>
+          <button type="button" onClick={() => setSettings({ ...settings,
+            additionalContacts: settings.additionalContacts.filter((_, i) => i !== index) })}>Remove contact field {index + 1}</button>
+        </fieldset>)}
+        <button type="button" disabled={busy || (settings.additionalContacts || []).length >= 10}
+          onClick={() => setSettings({ ...settings, additionalContacts: [...(settings.additionalContacts || []),
+            { column: "", type: "phone", label: "" }] })}>Add phone or email field</button>
       </details>
       {!!outreachPledgeColumns(headers).length && (
         <label className={styles.check}>

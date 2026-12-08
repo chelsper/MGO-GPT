@@ -1,5 +1,27 @@
 # Project Outreach Pilot
 
+## Labeled contact fields (December 8, 2026)
+
+Managers can select up to ten additional phone/email output columns, with a type
+and short display label, in Outreach setup. Existing primary/alternate/email
+mappings continue to work unchanged. Choosing additional fields opts that project
+into labeled contact rows; known Cell/Home/Business/Primary/Preferred column
+names receive readable labels. Email output called "Phone Number" by NXT is
+still email when mapped as email. No field is enabled merely because it appears
+in a refreshed query.
+
+Mappings require exact, unambiguous headers. Missing/renamed fields do not fall
+back to old contact values. Empty values stay hidden, identical dialable phone
+numbers are combined while extensions remain distinct, and email duplicates
+are case-insensitive. Saved coverage includes additional phone fields but never
+counts email fields as phone availability. Read-only previews cannot dial/copy.
+
+Contact activity filtering remains in the selected query. If the output omits
+active/inactive flags, the app cannot independently certify that every returned
+contact is active; output names alone do not establish activity or consent.
+Contact mapping changes use existing manager access, revision checks and audits.
+They do not change assignments, guidance, history, NXT contacts or NXT actions.
+
 ## Call briefing and plain-language instructions (December 1, 2026)
 
 The call card's **Donor briefing** uses fixed rules, not an AI service.

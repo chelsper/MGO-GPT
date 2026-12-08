@@ -19,6 +19,32 @@ import {
   saved,
 } from "../../test/fixtures/projectOutreach";
 describe("project outreach rules", () => {
+  it("maps all explicitly selected contact types by exact header and constituent ID", () => {
+    const data={...snapshot,headers:[...snapshot.headers,"Business Phone 1 Phone Number","Business Email 1 Phone Number"],
+      tableRows:snapshot.tableRows.map(row=>[...row,row[0]==="456"?"904-555-0101":"","work@example.test"])};
+    const mapped={...settings,additionalContacts:[
+      {column:"Business Phone 1 Phone Number",type:"phone",label:"Business phone"},
+      {column:"Business Email 1 Phone Number",type:"email",label:"Business email"},
+    ]};
+    expect(validateOutreachSettings(mapped,data.headers)).toBeNull();
+    const people=outreachPeople(data,report.dataConfiguration,mapped);
+    expect(people.find(p=>p.constituentId==="456").contactDetails).toContainEqual({
+      column:"Business Phone 1 Phone Number",type:"phone",label:"Business phone",values:["904-555-0101"]});
+    expect(people.find(p=>p.constituentId!=="456").contactDetails.find(c=>c.label==="Business phone").values).toEqual([]);
+    const missing={...data,headers:data.headers.map(h=>h==="Business Phone 1 Phone Number"?"Different phone":h)};
+    expect(validateOutreachSettings(mapped,missing.headers)).toBeTruthy();
+    expect(outreachPeople(missing,report.dataConfiguration,mapped).every(p=>!p.contactDetails.some(c=>c.label==="Business phone"))).toBe(true);
+    const duplicate={...data,headers:[...data.headers,"Business Phone 1 Phone Number"]};
+    expect(outreachPeople(duplicate,report.dataConfiguration,mapped).every(p=>!p.contactDetails.some(c=>c.label==="Business phone"))).toBe(true);
+  });
+  it("rejects ambiguous, oversized, or malformed additional contact mappings", () => {
+    const good={column:"Phone",type:"phone",label:"Business phone"};
+    for (const additionalContacts of [null,{},Array(11).fill(good),[good],
+      [{...good,column:"Missing"}],[{...good,type:"url"}],[{...good,label:""}],
+      [{...good,label:"x".repeat(41)}],[{...good,label:"Bad\nlabel"}],[{...good,unknown:true}]])
+      expect(validateOutreachSettings({...settings,additionalContacts},snapshot.headers)).toBeTruthy();
+    expect(validateOutreachSettings({...settings,additionalContacts:[]},snapshot.headers)).toBeNull();
+  });
   it.each([
     ["2026-11-22", "2026-11-23", "2026-11-29"],
     ["2026-12-31", "2027-01-01", "2027-01-07"],

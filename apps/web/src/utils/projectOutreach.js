@@ -1,4 +1,5 @@
 import { validActionDate, INTERACTION_TYPES } from "./actionEntryOptions";
+import { outreachContactMappings } from "./outreachContacts";
 import {
   projectConstituentId,
   projectIdentity,
@@ -64,6 +65,7 @@ export function validateOutreachSettings(value, headers = []) {
           "phoneColumn",
           "alternatePhoneColumn",
           "emailColumn",
+          "additionalContacts",
           "restrictionColumn",
           "deadline",
           "instructions",
@@ -90,6 +92,19 @@ export function validateOutreachSettings(value, headers = []) {
       typeof value[key] !== "string" ||
       (value[key] && headers.filter((h) => h === value[key]).length !== 1)
     )) return "Choose optional contact columns from the saved query output.";
+  }
+  if (value.additionalContacts !== undefined) {
+    if (!Array.isArray(value.additionalContacts) || value.additionalContacts.length > 10)
+      return "Choose up to 10 additional contact columns.";
+    const used = new Set([value.phoneColumn, value.alternatePhoneColumn, value.emailColumn].filter(Boolean));
+    for (const contact of value.additionalContacts) {
+      if (!plain(contact) || Object.keys(contact).some(k => !["column", "type", "label"].includes(k)) ||
+          typeof contact.column !== "string" || !contact.column || headers.filter(h => h === contact.column).length !== 1 ||
+          !["phone", "email"].includes(contact.type) || typeof contact.label !== "string" ||
+          !contact.label.trim() || contact.label.length > 40 || /[\x00-\x1f\x7f]/.test(contact.label) || used.has(contact.column))
+        return "Choose a distinct saved output column, contact type, and short label for each additional contact.";
+      used.add(contact.column);
+    }
   }
   if (!validActionDate(value.deadline)) return "Choose a project deadline.";
   if (
@@ -251,6 +266,12 @@ export function outreachPeople(snapshot, source, settings, manualPeople = []) {
         alternatePhones: cell("alternatePhoneColumn"),
         emails: cell("emailColumn"),
         restrictions: cell("restrictionColumn"),
+        ...(Array.isArray(settings?.additionalContacts) ? {
+          contactDetails: outreachContactMappings(settings).flatMap(contact =>
+            snapshot.headers.filter(h => h === contact.column).length === 1
+              ? [{ ...contact, values: person.values[snapshot.headers.indexOf(contact.column)] || [] }]
+              : []),
+        } : {}),
       };
     });
   const seen = new Set(people.map(person => person.constituentId));
