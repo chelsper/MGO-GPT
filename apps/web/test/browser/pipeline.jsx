@@ -20,13 +20,15 @@ export function pipelineFixture() {
     const body = options.body ? JSON.parse(options.body) : null;
     window.fixture.requests.push({url, method: options.method || 'GET', body});
     if (url === '/api/reports/configurations') return Response.json({configurations: []});
-    if (viewer || url !== '/api/reports/opportunity-pipeline/refresh' || options.method !== 'POST' || !['start','continue'].includes(body?.action)) throw new Error('Unsupported fictional pipeline request');
+    if (viewer || url !== '/api/reports/opportunity-pipeline/refresh' || options.method !== 'POST' || !['start','continue','full'].includes(body?.action)) throw new Error('Unsupported fictional pipeline request');
     await new Promise(resolve => setTimeout(resolve, 400));
-    if (body.action === 'start') source = {status: 'running', accepted: true, canResume: true, fetched: 1};
+    if (body.action === 'start' || body.action === 'full') source = {status: 'running', accepted: true, canResume: true,
+      mode: snapshot && body.action !== 'full' ? 'incremental' : 'full', fetched: 0, publishedAt: snapshot?.published_at};
     else {
       const checked = new Date().toISOString();
-      source = {status: 'complete', accepted: true, canResume: false, fetched: 2, publishedAt: checked};
-      snapshot = {published_at: checked, rows: [
+      source = {status: 'complete', accepted: true, canResume: false, mode: source.mode,
+        fetched: source.mode === 'incremental' ? 0 : 2, publishedAt: checked};
+      snapshot = source.mode === 'incremental' ? {...snapshot, published_at: checked} : {published_at: checked, rows: [
         {...raw, id: 'nxt:900', title: 'Fictional updated opportunity', estimated_amount: 2000, nxt_checked_at: checked,
           fundraiser_ids: ['200'], available: {ask_amount:true,expected_date:true}},
         {...raw, id: 'nxt:901', title: 'Fictional newly discovered opportunity', blackbaud_opportunity_id: '901',

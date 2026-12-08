@@ -43,4 +43,11 @@ describe("NXT pipeline refresh authorization", () => {
     mocks.refresh.mockRejectedValue(new Error("credential details"));
     const response = await POST(request()); expect(response.status).toBe(503); expect(await response.text()).not.toContain("credential"); log.mockRestore();
   });
+  it("allows an explicit full check only through the same authorized route", async () => {
+    expect((await POST(request({ action: "full" }))).status).toBe(200);
+    expect(mocks.refresh).toHaveBeenCalledWith({ actor: { id: 1, role: "admin", active: true }, origin: "https://app.test", action: "full" });
+    mocks.refresh.mockClear(); mocks.user.mockResolvedValue({ id: 2, role: "mgo", active: true });
+    expect((await POST(request({ action: "full" }))).status).toBe(403);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
 });
