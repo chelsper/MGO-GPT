@@ -53,9 +53,11 @@ export function validatePipelinePage(payload, run) {
     let next;
     try { next = new URL(payload.next_link, "https://api.sky.blackbaud.com"); } catch { throw invalid(); }
     if (next.origin !== "https://api.sky.blackbaud.com" || next.pathname !== LIST_PATH ||
-        Number(next.searchParams.get("offset")) !== nextOffset || nextOffset >= payload.count) throw invalid();
+        (nextOffset < payload.count && (!/^\d+$/.test(next.searchParams.get("offset") || "") ||
+          Number(next.searchParams.get("offset")) !== nextOffset))) throw invalid();
   }
-  // Opportunity lists support offset/count paging without a next_link.
+  // Filtered lists can include a redundant link even when count is exhausted.
+  // Never follow it: count/offset completion still requires every unique row.
   return { nextOffset, complete: nextOffset === payload.count };
 }
 
