@@ -3,6 +3,7 @@ import sql from "./sql";
 import { getReportRefreshUser } from "./reportRefresh";
 import { blackbaudApiFetch, getBlackbaudConnection } from "./blackbaud";
 import { executeSavedQueryResults } from "./savedQueryExecution";
+import { revenueSourceChange } from "@/utils/revenueSourceChange";
 import { decodeResult, visitResultCsv } from "./dashboardQueryResults";
 import { canManageWorkspaceRole } from "@/utils/workspaceRoles";
 import { FY_REVENUE_QUERY_ID, projectionCents, revenueError, suggestRevenueColumns, validateRevenueSource } from "@/utils/fyRevenueGoals";
@@ -111,8 +112,11 @@ export async function refreshRevenue({ input, revision, user, transport, db = sq
   const snapshot = aggregateRevenueCsv(decodeResult(result, { maxBytes: REVENUE_LIMITS.bytes }), source, result.queryJobRowCount);
   // Recheck the definition before publishing; setup and totals always move together.
   inspectRevenueQuery(await transport.metadata(), source);
-  return publishRevenueState(revision, { revision: randomUUID(), source,
-    snapshot: { ...snapshot, refreshedAt: new Date().toISOString() }, updatedBy: user.id }, db);
+  const after = { revision: randomUUID(), source, snapshot: { ...snapshot, refreshedAt: new Date().toISOString() }, updatedBy: user.id };
+  const tenPercent = value => Number.isSafeInteger(value) ? projectionCents(value, "set_aside") : null;
+  after.lastRefreshChange = revenueSourceChange(before, after, tenPercent(before.snapshot?.receivedCents), tenPercent(snapshot.receivedCents));
+  return publishRevenueState(revision, after, db);
 }
 
-export const publicRevenueState = state => ({ revision: state.revision, source: state.source, snapshot: state.snapshot });
+export const publicRevenueState = state => ({ revision: state.revision, source: state.source, snapshot: state.snapshot,
+  ...(state.lastRefreshChange ? { lastRefreshChange: state.lastRefreshChange } : {}) });

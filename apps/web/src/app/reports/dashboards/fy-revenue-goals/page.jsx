@@ -15,6 +15,7 @@ import SamePeriodPanel, { SamePeriodTotals } from "./SamePeriodPanel";
 import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import RevenuePdfExport from "./RevenuePdfExport";
 import RevenueAttention from "./RevenueAttention";
+import RevenuePlanningInsights from "./RevenuePlanningInsights";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -142,9 +143,11 @@ export default function FYRevenueGoalsPage() {
       <div hidden={view !== "overview"}>
       <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
       <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>
+      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} comparison={comparison} now={today} />
       <RevenueAttention sources={{ data, cashData, pledgeData, opportunityForecast, comparison }} now={today} canManage={data.canManage}
         checking={allBusy || busy || (!cashData && cashBlocked) || (!pledgeData && pledgeBlocked) || (!opportunityForecast && opportunityBlocked)} />
-      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} comparison={comparison} now={today} />
+      <RevenuePlanningInsights sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} now={today}
+        checking={allBusy || busy || (!pledgeData && pledgeBlocked) || (!opportunityForecast && opportunityBlocked)} />
       {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={comparison} /><a href="#same-period-heading">Review comparison sources</a></section>}
       </div>
       {data.canManage && <div className={styles.openWork} aria-live="polite">

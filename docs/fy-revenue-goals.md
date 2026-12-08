@@ -329,3 +329,32 @@ Only five items initially show. Review links open the relevant entry or details,
 including collapsed sections, without refreshing sources or discarding drafts.
 Managers retain existing edit controls; shared viewers see readable details only.
 No new API requests, permissions, writes, or schedules are introduced.
+
+## Source Changes And Monthly Outlook
+
+The two optional Overview sections start collapsed, below the goal cards and Needs
+attention. What changed retains each source's previous and current aggregate at
+its latest successful refresh, atomically with the source snapshot. No donor-level
+history is copied. Existing caches have no invented baseline: the next successful
+refresh captures one where an earlier verified amount and date are available.
+Incomplete/failed refreshes and pledge checkpoints retain the old comparison.
+Source-setting changes, fiscal-year changes, and missing values are not shown as
+comparable increases. Re-investment compares the 10% set-aside, independent of the
+optional 90% display. Historical estimates compare the same window on both sides,
+with that exact window labeled. Source deltas are not summed into a goal delta:
+salary allocation, manual entries, savings and opportunity edits are separate.
+
+Monthly outlook uses the complete adjusted pledge snapshot, aggregated before
+search or pagination, plus expected manual entries, expected savings, verified
+opportunity forecasts, and the moving historical estimates. Cash and savings stay
+separate; expected manual cash is clearly labeled already counted. Held amounts,
+received/realized entries and archives are excluded. Missing or invalid receipt
+dates and annual opportunities remain under Date not set. Historical estimates use
+the corresponding FY27 month, with cumulative rounding so gift-tax months reconcile
+to the aggregate estimate. Past expected months remain visible for review.
+Missing/unreconciled sources show a partial outlook and suppress combined monthly
+subtotals rather than imply zero. The schedule covers both goals before allocation;
+it is not a promise of receipts or an additional amount to add to the headline.
+
+All existing roles, revision fences, schedules, ledgers and NXT write boundaries are
+unchanged. These sections add no opening-page NXT requests or automatic refreshes.

@@ -10,6 +10,7 @@ const sections = {
   "manual-cash-heading": "funding", "manual-savings": "funding", "manual-savings-heading": "funding",
   "revenue-manage": "manage",
   "revenue-attention-heading": "overview", "projection-overlap-review": "overview",
+  "revenue-changes-heading": "overview", "revenue-monthly-heading": "overview",
   "revenue-pledge-adjustments": "manage",
 };
 export const REVENUE_VIEWS = [

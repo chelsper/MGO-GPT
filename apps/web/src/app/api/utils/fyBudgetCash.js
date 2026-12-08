@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { revenueSourceChange } from "@/utils/revenueSourceChange";
 import sql from "./sql";
 import { decodeResult, visitResultCsv } from "./dashboardQueryResults";
 import { centsFromText, inspectRevenueQuery, publishRevenueState, readRevenueState, REVENUE_LIMITS } from "./fyRevenueGoals";
@@ -73,5 +74,7 @@ export async function refreshBudgetCash({ input, revision, user, transport, db =
   const result = await transport.execute();
   const snapshot = aggregateBudgetCashCsv(decodeResult(result, { maxBytes: REVENUE_LIMITS.bytes }), source, result.queryJobRowCount);
   inspectBudgetCashQuery(await transport.metadata(), source);
-  return publishRevenueState(revision, { revision: randomUUID(), source, snapshot: { ...snapshot, refreshedAt: new Date().toISOString() }, updatedBy: user.id }, db, BUDGET_CASH_CACHE_KEY);
+  const after = { revision: randomUUID(), source, snapshot: { ...snapshot, refreshedAt: new Date().toISOString() }, updatedBy: user.id };
+  after.lastRefreshChange = revenueSourceChange(before, after, before.snapshot?.receivedCents, snapshot.receivedCents);
+  return publishRevenueState(revision, after, db, BUDGET_CASH_CACHE_KEY);
 }

@@ -45,6 +45,11 @@ export function revenueFixture() {
       conservativeTotalCents: 0, highEndTotalCents: 10000000,
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
+  responses[`${base}/budget-pledges`].snapshot.monthlyTotals = [{month:`${year}-01`,countableCents:30000000}];
+  if (new URLSearchParams(window.location.search).has('insights')) {
+    entries[1].expectedDate = '2027-01-15'; savingsEntries[1].date = '2027-02-01';
+    responses[base].lastRefreshChange = {from:'2026-11-24T12:00:00Z',to:refreshedAt,beforeCents:8000000,afterCents:10000000,deltaCents:2000000};
+  }
   if (comparisonMode) {
     const snapshot = {period: {startsOn:'2025-07-01',endsOn:'2026-06-30'},coverageStartsOn:'2025-07-01',refreshedAt};
     const states = {

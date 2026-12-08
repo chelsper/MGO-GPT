@@ -131,6 +131,19 @@
 .pdfExport button:disabled { opacity: .55; cursor: not-allowed; }
 .pdfExport button:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
 .attention { margin: 24px 0; padding: 20px; border: 1px solid #d9d9c4; border-radius: 14px; background: linear-gradient(120deg, #faf8ed, #fff); }
+.attention, .insights details { scroll-margin-top: 100px; }
+.insights { display: grid; gap: 16px; margin: 24px 0; }
+.insights > details { border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: #fff; }
+.insights summary { font-size: 20px; font-weight: 750; cursor: pointer; min-height: 44px; }
+.insights p { font-size: 14px; color: var(--muted); }
+.insightGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.insightGrid article { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #f6faf8; }
+.insightGrid h3 { margin-top: 0; font-size: 17px; }
+.insightGrid dl > div { display: flex; justify-content: space-between; gap: 16px; margin: 12px 0; }
+.insightGrid dt { overflow-wrap: anywhere; }
+.insightGrid dd { margin: 0; font-weight: 700; text-align: right; }
+.insightGrid a { text-underline-offset: 3px; }
+.monthTotals { border-top: 1px solid var(--line); padding-top: 8px; }
 .attention header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
 .attention h2 { font-size: 20px; margin: 0; }
 .attention p { color: var(--muted); font-size: 14px; margin: 6px 0; }

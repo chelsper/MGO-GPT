@@ -40,6 +40,8 @@ it("publishes only verified complete history with a coverage date and revision f
   const transport = { metadata: vi.fn().mockResolvedValue(query), execute: vi.fn().mockResolvedValue({ body: new TextEncoder().encode(csv), contentType: "text/csv", queryJobRowCount: 4 }) };
   const result = await refreshSamePeriod({ kind: "tax", input: source, revision: null, user: { id: 1 }, transport, now: new Date("2026-12-07T15:00:00Z") });
   expect(result.snapshot.coverageStartsOn).toBe("2025-12-08"); expect(transport.metadata).toHaveBeenCalledTimes(2);
+  expect(result.lastRefreshChange).toMatchObject({ beforeCents: null, afterCents: 3001, deltaCents: null,
+    window: { startsOn: "2025-12-08", endsOn: "2026-06-30" } });
   expect(m.publish.mock.calls[0][3]).toBe("report:fy-revenue-goals:same-period:tax:v1");
 });
 it("retains prior history when revisions or provider results fail", async () => {

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { revenueSourceChange } from "@/utils/revenueSourceChange";
+import { samePeriodEstimate } from "@/utils/fySamePeriod";
 import sql from "./sql";
 import { decodeResult, visitResultCsv } from "./dashboardQueryResults";
 import { centsFromText, inspectRevenueQuery, publicRevenueState, publishRevenueState, readRevenueState, REVENUE_LIMITS } from "./fyRevenueGoals";
@@ -97,6 +99,8 @@ export async function refreshSamePeriod({ kind, input, revision, user, transport
   const result = await transport.execute();
   const snapshot = aggregateSamePeriodCsv(kind, decodeResult(result, { maxBytes: REVENUE_LIMITS.bytes }), source, result.queryJobRowCount, window.startsOn);
   inspectSamePeriodQuery(kind, await transport.metadata(), source);
-  return publishRevenueState(revision, { revision: randomUUID(), source, updatedBy: user.id,
-    snapshot: { ...snapshot, refreshedAt: now.toISOString() } }, db, cacheKey(kind));
+  const after = { revision: randomUUID(), source, updatedBy: user.id, snapshot: { ...snapshot, refreshedAt: now.toISOString() } };
+  after.lastRefreshChange = revenueSourceChange(before, after, samePeriodEstimate(kind, before, now).cents,
+    samePeriodEstimate(kind, after, now).cents, window);
+  return publishRevenueState(revision, after, db, cacheKey(kind));
 }

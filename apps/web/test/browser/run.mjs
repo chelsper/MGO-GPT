@@ -186,6 +186,31 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&insights=1'});
+    await waitFor(`document.querySelector('[aria-labelledby="revenue-changes-heading"]')&&!document.querySelector('[aria-labelledby="revenue-changes-heading"]').textContent.includes('Checking saved')`);
+    const changes=`document.querySelector('[aria-labelledby="revenue-changes-heading"]')`, outlook=`document.querySelector('[aria-labelledby="revenue-monthly-heading"]')`;
+    const reads=await evaluate('window.fixture.requests.length');
+    await check(`!${changes}.open&&!${outlook}.open`,'Optional insights start expanded');
+    await clickNode(`document.querySelector('#revenue-changes-heading')`);
+    await check(`${changes}.innerText.includes('+$20,000.00')&&${changes}.innerText.includes('No saved comparison yet')`,'Source changes missing or zero substituted for no baseline');
+    await evaluate(`${changes}.scrollIntoView({block:'start'})`);await shot('revenue-changes-'+width);
+    await clickNode(`document.querySelector('#revenue-monthly-heading')`);
+    await waitFor(`${outlook}.innerText.includes('January 2027')`);
+    await check(`${outlook}.innerText.includes('Date not set')&&!${outlook}.innerText.includes('Partial outlook')`,'Dated and undated outlook not complete');
+    await check(`${outlook}.innerText.includes('$500,000.00')&&${outlook}.innerText.includes('Expected savings (not cash)')`,'Monthly totals or cash/savings distinction wrong');
+    await evaluate(`${outlook}.scrollIntoView({block:'start'})`);await shot('revenue-monthly-'+width);
+    await check(`document.documentElement.scrollWidth<=innerWidth+1`,'Monthly outlook overflows mobile');
+    await clickNode(`${outlook}.querySelector('a[href="#manual-cash-heading"]')`);
+    await waitFor(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`);
+    await clickNode(revenueNav('overview'));
+    await check(`${outlook}.open`,'Opening monthly source details lost expanded state');
+    await evaluate(`window.fixture.setTime('2026-12-08T05:00:00Z')`);
+    await waitFor(`!${outlook}.innerText.includes('December 2026')`);
+    await check(`window.fixture.requests.length===${reads}`,'Insights or day rollover fetched data');
+    await finish('revenue-source-changes-and-monthly-outlook',width);
+  }
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&attention=1'});
     const attention=`document.querySelector('[aria-labelledby="revenue-attention-heading"]')`;
     await waitFor(`${attention}?.innerText.includes('6 items to review')`);
@@ -604,7 +629,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,84,'Incomplete browser scenario suite');
+  assert.equal(results.length,87,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
