@@ -13,14 +13,14 @@ suite("opportunity installments in isolated PostgreSQL", () => {
     if (!modulePath?.startsWith("/tmp/") || !modulePath.endsWith("/dist/index.js")) throw new Error("Use isolated /tmp PGlite runtime");
     const { PGlite } = await import(/* @vite-ignore */ modulePath); pg = await PGlite.create();
     await pg.exec(`CREATE TABLE report_snapshots_cache(report_key TEXT PRIMARY KEY,payload JSONB NOT NULL,updated_at TIMESTAMPTZ DEFAULT NOW());
-      CREATE TABLE users(id BIGINT PRIMARY KEY,name TEXT);
+      CREATE TABLE users(id BIGINT PRIMARY KEY,name TEXT,blackbaud_constituent_id TEXT);
       CREATE TABLE constituents(id BIGINT PRIMARY KEY,name TEXT,blackbaud_constituent_id TEXT);
       CREATE TABLE prospects(id BIGINT PRIMARY KEY,user_id BIGINT,status TEXT,prospect_name TEXT,blackbaud_constituent_id TEXT,constituent_id BIGINT);
       CREATE TABLE prospect_opportunities(id BIGINT PRIMARY KEY,prospect_id BIGINT,constituent_id BIGINT,title TEXT,current_stage TEXT,opportunity_status TEXT,
         estimated_amount NUMERIC,closed_amount NUMERIC,expected_date DATE,close_date DATE,blackbaud_opportunity_id TEXT,shared_opportunity_key TEXT,
         joint_mgo_user_ids JSONB,updated_at TIMESTAMPTZ,nxt_checked_at TIMESTAMPTZ,pipeline_change_id TEXT);
       CREATE TABLE prospect_opportunity_gift_links(id BIGSERIAL PRIMARY KEY,prospect_opportunity_id BIGINT,blackbaud_opportunity_id TEXT,blackbaud_gift_id TEXT);
-      INSERT INTO users VALUES(7,'Fictional Manager');
+      INSERT INTO users VALUES(7,'Fictional Manager',NULL);
       INSERT INTO prospects VALUES(1,7,'Active','Fictional Donor','100',NULL);
       INSERT INTO prospect_opportunities(id,prospect_id,title,current_stage,opportunity_status,estimated_amount,expected_date,blackbaud_opportunity_id)
         VALUES(1,1,'Fictional scholarship','Solicitation','Active',10000,'2027-05-01','900');`);
@@ -49,5 +49,21 @@ suite("opportunity installments in isolated PostgreSQL", () => {
     const result = await saveOpportunityInstallment({ db, now, user: { id: 7 }, revision: view.revision,
       input: { opportunityId: "1", opportunityVersion: view.editor.version, amount: "123.45", include: false, confirmed: false, reason: "In pledge source now" } });
     expect(result.entries).toEqual([]); expect(result.totalCents).toBe(0);
+  });
+  it("saves a source-only forecast without adding a portfolio row or changing NXT snapshot amounts", async () => {
+    const source = { id: "nxt:901", blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101",
+      title: "Fictional discovered opportunity", constituent_name: "Fictional New Donor", current_stage: "Cultivation",
+      opportunity_status: "Active", estimated_amount: 50000, expected_date: "2027-05-01", fundraiser_ids: [],
+      available: { ask_amount: true, expected_date: true }, nxt_checked_at: now.toISOString() };
+    await pg.query("UPDATE pipeline_nxt_source SET published_at=NOW(), published_rows=$1::jsonb WHERE id=1", [JSON.stringify([source])]);
+    const before = (await pg.query("SELECT COUNT(*)::integer AS count FROM prospect_opportunities")).rows[0].count;
+    const view = await readOpportunityInstallments({ db, now, opportunityId: "nxt:901" });
+    const result = await saveOpportunityInstallment({ db, now, user: { id: 7 }, revision: view.revision,
+      input: { opportunityId: "nxt:901", opportunityVersion: view.editor.version, amount: "2500", include: true, confirmed: true, reason: "Unpaid annual amount" } });
+    expect(result.totalCents).toBe(250000);
+    expect((await pg.query("SELECT COUNT(*)::integer AS count FROM prospect_opportunities")).rows[0].count).toBe(before);
+    expect((await pg.query("SELECT published_rows FROM pipeline_nxt_source WHERE id=1")).rows[0].published_rows).toEqual([source]);
+    await pg.exec("INSERT INTO prospect_opportunity_gift_links(prospect_opportunity_id,blackbaud_opportunity_id,blackbaud_gift_id) VALUES(99,'901','777')");
+    expect((await readOpportunityInstallments({ db, now })).totalCents).toBe(0);
   });
 });

@@ -51,14 +51,20 @@ export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
   return state || null;
 }
 
-export async function savePipelineNxtSource(token, run, published, db = sql) {
+export async function savePipelineNxtSource(token, run, published, db = sql, namesOnly = false) {
   const [saved] = await db`UPDATE pipeline_nxt_source SET run = ${JSON.stringify(run)}::jsonb,
     published_rows = CASE WHEN ${published !== null} THEN ${JSON.stringify(published || [])}::jsonb ELSE published_rows END,
-    published_at = CASE WHEN ${published !== null} THEN NOW() ELSE published_at END,
-    published_meta = CASE WHEN ${published !== null} THEN ${JSON.stringify(run.publicationMeta || null)}::jsonb ELSE published_meta END,
+    published_at = CASE WHEN ${published !== null && !namesOnly} THEN NOW() ELSE published_at END,
+    published_meta = CASE WHEN ${published !== null && !namesOnly} THEN ${JSON.stringify(run.publicationMeta || null)}::jsonb ELSE published_meta END,
     lease = NULL, lease_until = NULL, updated_at = NOW()
-    WHERE id = 1 AND lease = ${token}::uuid AND lease_until > NOW() RETURNING id`;
+    WHERE id = 1 AND lease = ${token}::uuid AND lease_until > NOW()
+      AND (NOT ${namesOnly} OR (published_at IS NOT NULL
+        AND COALESCE(published_meta, 'null'::jsonb) = ${JSON.stringify(run.publicationMeta || null)}::jsonb)) RETURNING id`;
   return Boolean(saved);
+}
+
+export async function savePipelineNxtNames(token, run, rows, db = sql) {
+  return savePipelineNxtSource(token, run, rows, db, true);
 }
 
 export async function savedPipelineConstituentNames(ids, db = sql) {

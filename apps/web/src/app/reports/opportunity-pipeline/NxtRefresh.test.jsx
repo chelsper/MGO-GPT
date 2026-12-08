@@ -93,4 +93,40 @@ describe("NXT pipeline refresh control", () => {
     expect(screen.getByRole("status")).toHaveTextContent("no new or changed opportunities found");
     expect(screen.queryByText("More refresh options")).not.toBeInTheDocument();
   });
+  it("shows opportunity updates before name checks finish and allows a safe pause", async () => {
+    vi.useFakeTimers();
+    const ready = { accepted: true, status: "running", phase: "names", opportunitiesPublished: true,
+      namesRemaining: 8, namesUpdated: 0, fetched: 5, canResume: true, publishedAt: complete.publishedAt };
+    const fetch = vi.fn().mockResolvedValue(Response.json(ready)); vi.stubGlobal("fetch", fetch);
+    const reload = vi.fn();
+    render(<NxtRefresh source={{ status: "idle" }} canRefresh onChanged={reload} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh from NXT" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(reload).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status")).toHaveTextContent("Opportunity updates are ready. 8 donor names left to check.");
+    fireEvent.click(screen.getByRole("button", { name: "Pause after this batch" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status")).toHaveTextContent("resume when ready");
+    expect(screen.getByRole("button", { name: "Resume NXT refresh" })).toBeEnabled();
+  });
+  it("paces name-only report reloads rather than reloading the entire report every batch", async () => {
+    vi.useFakeTimers();
+    const names = updated => Response.json({ accepted: true, status: "running", phase: "names", opportunitiesPublished: true,
+      namesRemaining: 80 - updated, namesUpdated: updated, fetched: 5, canResume: true, publishedAt: complete.publishedAt });
+    const fetch = vi.fn().mockResolvedValueOnce(names(0)).mockResolvedValueOnce(names(8)).mockResolvedValueOnce(names(40))
+      .mockResolvedValueOnce(Response.json({ ...complete, opportunitiesPublished: true }));
+    vi.stubGlobal("fetch", fetch); const reload = vi.fn();
+    render(<NxtRefresh source={{ status: "idle" }} canRefresh onChanged={reload} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh from NXT" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(reload).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(reload).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("status")).toHaveTextContent("Refresh complete");
+  });
 });

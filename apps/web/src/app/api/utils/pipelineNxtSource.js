@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { blackbaudApiFetch, getValidBlackbaudConnection } from "./blackbaud";
 import { normalizeLinkedOpportunity } from "./prospectOpportunityRefresh";
-import { claimPipelineNxtSource, readPipelineNxtSource, savePipelineNxtSource, savedPipelineConstituentNames } from "./pipelineNxtSourceStore";
+import { claimPipelineNxtSource, readPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames } from "./pipelineNxtSourceStore";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
+import { freshPipelineName, preparePipelineNames, usablePipelineName } from "./pipelineNxtNames";
 
 export const PIPELINE_NXT_LIMIT = 20000;
 const PAGE_SIZE = 250;
@@ -17,6 +18,7 @@ export function pipelineNxtStatus(state, actorId) {
     status: run?.status || "idle", phase: run?.phase || null, fetched: run?.rows?.length || run?.fetched || 0,
     namesRemaining: run?.phase === "names" ? run.nameIds.length - run.nameIndex : 0,
     missingNames: run?.missingNames || 0, message: run?.message || null, retryAt: run?.retryAt || null,
+    opportunitiesPublished: Boolean(run?.opportunitiesPublished), namesReused: run?.namesReused || 0, namesUpdated: run?.namesUpdated || 0,
     restartRequired: Boolean(run?.restartRequired),
     canResume: Boolean(run && run.status !== "complete" && String(state.actor_id) === String(actorId)),
     busyUntil: state?.lease_until || null, busy: Date.parse(state?.lease_until || "") > Date.now() };
@@ -64,10 +66,12 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
   run.message = null;
   run.retryAt = null;
   run.nameCheckedAt ||= {};
+  run.nameRefreshedIds ||= [];
   const rowsById = new Map(run.rows.map((row, index) => [row.blackbaud_opportunity_id, index]));
   let streamIds = new Set(run.streamIds || run.rows.map(row => row.blackbaud_opportunity_id));
   // The request never performs NXT writes or unbounded retries. Progress is
-  // checkpointed between turns; only a complete scan replaces the visible source.
+  // checkpointed between turns; only a complete opportunity scan replaces the
+  // visible source. New runs then enrich names separately; old runs remain resumable.
   try {
     while (calls < 8 && now() - started < 16_000) {
       if (run.phase === "list") {
@@ -101,6 +105,10 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
             continue;
           }
           run.phase = "names";
+          if (run.nameCacheVersion === 1) {
+            preparePipelineNames(run, now());
+            break;
+          }
           run.nameIds = [...new Set(run.rows.map(row => row.blackbaud_constituent_id))];
           run.nameIndex = 0;
         }
@@ -110,12 +118,16 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
         if (run.nameIndex % PAGE_SIZE === 0 && run.namesBatchStart !== run.nameIndex) {
           const missing = run.nameIds.slice(run.nameIndex, run.nameIndex + PAGE_SIZE).filter(key => !run.names[key]);
           const cached = missing.length ? await names(missing) : {};
-          Object.assign(run.names, cached);
-          for (const key of Object.keys(cached)) run.nameCheckedAt[key] = new Date(now()).toISOString();
+          for (const key of missing) {
+            if (!usablePipelineName(cached[key])) continue;
+            run.names[key] = cached[key].trim();
+            // A local database read is not a fresh NXT name check.
+            run.nameCheckedAt[key] = run.nameCacheVersion === 1 ? null : new Date(now()).toISOString();
+          }
           run.namesBatchStart = run.nameIndex;
         }
         let name = run.names[id];
-        if (!name) {
+        if (!name || (run.nameCacheVersion === 1 && !freshPipelineName(run, id, now()))) {
           calls++;
           try {
             const constituent = await get(`/constituent/v1/constituents/${encodeURIComponent(id)}`);
@@ -128,6 +140,8 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
           }
           run.names[id] = name;
           run.nameCheckedAt[id] = new Date(now()).toISOString();
+          run.namesUpdated = (run.namesUpdated || 0) + 1;
+          run.nameRefreshedIds.push(id);
         }
         run.nameIndex++;
       }
@@ -139,7 +153,10 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
     const wait = Number(error?.retryAfterMs);
     const rateLimited = Number(error?.httpStatus) === 429 || wait > 0 || /QuotaExceeded/.test(error?.name || "");
     run.retryAt = new Date(now() + Math.max(60_000, Number.isFinite(wait) ? wait : 0)).toISOString();
-    run.message = error?.restartRequired ? invalid().message : rateLimited
+    run.message = run.opportunitiesReady && !error?.restartRequired
+      ? rateLimited ? "Opportunity updates are saved. NXT has paused donor-name checks; resume after the pause."
+        : "Opportunity updates are saved. Donor-name checks paused; resume to finish them."
+      : error?.restartRequired ? invalid().message : rateLimited
       ? "NXT has paused requests. Your saved report is unchanged; resume after the pause."
       : "NXT could not finish the refresh. Your saved report is unchanged. Check your NXT connection, then resume.";
   }
@@ -147,12 +164,21 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
 }
 
 export function finishPipelineNxtRows(run, previousRows) {
-  const rows = run.rows.map(row => ({ ...row, constituent_name: run.names[row.blackbaud_constituent_id] || "Name unavailable",
+  const rows = run.rows.map(row => ({ ...row, constituent_name: run.names[row.blackbaud_constituent_id] ||
+      (run.nameCacheVersion === 1 && run.status !== "complete" ? "Name updating" : "Name unavailable"),
     nxt_name_checked_at: run.nameCheckedAt?.[row.blackbaud_constituent_id] || null }));
   const seen = new Set(rows.map(row => row.blackbaud_opportunity_id));
+  const refreshedNames = new Set(run.nameRefreshedIds || []);
   // Absence from a list is not proof of deletion or closure.
   rows.push(...previousRows.filter(row => !seen.has(row.blackbaud_opportunity_id))
-    .map(row => run.mode === "incremental" ? row : ({ ...row, not_seen: true })));
+    .map(row => {
+      const retained = run.mode === "incremental" ? row : { ...row, not_seen: true };
+      const id = row.blackbaud_constituent_id;
+      // A changed or unavailable name applies to every saved opportunity for
+      // that exact constituent; financial fields and their check dates do not.
+      return refreshedNames.has(id) ? { ...retained, constituent_name: run.names[id],
+        nxt_name_checked_at: run.nameCheckedAt[id] || null } : retained;
+    }));
   if (rows.length > PIPELINE_NXT_LIMIT) throw invalid();
   return rows;
 }
@@ -186,14 +212,21 @@ export async function refreshPipelineNxtSource({ actor, origin, action }) {
     run.message = error?.restartRequired ? "The source connection changed or this scan expired. Restart the refresh to keep the report consistent." : "Connect your NXT account, then resume the refresh. Your saved report is unchanged.";
   }
   let published = null;
-  if (run.status === "complete") {
+  const namesOnly = Boolean(state.run?.opportunitiesPublished);
+  if (!run.restartRequired && (run.status === "complete" || run.opportunitiesReady)) {
     try { published = finishPipelineNxtRows(run, state.published_rows || []); }
     catch { run.status = "paused"; run.restartRequired = true; run.message = invalid().message; }
   }
-  const storedRun = published ? { status: "complete", phase: "complete", startedAt: run.startedAt,
+  if (published) {
+    run.opportunitiesPublished = true;
+    run.publicationMeta ||= pipelinePublicationMeta(run);
+  }
+  const storedRun = published && run.status === "complete" ? { status: "complete", phase: "complete", startedAt: run.startedAt,
     mode: run.mode || "full", fetched: run.rows.length, missingNames: run.missingNames,
-    publicationMeta: pipelinePublicationMeta(run) } : run;
-  if (!(await savePipelineNxtSource(token, storedRun, published))) {
+    opportunitiesPublished: true, namesReused: run.namesReused || 0, namesUpdated: run.namesUpdated || 0,
+    publicationMeta: run.publicationMeta } : run;
+  const save = namesOnly && published ? savePipelineNxtNames : savePipelineNxtSource;
+  if (!(await save(token, storedRun, published))) {
     return { ...pipelineNxtStatus(await readPipelineNxtSource(), actor.id), accepted: false,
       message: "This refresh turn expired. Reload status and resume; your last complete report is unchanged." };
   }

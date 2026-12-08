@@ -5,6 +5,8 @@ import { buildPipelineReport } from "@/utils/pipelineReport";
 
 vi.mock("@/utils/useUser", () => ({ default: () => ({ data: { id: 1, email: "user@example.test" }, loading: false }) }));
 vi.mock("./FundingSummary", () => ({ default: ({ row }) => <section aria-label="Funding summary">Saved funding for {row.id}</section> }));
+vi.mock("@/components/OpportunityInstallmentEditor", () => ({ default: ({ opportunityId, onClose }) =>
+  <section aria-label="FY Revenue editor">Planning {opportunityId}<button onClick={onClose}>Close planning</button></section> }));
 vi.mock("@/app/reports/SharedReportHeader", () => ({ default: ({ title, description, action }) => <header><a href="/reports">Back to reports</a><h1>{title}</h1><p>{description}</p>{action}</header> }));
 import OpportunityPipelinePage, { PipelineReport } from "./page";
 
@@ -76,5 +78,26 @@ describe("opportunity pipeline interaction", () => {
     expect(screen.queryByRole("region", { name: "Filtered opportunity totals" })).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledOnce();
     client.clear();
+  });
+  it("lets managers open FY Revenue planning directly on a newly discovered opportunity, without NXT write controls", () => {
+    const data = report([raw(1, { blackbaud_opportunity_id: "900" })]);
+    Object.assign(data.opportunities[0], { id: "nxt:900", sourceOnly: true, canEdit: false, canArchive: false });
+    render(<PipelineReport report={{ ...data, canManageForecast: true }} reload={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Set FY Revenue amount for Opportunity 1" }));
+    expect(screen.getByRole("region", { name: "FY Revenue editor" })).toHaveTextContent("Planning nxt:900");
+    fireEvent.click(screen.getByRole("button", { name: "Close planning" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Opportunity 1" }));
+    expect(screen.getByRole("button", { name: "Annual installment / FY goal" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Mark funded" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit opportunity" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archive opportunity" })).not.toBeInTheDocument();
+  });
+  it("keeps FY Revenue planning hidden for viewers and conflicting identities", () => {
+    const data = report([raw(1, { blackbaud_opportunity_id: "900" })]);
+    const rendered = render(<PipelineReport report={{ ...data, canManageForecast: false }} reload={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /Set FY Revenue amount/ })).not.toBeInTheDocument();
+    Object.assign(data.opportunities[0], { identityConflict: true });
+    rendered.rerender(<PipelineReport report={{ ...data, canManageForecast: true }} reload={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /Set FY Revenue amount/ })).not.toBeInTheDocument();
   });
 });

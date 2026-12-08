@@ -6,6 +6,7 @@ import { isAdminRole, isMgoRole } from "./workspaceRoles";
 
 export const PIPELINE_REPORT_KEY = "opportunity-pipeline";
 export const PIPELINE_OUTCOMES = ["Funded", "Declined", "Archived", "Withdrawn"];
+export const validOpportunityPlanningReference = value => typeof value === "string" && /^(?:nxt:)?[1-9]\d{0,15}$/.test(value);
 const text = (value) => String(value ?? "").trim();
 const label = (value) => text(value).toLowerCase().replace(/[\u2013\u2014-]/g, " ").replace(/\s+/g, " ");
 const id = (value) => /^[1-9]\d*$/.test(text(value)) ? text(value) : "";

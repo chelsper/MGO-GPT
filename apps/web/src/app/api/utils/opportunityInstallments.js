@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import sql from "./sql";
 import { readSavedPipelineRows } from "./savedPipeline";
+import { readPipelineNxtSource } from "./pipelineNxtSourceStore";
 import { readRevenueState, publishRevenueState } from "./fyRevenueGoals";
 import { readBudgetPledgeState } from "./fyBudgetPledges";
 import { adjustmentAmount, adjustmentAudit, adjustmentReason } from "./fyRevenueAdjustments";
 import { UNRESTRICTED_GOAL_CONFIG } from "./fyUnrestrictedGoal";
-import { buildPipelineReport } from "@/utils/pipelineReport";
+import { buildPipelineReport, validOpportunityPlanningReference } from "@/utils/pipelineReport";
+import { mergePipelineNxtSnapshot } from "@/utils/pipelineNxtSnapshot";
 import { revenueError } from "@/utils/fyRevenueGoals";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 
@@ -20,16 +22,21 @@ const validId = id => typeof id === "string" && /^[1-9]\d{0,15}$/.test(id);
 export async function loadInstallmentContext(db = sql, now = new Date()) {
   const state = await readRevenueState(db, OPPORTUNITY_INSTALLMENTS_KEY);
   const rows = await readSavedPipelineRows(db);
-  const users = rows.length ? await db`SELECT id, name FROM users ORDER BY id` : [];
-  const links = rows.length ? await db`SELECT prospect_opportunity_id, blackbaud_opportunity_id, blackbaud_gift_id
+  const source = await readPipelineNxtSource(db);
+  const sourceRows = source.published_at ? source.rows : [];
+  const users = rows.length || sourceRows.length ? await db`SELECT id, name, blackbaud_constituent_id FROM users ORDER BY id` : [];
+  const nxtIds = [...new Set([...rows, ...sourceRows].map(row => String(row.blackbaud_opportunity_id || "")).filter(Boolean))];
+  const links = rows.length || nxtIds.length ? await db`SELECT prospect_opportunity_id, blackbaud_opportunity_id, blackbaud_gift_id
     FROM prospect_opportunity_gift_links
     WHERE prospect_opportunity_id = ANY(${rows.map(row => String(row.id))}::bigint[])
-      OR blackbaud_opportunity_id = ANY(${rows.map(row => String(row.blackbaud_opportunity_id || "")).filter(Boolean)}::text[])
+      OR blackbaud_opportunity_id = ANY(${nxtIds}::text[])
     ORDER BY id LIMIT 20001` : [];
   if (links.length > 20000) throw revenueError("Gift links need a larger paged check. Expected opportunity totals are unavailable.", 422);
   const pledges = await readBudgetPledgeState(db);
   const unsafeIds = rows.filter(row => !/^[1-9]\d*$/.test(String(row.blackbaud_constituent_id || ""))).map(row => String(row.id));
-  return { state, opportunities: buildPipelineReport(rows, users, now).opportunities, links, pledges, now, unsafeIds };
+  const opportunities = mergePipelineNxtSnapshot(buildPipelineReport(rows, users, now), source, users).opportunities;
+  if (opportunities.length > 20000) throw revenueError("The combined pipeline exceeds the supported report size. Expected opportunity totals are unavailable.", 422);
+  return { state, opportunities, links, pledges, now, unsafeIds };
 }
 
 function indexContext(context) {
@@ -59,8 +66,8 @@ function inspect(row, context) {
   const giftIds = [...context.gifts.get(row.id)].sort();
   const version = hash([row.copyIds.slice().sort(), row.constituentId, row.nxtOpportunityId, row.status, row.stage,
     row.amount, row.fundedAmount, row.expectedDate, row.closedDate, giftIds]);
-  let issue = row.pendingChange ? "Finish checking the NXT save before including this installment." :
-    !["Active", "Funded"].includes(row.status) ? "Closed or archived opportunity; not counted." : "";
+  let issue = row.sourceWarning || (row.pendingChange ? "Finish checking the NXT save before including this installment." :
+    !["Active", "Funded"].includes(row.status) ? "Closed or archived opportunity; not counted." : "");
   const fiscalYear = period(), snapshot = context.pledges.snapshot;
   const ready = snapshot?.period?.startsOn === fiscalYear.startsOn && snapshot?.period?.endsOn === fiscalYear.endsOn && Array.isArray(snapshot.rows) && !context.pledges.job;
   if (!issue && !ready) issue = "Finish refreshing this fiscal year's pledge installments before including this amount.";
@@ -98,7 +105,10 @@ export function installmentView(context, opportunityId = null) {
   if (!Number.isSafeInteger(Number(total))) throw revenueError("Expected opportunity totals exceed the supported range.", 422);
   let editor = null;
   if (opportunityId) {
-    const row = context.byCopy.get(opportunityId);
+    // A source-only reference stays usable if the opportunity is later linked
+    // to a portfolio. The ledger still has one entry per NXT opportunity.
+    const row = context.byCopy.get(opportunityId) ||
+      (opportunityId.startsWith("nxt:") ? context.byNxt.get(opportunityId.slice(4)) : null);
     if (!row) throw revenueError("Opportunity not found.", 404);
     const check = inspect(row, context);
     editor = { opportunityId: row.id, title: row.title, constituentName: row.constituentName,
@@ -133,7 +143,7 @@ export async function excludeOpportunityInstallment({ input, revision, user, db 
 export async function saveOpportunityInstallment({ input, revision, user, db = sql, now = new Date() }) {
   if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key =>
     !["opportunityId", "opportunityVersion", "amount", "include", "confirmed", "reason"].includes(key)) ||
-    !validId(input.opportunityId) || typeof input.include !== "boolean") throw revenueError("Invalid opportunity installment.");
+    !validOpportunityPlanningReference(input.opportunityId) || typeof input.include !== "boolean") throw revenueError("Invalid opportunity installment.");
   const context = await loadInstallmentContext(db, now), view = installmentView(context, input.opportunityId);
   if (view.revision !== revision) throw revenueError("Installments changed. Reload saved details before saving.", 409);
   if (!view.activeFiscalYear) throw revenueError("Update the dashboard fiscal year before saving installments.", 409);

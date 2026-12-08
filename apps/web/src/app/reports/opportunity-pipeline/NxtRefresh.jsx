@@ -22,6 +22,8 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
     active.current = true;
     stop.current = false;
     setRunning(true); onRunningChange?.(true); setError("");
+    let shownPublication = status?.publishedAt;
+    let shownNames = status?.namesUpdated || 0;
     try {
       do {
         const response = await fetch("/api/reports/opportunity-pipeline/refresh", {
@@ -34,6 +36,12 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
         }
         if (!mounted.current) return;
         setStatus(next);
+        if (next.accepted && next.status === "running" && next.opportunitiesPublished &&
+            (next.publishedAt !== shownPublication || (next.namesUpdated || 0) - shownNames >= 40)) {
+          await onChanged();
+          shownPublication = next.publishedAt;
+          shownNames = next.namesUpdated || 0;
+        }
         if (!next.accepted || next.status !== "running") break;
         action = "continue";
         if (!stop.current) await new Promise(resolve => setTimeout(resolve, 1000));
@@ -51,8 +59,9 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
   const unfinished = ["running", "paused"].includes(status?.status);
   return <section className={styles.notice} aria-label="NXT refresh">
     <p>{status?.publishedAt ? `NXT report last refreshed ${new Date(status.publishedAt).toLocaleString("en-US")}.` : "Refresh from NXT to check for changed and newly created opportunities."}</p>
-    <p>Reads NXT only. New opportunities appear in this report without changing anyone&apos;s portfolio assignments. Until a refresh finishes, the last complete report stays visible.</p>
+    <p>Reads NXT only, without changing portfolio assignments. The previous report stays visible until all opportunity pages are checked. Opportunity updates can then appear while donor-name checks finish.</p>
     <p>After the first full check, refreshes focus on new and changed opportunities. A full check is included when the previous full check is a week old.</p>
+    <p>Saved donor names are reused for up to 30 days. Older names stay visible while they are checked again. You can pause and resume without losing progress.</p>
     {canRefresh && <div className={styles.actions}>
       {running ? <button className={styles.button} onClick={() => { stop.current = true; }}>Pause after this batch</button> : <>
         {!unfinished && <button className={styles.primary} disabled={disabled || busy} onClick={() => refresh("start")}>Refresh from NXT</button>}
@@ -73,7 +82,9 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
         ? status.fetched === 0 ? "Refresh complete: no new or changed opportunities found. Your saved report is unchanged."
           : `Refresh complete: ${status.fetched} new or changed opportunities checked. Other saved opportunities are unchanged.`
         : `Refresh complete: ${status.fetched} NXT opportunities checked.`
-        : `${status?.fetched || 0} ${status?.mode === "incremental" ? "new or changed " : ""}opportunities read${status?.phase === "names" ? `; ${status.namesRemaining} constituent names remaining` : ""}. ${running ? "Refreshing..." : "Refresh paused; progress is saved."}`}
+        : status?.opportunitiesPublished
+          ? `Opportunity updates are ready. ${status.namesRemaining} donor names ${running ? "left to check." : "left to check; resume when ready."}`
+          : `${status?.fetched || 0} ${status?.mode === "incremental" ? "new or changed " : ""}opportunities read${status?.phase === "names" ? `; ${status.namesRemaining} constituent names remaining` : ""}. ${running ? "Refreshing..." : "Refresh paused; progress is saved."}`}
       {status?.missingNames > 0 ? ` Names are unavailable for ${status.missingNames} constituents.` : ""}
     </p>}
     {status?.message && <p role="status">{status.message}</p>}

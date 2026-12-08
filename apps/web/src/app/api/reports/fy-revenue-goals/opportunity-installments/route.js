@@ -1,7 +1,7 @@
 import { readOpportunityInstallments, saveOpportunityInstallment, excludeOpportunityInstallment } from "@/app/api/utils/opportunityInstallments";
 import { requireRevenueContext, revenueHeaders as headers, readRevenueCommand } from "@/app/api/utils/fyRevenueContext";
 import { getReportAccessForUser } from "@/app/api/utils/reportAccess";
-import { PIPELINE_REPORT_KEY } from "@/utils/pipelineReport";
+import { PIPELINE_REPORT_KEY, validOpportunityPlanningReference } from "@/utils/pipelineReport";
 import { revenueError } from "@/utils/fyRevenueGoals";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ async function requireEditor(user) {
 export async function GET(request) {
   try {
     const opportunityId = new URL(request.url).searchParams.get("opportunityId");
-    if (opportunityId !== null && !/^[1-9]\d{0,15}$/.test(opportunityId)) throw revenueError("Invalid opportunity reference.");
+    if (opportunityId !== null && !validOpportunityPlanningReference(opportunityId)) throw revenueError("Invalid opportunity reference.");
     const { user, canManage } = await requireRevenueContext(Boolean(opportunityId));
     if (opportunityId) await requireEditor(user);
     const forecast = await readOpportunityInstallments({ opportunityId });

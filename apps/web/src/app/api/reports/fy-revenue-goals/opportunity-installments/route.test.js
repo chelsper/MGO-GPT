@@ -26,12 +26,15 @@ it.each(["mgo", "executive"])("allows authorized %s dashboard reads without audi
   m.user.mockResolvedValue({ id: 7, role, active: true });
   expect((await (await get()).json()).forecast.history).toEqual([]);
   expect((await get("?opportunityId=1")).status).toBe(403); expect((await post()).status).toBe(403);
+  expect((await get("?opportunityId=nxt%3A901")).status).toBe(403);
   expect((await post({ operation: "exclude" })).status).toBe(403); expect(m.exclude).not.toHaveBeenCalled();
   m.access.mockResolvedValue({ canView: false }); expect((await get()).status).toBe(403);
 });
 it.each(["admin", "advancement_services"])("allows %s planning but also requires pipeline access", async role => {
   m.user.mockResolvedValue({ id: 7, role, active: true });
   expect((await get("?opportunityId=1")).status).toBe(200); expect((await post()).status).toBe(200);
+  expect((await get("?opportunityId=nxt%3A901")).status).toBe(200);
+  expect(m.read).toHaveBeenLastCalledWith({ opportunityId: "nxt:901" });
   expect(m.save).toHaveBeenLastCalledWith(expect.objectContaining({ user: { id: 7, role, active: true } }));
   expect((await post({ operation: "exclude" })).status).toBe(200); expect(m.exclude).toHaveBeenCalledOnce();
   m.access.mockResolvedValue({ canView: false }); expect((await get("?opportunityId=1")).status).toBe(403); expect((await post()).status).toBe(403);
@@ -40,6 +43,8 @@ it("rejects cross-site, missing origins, bad identifiers and forged actors", asy
   for (const headers of [{ origin: "https://other.example" }, { origin: "" }, { "sec-fetch-site": "cross-site" }]) expect((await post({}, headers)).status).toBe(403);
   expect((await post({ userId: 99 })).status).toBe(400);
   expect((await get("?opportunityId=../1")).status).toBe(400);
+  for (const id of ["nxt:0", "nxt:-1", "nxt:901/2", "nxt:1e2", "NXT:901", "nxt:99999999999999999"])
+    expect((await get(`?opportunityId=${encodeURIComponent(id)}`)).status).toBe(400);
   expect((await post({ input: "x".repeat(9000) })).status).toBe(413);
   expect(m.save).not.toHaveBeenCalled();
 });

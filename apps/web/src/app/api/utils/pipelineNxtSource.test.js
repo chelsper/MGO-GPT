@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ claim: vi.fn(), read: vi.fn(), save: vi.fn(), names: vi.fn(), get: vi.fn(), connection: vi.fn() }));
+const mocks = vi.hoisted(() => ({ claim: vi.fn(), read: vi.fn(), save: vi.fn(), saveNames: vi.fn(), names: vi.fn(), get: vi.fn(), connection: vi.fn() }));
 vi.mock("./blackbaud", () => ({ blackbaudApiFetch: mocks.get, getValidBlackbaudConnection: mocks.connection }));
 vi.mock("./pipelineNxtSourceStore", () => ({ claimPipelineNxtSource: mocks.claim, readPipelineNxtSource: mocks.read,
-  savePipelineNxtSource: mocks.save, savedPipelineConstituentNames: mocks.names }));
+  savePipelineNxtSource: mocks.save, savePipelineNxtNames: mocks.saveNames, savedPipelineConstituentNames: mocks.names }));
 vi.mock("./sql", () => ({ default: vi.fn() }));
 import { advancePipelineNxtRun, finishPipelineNxtRows, normalizePipelineNxtRow, pipelineNxtStatus, refreshPipelineNxtSource, validatePipelinePage } from "./pipelineNxtSource";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
+import { freshPipelineName, PIPELINE_NAME_MAX_AGE } from "./pipelineNxtNames";
 
 const remote = (id = "10", extra = {}) => ({ id, constituent_id: "100", name: "Fictional scholarship opportunity", status: "Cultivation",
   fundraisers: [{ constituent_id: "200" }], ask_amount: { value: 50000 }, expected_date: "2027-02-01", ...extra });
@@ -42,15 +43,21 @@ describe("incremental refresh planning", () => {
     expect(pipelinePublicationMeta(fresh())).toBeNull();
     expect(plan(baseline(), { connectionKey: "" }).mode).toBe("full");
   });
-  it("reuses only recent names from the same source without renewing their age", () => {
+  it("reuses same-source names without renewing their age, keeping stale names only as a fallback", () => {
     const row = { blackbaud_constituent_id: "100", constituent_name: "Fictional Saved Name", nxt_name_checked_at: "2026-12-07T10:00:00.000Z" };
     const state = baseline({ published_rows: [row] });
     expect(plan(state)).toMatchObject({ names: { "100": row.constituent_name }, nameCheckedAt: { "100": row.nxt_name_checked_at } });
     expect(plan(state, { actorId: 2 }).names).toEqual({});
     expect(plan(state, { connectionKey: "different" }).names).toEqual({});
-    for (const change of [{ not_seen: true }, { constituent_name: "Name unavailable" }, { nxt_name_checked_at: null },
-      { nxt_name_checked_at: "2026-12-06T12:00:00.000Z" }, { nxt_name_checked_at: "2099-01-01" }]) {
+    for (const change of [{ not_seen: true }, { constituent_name: "Name unavailable" }, { constituent_name: "Name updating" },
+      { nxt_name_checked_at: "invalid" }, { nxt_name_checked_at: "2099-01-01" }]) {
       expect(plan(baseline({ published_rows: [{ ...row, ...change }] })).names).toEqual({});
+    }
+    for (const checkedAt of [null, "2026-10-01T12:00:00Z"]) {
+      const run = plan(baseline({ published_rows: [{ ...row, nxt_name_checked_at: checkedAt }] }));
+      expect(run.names["100"]).toBe(row.constituent_name);
+      expect(run.nameCheckedAt["100"]).toBe(checkedAt);
+      expect(freshPipelineName(run, "100", now())).toBe(false);
     }
   });
 });
@@ -162,7 +169,8 @@ describe("bounded read-only NXT pipeline scan", () => {
   it("checks modified and created streams, deduplicates overlap, and preserves unchanged rows", async () => {
     const get = vi.fn().mockResolvedValueOnce(page([remote("10")]))
       .mockResolvedValueOnce(page([remote("10", { name: "Newer title" }), remote("11")]));
-    const run = await advancePipelineNxtRun(plan(), { get, names: async () => ({ "100": "Saved Name" }), now });
+    const cached = baseline({ published_rows: [{ blackbaud_constituent_id: "100", constituent_name: "Saved Name", nxt_name_checked_at: "2026-12-05T12:00:00Z" }] });
+    const run = await advancePipelineNxtRun(plan(cached), { get, names: async () => ({}), now });
     expect(get.mock.calls.map(([, params]) => params)).toEqual([
       { limit: 250, offset: 0, include_inactive: true, last_modified: "2026-12-05T12:00:00.000Z" },
       { limit: 250, offset: 0, include_inactive: true, date_added: "2026-12-05T12:00:00.000Z" },
@@ -189,7 +197,7 @@ describe("bounded read-only NXT pipeline scan", () => {
     expect(run).toMatchObject({ status: "paused", stream: "added", offset: 0, total: null });
     get.mockResolvedValueOnce(page([remote(), remote("11")]));
     await advancePipelineNxtRun(run, { get, names: async () => ({ "100": "Saved Name" }), now });
-    expect(run.status).toBe("complete"); expect(run.rows).toHaveLength(2);
+    expect(run).toMatchObject({ status: "running", opportunitiesReady: true, phase: "names" }); expect(run.rows).toHaveLength(2);
     expect(get.mock.calls[2][1]).toHaveProperty("date_added");
   });
   it("still rejects duplicate IDs within a stream and does not partially append a bad page", async () => {
@@ -199,12 +207,136 @@ describe("bounded read-only NXT pipeline scan", () => {
   });
   it("loads missing saved names even when the first name in a batch was already cached", async () => {
     const state = baseline({ published_rows: [{ blackbaud_constituent_id: "100", constituent_name: "Cached Name", nxt_name_checked_at: "2026-12-07T11:00:00Z" }] });
-    const get = vi.fn().mockResolvedValueOnce(page([remote(), remote("11", { constituent_id: "101" })])).mockResolvedValueOnce(page([]));
+    const get = vi.fn().mockResolvedValueOnce(page([remote(), remote("11", { constituent_id: "101" })])).mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce({ id: "101", name: "Fresh NXT Name" });
     const names = vi.fn().mockResolvedValue({ "101": "Another Saved Name" });
     const run = await advancePipelineNxtRun(plan(state), { get, names, now });
-    expect(get).toHaveBeenCalledTimes(2); expect(names).toHaveBeenCalledWith(["101"]);
+    expect(get).toHaveBeenCalledTimes(2); expect(run.opportunitiesReady).toBe(true);
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(get).toHaveBeenCalledTimes(3); expect(names).toHaveBeenCalledWith(["101"]);
+    expect(run.names["101"]).toBe("Fresh NXT Name");
     expect(finishPipelineNxtRows(run, [])[0].nxt_name_checked_at).toBe("2026-12-07T11:00:00Z");
     expect(run.status).toBe("complete");
+  });
+});
+
+describe("long-lived donor names and separate name enrichment", () => {
+  const cached = (age, id = "100", name = "Fictional Saved Donor") => ({ blackbaud_constituent_id: id,
+    constituent_name: name, nxt_name_checked_at: new Date(now() - age).toISOString() });
+  const day = 24 * 60 * 60_000;
+  const scan = async (state, values = [remote()]) => {
+    const get = vi.fn().mockResolvedValueOnce(page(values)).mockResolvedValueOnce(page([]));
+    const names = vi.fn().mockResolvedValue({});
+    const run = await advancePipelineNxtRun(plan(state), { get, names, now });
+    return { run, get, names };
+  };
+  it.each([day, 7 * day, PIPELINE_NAME_MAX_AGE - 1])("reuses names for 30 days without provider lookups or a renewed check date (%i)", async age => {
+    const row = cached(age);
+    const { run, get, names } = await scan(baseline({ published_rows: [row] }));
+    expect(run).toMatchObject({ status: "complete", opportunitiesReady: true, namesReused: 1, namesUpdated: 0 });
+    expect(get).toHaveBeenCalledTimes(2); expect(names).not.toHaveBeenCalled();
+    expect(finishPipelineNxtRows(run, [])[0]).toMatchObject({ constituent_name: row.constituent_name, nxt_name_checked_at: row.nxt_name_checked_at });
+  });
+  it("makes a full 3,150-opportunity scan with cached names in just 13 list requests", async () => {
+    const rows = Array.from({ length: 3150 }, (_, i) => remote(String(i + 1), { constituent_id: String(10000 + i % 1839) }));
+    const state = baseline({ published_rows: Array.from({ length: 1839 }, (_, i) => cached(10 * day, String(10000 + i))) });
+    const get = vi.fn(async (path, params) => {
+      expect(path).toBe("/opportunity/v1/opportunities");
+      return { count: rows.length, value: rows.slice(params.offset, params.offset + params.limit) };
+    });
+    const names = vi.fn(); const run = plan(state, { action: "full" });
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(get).toHaveBeenCalledTimes(8); expect(run.opportunitiesReady).toBeUndefined();
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run).toMatchObject({ status: "complete", namesReused: 1839, namesUpdated: 0 });
+    expect(get).toHaveBeenCalledTimes(13); expect(names).not.toHaveBeenCalled();
+  });
+  it("keeps a 30-day-old name visible until a separate name check completes", async () => {
+    const row = cached(PIPELINE_NAME_MAX_AGE);
+    const { run, get, names } = await scan(baseline({ published_rows: [row] }));
+    expect(run).toMatchObject({ status: "running", phase: "names", opportunitiesReady: true, nameIds: ["100"] });
+    expect(finishPipelineNxtRows(run, [])[0].constituent_name).toBe(row.constituent_name);
+    expect(run.nameCheckedAt["100"]).toBe(row.nxt_name_checked_at);
+    get.mockResolvedValueOnce({ id: "100", name: "Fictional Updated Name" });
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run).toMatchObject({ status: "complete", namesUpdated: 1 });
+    expect(get.mock.calls[2]).toEqual(["/constituent/v1/constituents/100"]);
+    expect(finishPipelineNxtRows(run, [])[0]).toMatchObject({ constituent_name: "Fictional Updated Name", nxt_name_checked_at: new Date(now()).toISOString() });
+  });
+  it("shows an honest placeholder for a new constituent before checking their name", async () => {
+    const { run, get, names } = await scan(baseline());
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(finishPipelineNxtRows(run, [])[0]).toMatchObject({ constituent_name: "Name updating", nxt_name_checked_at: null });
+    get.mockResolvedValueOnce({ id: "100", name: "Fictional New Donor" });
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run.status).toBe("complete"); expect(run.names["100"]).toBe("Fictional New Donor");
+  });
+  it("does not mistake a local name read for a recent NXT check", async () => {
+    const { run, get } = await scan(baseline());
+    const names = vi.fn().mockResolvedValue({ "100": "Local Fallback", "999": "Not Requested" });
+    get.mockRejectedValueOnce({ httpStatus: 429, retryAfterMs: 120000 });
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run).toMatchObject({ status: "paused", opportunitiesReady: true, nameIndex: 0, retryAt: "2026-12-07T12:02:00.000Z" });
+    expect(run.names).toEqual({ "100": "Local Fallback" });
+    expect(run.nameCheckedAt["100"]).toBeNull();
+    expect(run.message).toContain("Opportunity updates are saved");
+  });
+  it("prioritizes missing names and then the oldest stale name, without rechecking fresh names", async () => {
+    const state = baseline({ published_rows: [cached(31 * day, "100"), cached(40 * day, "101"), cached(day, "102")] });
+    const values = ["100", "101", "102", "103"].map((id, i) => remote(String(10 + i), { constituent_id: id }));
+    const { run } = await scan(state, values);
+    expect(run.nameIds).toEqual(["103", "101", "100"]); expect(run.namesReused).toBe(1);
+  });
+  it.each([429, 503])("resumes interrupted name checks without rereading opportunities or already checked names (%i)", async httpStatus => {
+    const { run, get, names } = await scan(baseline(), [remote(), remote("11", { constituent_id: "101" })]);
+    get.mockResolvedValueOnce({ id: "100", name: "Fictional One" }).mockRejectedValueOnce({ httpStatus });
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run).toMatchObject({ status: "paused", nameIndex: 1, namesUpdated: 1 });
+    const restored = JSON.parse(JSON.stringify(run));
+    get.mockResolvedValueOnce({ id: "101", name: "Fictional Two" });
+    await advancePipelineNxtRun(restored, { get, names, now });
+    expect(restored).toMatchObject({ status: "complete", namesUpdated: 2 });
+    expect(get.mock.calls.slice(2).map(([path]) => path)).toEqual([
+      "/constituent/v1/constituents/100", "/constituent/v1/constituents/101", "/constituent/v1/constituents/101",
+    ]);
+  });
+  it.each([403, 404])("clears a stale name when access is denied or the record no longer exists (%i)", async httpStatus => {
+    const { run, get, names } = await scan(baseline({ published_rows: [cached(40 * day)] }));
+    get.mockRejectedValueOnce({ httpStatus });
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run).toMatchObject({ status: "complete", missingNames: 1 });
+    expect(finishPipelineNxtRows(run, [])[0].constituent_name).toBe("Name unavailable");
+  });
+  it("keeps the eight-call and time limits on name-only batches", async () => {
+    const values = Array.from({ length: 12 }, (_, i) => remote(String(i + 1), { constituent_id: String(100 + i) }));
+    const { run, get, names } = await scan(baseline(), values);
+    get.mockImplementation(async path => ({ id: path.split("/").at(-1), name: "Fictional Donor" }));
+    await advancePipelineNxtRun(run, { get, names, now });
+    expect(run.nameIndex).toBe(8); expect(get).toHaveBeenCalledTimes(10);
+    let clock = now();
+    get.mockImplementation(async path => { clock += 17000; return { id: path.split("/").at(-1), name: "Fictional Donor" }; });
+    await advancePipelineNxtRun(run, { get, names, now: () => clock });
+    expect(run.nameIndex).toBe(9); expect(get).toHaveBeenCalledTimes(11);
+  });
+  it("deduplicates spouse-independent donor identities and takes the newest genuine name date", () => {
+    const old = cached(40 * day), recent = cached(day, "100", "Latest Name");
+    for (const rows of [[old, recent], [recent, old]]) {
+      const run = plan(baseline({ published_rows: rows }));
+      expect(run.names["100"]).toBe("Latest Name"); expect(run.nameCheckedAt["100"]).toBe(recent.nxt_name_checked_at);
+    }
+  });
+  it.each([false, true])("carries name corrections or access-denied results to unchanged opportunities without changing finances (%s)", async denied => {
+    const prior = { ...normalizePipelineNxtRow(remote("9"), "2026-10-01T12:00:00Z"), ...cached(40 * day) };
+    const state = baseline({ published_rows: [prior] });
+    const { run, get, names } = await scan(state);
+    if (denied) get.mockRejectedValueOnce({ httpStatus: 403 });
+    else get.mockResolvedValueOnce({ id: "100", name: "Fictional Corrected Name" });
+    await advancePipelineNxtRun(run, { get, names, now });
+    const rows = finishPipelineNxtRows(run, [prior]);
+    expect(rows.find(row => row.blackbaud_opportunity_id === "9")).toEqual({ ...prior,
+      constituent_name: denied ? "Name unavailable" : "Fictional Corrected Name", nxt_name_checked_at: new Date(now()).toISOString() });
+    expect(rows.every(row => row.constituent_name === (denied ? "Name unavailable" : "Fictional Corrected Name"))).toBe(true);
+    if (denied) expect(plan(baseline({ published_rows: rows })).names).toEqual({});
   });
 });
 
@@ -217,6 +349,7 @@ describe("pipeline source publication boundary", () => {
     mocks.get.mockResolvedValue(page([remote()]));
     mocks.names.mockResolvedValue({ "100": "Fictional Donor" });
     mocks.save.mockResolvedValue(true);
+    mocks.saveNames.mockResolvedValue(true);
     mocks.read.mockResolvedValue({ actor_id: 1, run: { status: "complete", fetched: 1 }, published_rows: [] });
   });
   it("calls NXT only with GET, the actor connection, zero retries and a bounded timeout", async () => {
@@ -224,7 +357,7 @@ describe("pipeline source publication boundary", () => {
     await refreshPipelineNxtSource({ actor: { id: 1 }, origin: "https://app.test", action: "start" });
     expect(mocks.get).toHaveBeenCalledOnce();
     expect(mocks.get.mock.calls[0][1]).toMatchObject({ method: "GET", authUserId: 1, userId: 1, maxRetries: 0, timeoutMs: 8000 });
-    expect(mocks.save.mock.calls[0][1]).toMatchObject({ status: "complete" });
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({ status: "running", opportunitiesPublished: true });
     expect(mocks.save.mock.calls[0][2]).toHaveLength(1);
   });
   it("never publishes partial scans or exposes provider errors", async () => {
@@ -238,7 +371,7 @@ describe("pipeline source publication boundary", () => {
     mocks.claim.mockResolvedValue({ actor_id: 1, run: null, published_rows: [] });
     mocks.get.mockResolvedValue(page([remote("10", { status: undefined }), remote("11")]));
     await refreshPipelineNxtSource({ actor: { id: 1 }, origin: "https://app.test", action: "restart" });
-    expect(mocks.save.mock.calls[0][1]).toMatchObject({ status: "complete", fetched: 2, mode: "full" });
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({ status: "running", phase: "names", opportunitiesPublished: true, mode: "full" });
     expect(mocks.save.mock.calls[0][2]).toHaveLength(2);
     expect(mocks.save.mock.calls[0][2][0]).toMatchObject({ status_missing: true, opportunity_status: "Needs review" });
   });
@@ -264,7 +397,7 @@ describe("pipeline source publication boundary", () => {
     mocks.claim.mockResolvedValue(baseline());
     await refreshPipelineNxtSource({ actor: { id: 1 }, action: "start" });
     expect(mocks.get).toHaveBeenCalledTimes(2);
-    expect(mocks.save.mock.calls[0][1]).toMatchObject({ mode: "incremental", status: "complete",
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({ mode: "incremental", status: "running", opportunitiesPublished: true,
       publicationMeta: { ...metadata, watermark: "2026-12-07T12:00:00.000Z" } });
     expect(mocks.save.mock.calls[0][2]).toHaveLength(1);
   });
@@ -284,5 +417,32 @@ describe("pipeline source publication boundary", () => {
       expect(mocks.get.mock.calls[0][1].searchParams).toEqual({ limit: 250, offset: 0, include_inactive: true });
       expect(mocks.save.mock.calls[0][1].mode).toBe("full");
     }
+  });
+  it("saves name-only progress without advancing the financial-data publication timestamp or checkpoint", async () => {
+    const run = plan();
+    await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: async () => ({}), now });
+    run.opportunitiesPublished = true; run.publicationMeta = pipelinePublicationMeta(run);
+    mocks.claim.mockResolvedValue({ ...baseline(), run, published_meta: run.publicationMeta });
+    mocks.get.mockResolvedValue({ id: "100", name: "Fictional Updated Donor" });
+    await refreshPipelineNxtSource({ actor: { id: 1 }, action: "continue" });
+    expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.saveNames).toHaveBeenCalledOnce();
+    expect(mocks.saveNames.mock.calls[0][1]).toMatchObject({ status: "complete", publicationMeta: run.publicationMeta, namesUpdated: 1 });
+    expect(mocks.saveNames.mock.calls[0][2][0].constituent_name).toBe("Fictional Updated Donor");
+  });
+  it("retains the published opportunity update during a name cooldown", async () => {
+    const run = plan();
+    await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: async () => ({}), now });
+    run.opportunitiesPublished = true; run.publicationMeta = pipelinePublicationMeta(run);
+    mocks.claim.mockResolvedValue({ ...baseline(), run }); mocks.get.mockRejectedValue({ httpStatus: 429 });
+    await refreshPipelineNxtSource({ actor: { id: 1 }, action: "continue" });
+    expect(mocks.saveNames.mock.calls[0][1]).toMatchObject({ status: "paused", opportunitiesPublished: true });
+    expect(mocks.saveNames.mock.calls[0][2]).toHaveLength(1);
+  });
+  it("does not enrich names using a changed connection", async () => {
+    mocks.claim.mockResolvedValue({ ...baseline(), run: { ...plan(), phase: "names", opportunitiesReady: true,
+      opportunitiesPublished: true, connectionKey: "different" } });
+    await refreshPipelineNxtSource({ actor: { id: 1 }, action: "continue" });
+    expect(mocks.get).not.toHaveBeenCalled(); expect(mocks.saveNames).not.toHaveBeenCalled();
+    expect(mocks.save.mock.calls[0][2]).toBeNull();
   });
 });
