@@ -12,8 +12,11 @@ const row = { id: 1, user_id: 2, title: "Test scholarship", prospect_name: "Fict
 function fixture() {
   const states = { [OPPORTUNITY_INSTALLMENTS_KEY]: { revision: null }, [BUDGET_PLEDGE_CACHE_KEY]: { revision: "p1", snapshot: { period, rows: [], refreshedAt: "first" } } };
   const rows = [structuredClone(row), { ...row, id: 2, user_id: 3 }], links = [], writes = [];
+  const source = { published_at: null, rows: [] };
   const db = vi.fn(async (strings, ...values) => {
     const query = strings.join("?");
+    if (query.includes("DO $pipeline_nxt$") || query.includes("INSERT INTO pipeline_nxt_source")) return [];
+    if (query.includes("FROM pipeline_nxt_source")) return [{ ...structuredClone(source), published_rows: structuredClone(source.rows) }];
     if (query.includes("SELECT payload")) return [{ payload: structuredClone(states[values[0]]) }];
     if (query.includes("FROM prospect_opportunities")) return structuredClone(rows);
     if (query.includes("FROM users")) return [{ id: 2, name: "Fictional MGO" }];
@@ -23,7 +26,7 @@ function fixture() {
     states[key] = JSON.parse(insert ? values[1] : values[0]); writes.push(states[key]);
     return [{ report_key: key }];
   });
-  const f = { db, now, rows, links, states, writes, user: { id: 7, name: "Test Manager" } };
+  const f = { db, now, rows, links, states, writes, source, user: { id: 7, name: "Test Manager" } };
   const read = id => readOpportunityInstallments({ ...f, opportunityId: id });
   const save = async (patch = {}, args = {}) => {
     const view = await read("1");
@@ -112,4 +115,75 @@ it("adds annual installments only to the projection and holds it for missing, st
   expect(cash.totalCents).toBe(100000);
   for (const invalid of [null, { ...forecast, totalCents: -1 }, { ...forecast, activeFiscalYear: false }, { ...forecast, pledgeRefreshedAt: "old" }, { ...forecast, period: { startsOn: "2025-07-01" } }])
     expect(unrestrictedExpectedGoal(config, cash, pledges, invalid).totalCents).toBeNull();
+});
+
+function discovery(f, changes = {}) {
+  f.source.published_at = now.toISOString();
+  const found = { ...row, id: "nxt:901", blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101",
+    prospect_name: null, constituent_name: "Fictional New Donor", nxt_checked_at: now.toISOString(),
+    fundraiser_ids: [], available: { ask_amount: true, expected_date: true }, ...changes };
+  f.source.rows.push(found); return found;
+}
+async function saveDiscovery(f, changes = {}) {
+  const view = await f.read("nxt:901");
+  return saveOpportunityInstallment({ ...f, revision: view.revision, input: { opportunityId: "nxt:901",
+    opportunityVersion: view.editor.version, amount: "2500", include: true, confirmed: true,
+    reason: "Expected unrestricted funding", ...changes } });
+}
+it("restores app-only planning for newly discovered NXT opportunities without creating portfolio records", async () => {
+  const f = fixture(); f.rows.splice(0); discovery(f);
+  const savedSource = structuredClone(f.source);
+  expect((await f.read("nxt:901")).editor).toMatchObject({ opportunityId: "nxt:901", constituentName: "Fictional New Donor", issue: "" });
+  const view = await saveDiscovery(f);
+  expect(view.totalCents).toBe(250000);
+  expect(view.entries).toHaveLength(1);
+  expect(view.entries[0]).toMatchObject({ opportunityId: "nxt:901", nxtOpportunityId: "901", countedCents: 250000 });
+  expect(f.rows).toEqual([]); expect(f.source).toEqual(savedSource);
+  expect(f.writes).toHaveLength(1);
+  expect(f.db.mock.calls.some(([strings]) => /(?:UPDATE|INSERT INTO)\s+(?:prospects\b|prospect_opportunities\b)/i.test(strings.join("?")))).toBe(false);
+  expect((await saveDiscovery(f, { amount: "3000" })).totalCents).toBe(300000);
+  expect(f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries).toHaveLength(1);
+});
+it("keeps a source planning reference usable after portfolio linking, without counting two entries", async () => {
+  const f = fixture(); discovery(f); await saveDiscovery(f);
+  f.rows.push({ ...row, id: 3, blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101" });
+  const linked = await f.read("nxt:901");
+  expect(linked.editor).toMatchObject({ opportunityId: "3", entry: { cents: 250000 } });
+  expect(linked.totalCents).toBe(0);
+  expect(linked.editor.entry.issue).toContain("Review and save");
+  const resaved = await saveDiscovery(f);
+  expect(resaved.totalCents).toBe(250000); expect(resaved.entries).toHaveLength(1);
+  expect((await f.read("3")).editor.entry.cents).toBe(250000);
+});
+it("preserves an existing forecast when only the donor name is refreshed", async () => {
+  const f = fixture(), found = discovery(f); await saveDiscovery(f);
+  found.constituent_name = "Fictional Updated Name"; found.nxt_name_checked_at = now.toISOString();
+  const view = await f.read("nxt:901");
+  expect(view.totalCents).toBe(250000); expect(view.editor.entry.issue).toBe("");
+});
+it.each([{ status_missing: true }, { not_seen: true }, { opportunity_status: "Archived" }])("holds unsafe source-only forecasts and permits removal %j", async changes => {
+  const f = fixture(), found = discovery(f); await saveDiscovery(f); Object.assign(found, changes);
+  const view = await f.read("nxt:901");
+  expect(view.totalCents).toBe(0); expect(view.editor.issue).toBeTruthy();
+  await expect(saveDiscovery(f)).rejects.toThrow();
+  expect((await saveDiscovery(f, { include: false, confirmed: false })).entries).toEqual([]);
+});
+it("checks linked-pledge overlap for NXT discoveries even when there are no app portfolio rows", async () => {
+  const f = fixture(); f.rows.splice(0); discovery(f);
+  f.links.push({ prospect_opportunity_id: 999, blackbaud_opportunity_id: "901", blackbaud_gift_id: "777" });
+  f.states[BUDGET_PLEDGE_CACHE_KEY].snapshot.rows.push({ giftId: "777" });
+  await expect(saveDiscovery(f)).rejects.toThrow("already appears");
+  expect(f.writes).toHaveLength(0);
+  const linkCall = f.db.mock.calls.find(([strings]) => strings.join("?").includes("FROM prospect_opportunity_gift_links"));
+  expect(linkCall[2]).toContain("901");
+});
+it("does not expose unpublished discoveries or accept forged NXT opportunity references", async () => {
+  const f = fixture(); discovery(f); f.source.published_at = null;
+  await expect(f.read("nxt:901")).rejects.toMatchObject({ status: 404 });
+  f.source.published_at = now.toISOString();
+  await expect(f.read("nxt:999")).rejects.toMatchObject({ status: 404 });
+  for (const opportunityId of ["nxt:0", "nxt:-1", "nxt:901/2", "nxt:1e2", "NXT:901", "nxt:901 ", "nxt:99999999999999999"]) {
+    await expect(saveDiscovery(f, { opportunityId })).rejects.toThrow("Invalid opportunity installment");
+  }
+  expect(f.writes).toHaveLength(0);
 });

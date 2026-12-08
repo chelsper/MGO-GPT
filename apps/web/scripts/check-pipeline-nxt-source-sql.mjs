@@ -13,8 +13,8 @@ const db = async (parts, ...values) => {
 };
 const code = (await readFile(new URL("../src/app/api/utils/pipelineNxtSourceStore.js", import.meta.url), "utf8"))
   .replace(/^import sql from "\.\/sql";\n/, "").replaceAll("export async function", "async function");
-const { ensurePipelineNxtSource, readPipelineNxtSource, claimPipelineNxtSource, savePipelineNxtSource, savedPipelineConstituentNames } =
-  new Function("sql", `${code}\nreturn {ensurePipelineNxtSource,readPipelineNxtSource,claimPipelineNxtSource,savePipelineNxtSource,savedPipelineConstituentNames};`)(db);
+const { ensurePipelineNxtSource, readPipelineNxtSource, claimPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames } =
+  new Function("sql", `${code}\nreturn {ensurePipelineNxtSource,readPipelineNxtSource,claimPipelineNxtSource,savePipelineNxtSource,savePipelineNxtNames,savedPipelineConstituentNames};`)(db);
 const token = "01010101-0101-4101-8101-010101010101", other = "02020202-0202-4202-8202-020202020202";
 try {
   await ensurePipelineNxtSource(); await ensurePipelineNxtSource();
@@ -58,4 +58,19 @@ try {
   await pg.exec("CREATE TABLE constituents(id bigint, blackbaud_constituent_id text, name text, updated_at timestamptz); INSERT INTO constituents VALUES(1,'100','Fictional Name',NOW()),(2,'100','Old name','2000-01-01');");
   assert.deepEqual(await savedPipelineConstituentNames(['100']), {100:'Fictional Name'});
   console.log("PASS: verified empty source and exact-ID saved name lookup");
+  assert(await claimPipelineNxtSource(1, token, "restart"));
+  const nameRun = {status:"running",phase:"names",opportunitiesPublished:true,publicationMeta:meta};
+  assert(await savePipelineNxtSource(token, nameRun, [{id:"new",constituent_name:"Name updating",estimated_amount:100}]));
+  const published = await readPipelineNxtSource();
+  assert.equal(await claimPipelineNxtSource(2, other, "continue"), null);
+  assert(await claimPipelineNxtSource(1, other, "continue"));
+  assert.equal(await savePipelineNxtNames(other, {...nameRun,publicationMeta:{...meta,actorId:"2"}}, []), false);
+  assert(await savePipelineNxtNames(other, {...nameRun,status:"complete"}, [{id:"new",constituent_name:"Fictional Name",estimated_amount:100}]));
+  const named = await readPipelineNxtSource();
+  assert.equal(String(named.published_at),String(published.published_at));
+  assert.deepEqual(named.published_meta,published.published_meta);
+  assert.equal(named.rows[0].estimated_amount,100);
+  assert.equal(named.rows[0].constituent_name,"Fictional Name");
+  assert.equal(await savePipelineNxtNames(token, nameRun, []),false);
+  console.log("PASS: early opportunity publication, separate name enrichment, unchanged financial freshness, scoped metadata and lease fencing");
 } finally { await pg.close(); }

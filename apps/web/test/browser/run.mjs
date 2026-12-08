@@ -144,6 +144,38 @@ try{
     await click('Show details for Fictional newly discovered opportunity','document');
     await check(`!${button('Mark funded','document')}&&!${button('Edit opportunity','document')}`,'Review-needed discovery must not enable writes');
     await finish('pipeline missing status completes and remains reviewable',width);
+    await call('Page.navigate',{url:origin+'/?pipeline=1&pipelineNameChecks=1'});
+    await waitFor(`!!${button('Refresh from NXT','document')}`);
+    await click('Refresh from NXT','document');
+    await waitFor(`document.body.innerText.includes('Opportunity updates are ready')`);
+    await click('Pause after this batch','document');
+    await waitFor(`!!${button('Resume NXT refresh','document')}`);
+    await check(`document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('$5,000.00')`,'Validated opportunity updates were blocked by name enrichment');
+    await check(`document.body.innerText.includes('resume when ready')`,'Name-only pause did not explain saved opportunity progress');
+    await click('Resume NXT refresh','document');
+    await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await check(`document.body.innerText.includes('Fictional Fresh Donor Name')&&document.body.innerText.includes('$5,000.00')`,'Name enrichment changed financial totals or failed to update the name');
+    await finish('pipeline publishes opportunities before resumable name checks',width);
+    await call('Page.navigate',{url:origin+'/?pipeline=1&pipelineForecast=1'});
+    await waitFor(`!!${button('Refresh from NXT','document')}`);
+    await click('Refresh from NXT','document');
+    await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await click('Set FY Revenue amount for Fictional newly discovered opportunity','document');
+    first=`document.querySelector('dialog[open]')`;
+    await waitFor(`!!${first}?.querySelector('input[inputmode="decimal"]')`);
+    await field('input[inputmode="decimal"]','2500');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`);
+    await field('textarea','Fictional unpaid FY amount');
+    await check(`${button('Save app-only installment')}.disabled`,'Forecast inclusion needs explicit overlap confirmation');
+    await clickNode(`${first}.querySelectorAll('input[type="checkbox"]')[1]`);
+    await click('Save app-only installment');
+    await waitFor(`!document.querySelector('dialog[open]')`);
+    await check(`window.fixture.installmentWrite?.opportunityId==='nxt:901'&&window.fixture.installmentWrite?.amount==='2500'&&window.fixture.installmentWrite?.include===true`,'Source-only FY Revenue amount was not saved under the correct opportunity');
+    await check(`document.body.innerText.includes('$5,000.00')&&!${button('Mark funded','document')}`,'App-only planning changed opportunity amounts or enabled NXT funding');
+    await click('Set FY Revenue amount for Fictional newly discovered opportunity','document');
+    await waitFor(`document.querySelector('dialog[open] input[inputmode="decimal"]')?.value==='2500.00'`);
+    await click('Cancel','document');
+    await finish('pipeline discovered opportunity app-only FY Revenue planning',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
@@ -493,7 +525,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,69,'Incomplete browser scenario suite');
+  assert.equal(results.length,75,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
