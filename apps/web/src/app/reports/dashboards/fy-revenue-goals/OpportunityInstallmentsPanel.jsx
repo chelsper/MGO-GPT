@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import OpportunityInstallmentEditor from "@/components/OpportunityInstallmentEditor";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import styles from "./revenue.module.css";
+import { revenueReviewTarget } from "@/utils/revenueAttention";
 
 export default function OpportunityInstallmentsPanel({ pledgeRevision, managementMode = true, onChange, onRefreshBlockedChange, onEditingChange }) {
   const [data, setData] = useState(null), [error, setError] = useState("");
@@ -49,7 +50,7 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, managemen
     {forecast && <><p><strong>{revenueMoney(forecast.totalCents)}</strong> counted in the {forecast.period.label} unrestricted projection.</p>
       <p>Alternative opportunity forecasts: Conservative <strong>{revenueMoney(forecast.conservativeTotalCents ?? forecast.totalCents)}</strong> / High-end <strong>{revenueMoney(forecast.highEndTotalCents ?? forecast.totalCents)}</strong>. These replace the expected opportunity amount; they are not added together. Blank scenarios use the expected amount.</p>
       {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Counted this FY</th><th>Status</th>{canEdit && <th>Review</th>}</tr></thead>
-        <tbody>{forecast.entries.map(entry => <tr key={entry.nxtOpportunityId}><td>{entry.constituentName}<br />{entry.title}</td>
+        <tbody>{forecast.entries.map(entry => <tr key={entry.nxtOpportunityId} id={revenueReviewTarget("opportunity", entry.nxtOpportunityId)}><td>{entry.constituentName}<br />{entry.title}</td>
           <td>{entry.fundraisers.map(user => user.name).join(", ") || "Unassigned"}</td><td>{revenueMoney(entry.cents)}
             <br /><small>Conservative: {entry.conservativeCents == null ? "Use expected" : revenueMoney(entry.conservativeCents)}</small>
             <br /><small>High-end: {entry.highEndCents == null ? "Use expected" : revenueMoney(entry.highEndCents)}</small></td><td>{revenueMoney(entry.countedCents)}</td>

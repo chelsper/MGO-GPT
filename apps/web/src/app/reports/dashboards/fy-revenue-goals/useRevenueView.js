@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { revenueReviewKind } from "@/utils/revenueAttention";
 
 const sections = {
   "revenue-overview": "overview", "unrestricted-goal-heading": "overview", "salary-goal-heading": "overview",
@@ -8,6 +9,8 @@ const sections = {
   "same-period-heading": "funding",
   "manual-cash-heading": "funding", "manual-savings": "funding", "manual-savings-heading": "funding",
   "revenue-manage": "manage",
+  "revenue-attention-heading": "overview", "projection-overlap-review": "overview",
+  "revenue-pledge-adjustments": "manage",
 };
 export const REVENUE_VIEWS = [
   { key: "overview", label: "Overview" },
@@ -18,7 +21,7 @@ export const REVENUE_VIEWS = [
 export default function useRevenueView(canManage, ready) {
   const [target, setTarget] = useState(() => typeof window === "undefined" ? "" : window.location.hash.slice(1));
   const [navigation, setNavigation] = useState(0);
-  const requested = sections[target] || "overview";
+  const requested = revenueReviewKind(target) ? "manage" : sections[target] || "overview";
   const view = requested === "manage" && !canManage ? "funding" : requested;
   useEffect(() => {
     const changed = () => setTarget(window.location.hash.slice(1));
@@ -29,8 +32,13 @@ export default function useRevenueView(canManage, ready) {
     if (!ready || !target) return;
     // Wait until the destination is visible before focusing a cross-view link.
     const frame = requestAnimationFrame(() => {
-      const element = document.getElementById(requested === "manage" && !canManage ? "revenue-funding" : target);
+      const element = document.getElementById(target) || (requested === "manage" &&
+        document.getElementById(canManage ? "revenue-manage" : "revenue-funding"));
       if (!element || element.closest("[hidden]")) return;
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === "DETAILS") parent.open = true;
+      }
+      if (element.tagName === "DETAILS") element.open = true;
       element.setAttribute("tabindex", "-1");
       element.focus({ preventScroll: true });
       element.scrollIntoView?.({ block: "start" });
@@ -38,7 +46,7 @@ export default function useRevenueView(canManage, ready) {
     return () => cancelAnimationFrame(frame);
   }, [target, view, ready, canManage, requested, navigation]);
   function navigate(id) {
-    if (!sections[id]) return;
+    if (!sections[id] && !revenueReviewKind(id)) return;
     if (window.location.hash !== `#${id}`) window.history.pushState(window.history.state, "", `#${id}`);
     setTarget(id);
     setNavigation(value => value + 1);
@@ -46,7 +54,7 @@ export default function useRevenueView(canManage, ready) {
   function followSection(event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const href = event.target.closest?.("a")?.getAttribute("href");
-    if (!href?.startsWith("#") || !sections[href.slice(1)]) return;
+    if (!href?.startsWith("#") || (!sections[href.slice(1)] && !revenueReviewKind(href.slice(1)))) return;
     event.preventDefault(); navigate(href.slice(1));
   }
   return { view, navigate, followSection };

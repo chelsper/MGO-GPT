@@ -309,3 +309,23 @@ Required workflow tests exercise calculation parity, unavailable and stale input
 salary allocation, scenario replacement, day rollover, archive exclusion, PDF text
 and page bounds, export races, and failure recovery. Offline browser checks download
 a real PDF at desktop and mobile widths with no extra data requests or writes.
+
+## Needs Attention
+
+The Overview lists saved entries that need review: expected contributions or savings
+past an explicit date, missing receipt statuses, held opportunity forecasts, changed
+pledge adjustments, unavailable totals, and current-year sources older than seven
+calendar days. Dates use America/New_York. Today, undated items, received or realized
+entries, and archived entries are not marked overdue. Active refreshes and future
+provider cooldowns are normal waiting, not failures. Prior-year history is not stale
+merely because it was saved earlier; its comparison window still advances daily.
+
+Possible overlap with historical estimates is an advisory, not a confirmed duplicate
+or an automatic deduction. Pledge review counts use the complete snapshot aggregate,
+never the currently visible page. The list never changes financial calculations.
+Loading and missing information are distinguished from a completed check with no flags.
+
+Only five items initially show. Review links open the relevant entry or details,
+including collapsed sections, without refreshing sources or discarding drafts.
+Managers retain existing edit controls; shared viewers see readable details only.
+No new API requests, permissions, writes, or schedules are introduced.

@@ -275,6 +275,8 @@ export const workflowGroups = {
     "src/app/reports/dashboards/fy-revenue-goals/SamePeriodPanel.test.jsx",
     "src/utils/fySamePeriodGoal.test.js",
     "src/utils/revenueGoalExport.test.js",
+    "src/utils/revenueAttention.test.js",
+    "src/app/reports/dashboards/fy-revenue-goals/RevenueAttention.test.jsx",
     "src/utils/revenueGoalPdf.test.js",
     "src/app/reports/dashboards/fy-revenue-goals/RevenuePdfExport.test.jsx",
     "src/app/api/utils/fySamePeriod.test.js",

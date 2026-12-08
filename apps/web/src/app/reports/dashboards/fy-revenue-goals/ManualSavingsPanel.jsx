@@ -3,6 +3,7 @@ import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "@/utils/manualRevenueSavings";
 import styles from "./revenue.module.css";
+import { revenueReviewTarget } from "@/utils/revenueAttention";
 
 const API = "/api/reports/fy-revenue-goals/manual-savings";
 const blank = () => ({ key: null, label: "", category: "", amount: "", status: "", date: "", reason: "", confirmed: false });
@@ -58,7 +59,7 @@ export default function ManualSavingsPanel({ savings, loadError, canManage, mana
   const table = (entries, label) => <div className={styles.cashTableScroll} role="region" aria-label={label} tabIndex={0}>
     <table className={`${styles.cashTable} ${styles.editableTable}`}><thead><tr>
       <th scope="col">Description</th><th scope="col">Savings type</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Notes</th>{canEdit && <th scope="col">Actions</th>}
-    </tr></thead><tbody>{entries.map(item => <tr key={item.key}>
+    </tr></thead><tbody>{entries.map(item => <tr key={item.key} id={!item.archived ? revenueReviewTarget("saving", item.key) : undefined}>
       <th scope="row">{item.label}</th><td>{SAVINGS_CATEGORIES[item.category]}</td>
       <td><span className={styles.receiptBadge} data-status={item.status === "realized" ? "received" : "expected"}>{SAVINGS_STATUSES[item.status]}</span></td>
       <td>{item.date ? installmentDateLabel(item.date) : "Date not yet known"}</td><td>{revenueMoney(item.cents)}</td>

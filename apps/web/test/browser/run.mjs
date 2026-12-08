@@ -186,6 +186,48 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&attention=1'});
+    const attention=`document.querySelector('[aria-labelledby="revenue-attention-heading"]')`;
+    await waitFor(`${attention}?.innerText.includes('6 items to review')`);
+    const reads=await evaluate('window.fixture.requests.length');
+    await check(`${attention}.querySelectorAll('li').length===5`,'Attention list not compact');
+    await evaluate(`${attention}.scrollIntoView({block:'start'})`);await shot('revenue-attention-'+width);
+    await click('Show all 6 items',attention);
+    await check(`${attention}.querySelectorAll('li').length===6`,'Attention items unavailable');
+    await clickNode(`${attention}.querySelector('a[href="#projection-overlap-review"]')`);
+    await waitFor(`document.activeElement?.id==='projection-overlap-review'`);
+    await check(`document.activeElement.closest('details').open`,'Overlap review stayed hidden');
+    await clickNode(revenueNav('overview'));
+    await clickNode(`${attention}.querySelector('a[href="#revenue-review-opportunity-901"]')`);
+    await waitFor(`document.activeElement?.id==='revenue-review-opportunity-901'`);
+    await check(`${revenueNav('manage')}.getAttribute('aria-current')==='page'`,'Review did not open management');
+    await clickNode(revenueNav('overview'));
+    await clickNode(`${attention}.querySelector('a[href="#revenue-pledge-adjustments"]')`);
+    await waitFor(`document.querySelector('#revenue-pledge-adjustments').open`);
+    await clickNode(revenueNav('overview'));
+    await clickNode(`${attention}.querySelector('a[href="#revenue-review-cash-expected"]')`);
+    await waitFor(`document.activeElement?.id==='revenue-review-cash-expected'`);
+    await click('Edit Fictional counted contribution','document');
+    first=`document.querySelector('form[aria-label="Manual contribution"]')`;
+    await field('input[maxlength="150"]','Fictional unsaved attention draft');
+    await clickNode(revenueNav('overview'));
+    await clickNode(`${attention}.querySelector('a[href="#revenue-review-saving-salary"]')`);
+    await waitFor(`document.activeElement?.id==='revenue-review-saving-salary'`);
+    await check(`${first}.querySelector('input[maxlength="150"]').value==='Fictional unsaved attention draft'`,'Review navigation lost draft');
+    await check(`window.fixture.requests.length===${reads} && window.fixture.requests.every(r=>r.method==='GET')`,'Review navigation made extra requests');
+    await check(`document.documentElement.scrollWidth<=innerWidth+1`,'Attention review overflows mobile viewport');
+    await finish('revenue-attention-review-navigation-and-drafts',width);
+  }
+  await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&attention=1&revenueViewer=1'});
+  const viewerAttention=`document.querySelector('[aria-labelledby="revenue-attention-heading"]')`;
+  await waitFor(`${viewerAttention}?.innerText.includes('6 items to review')`);
+  await clickNode(`${viewerAttention}.querySelector('a[href="#revenue-review-cash-expected"]')`);
+  await waitFor(`document.activeElement?.id==='revenue-review-cash-expected'`);
+  await check(`!${revenueNav('manage')}&&${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Viewer gained management access');
+  await check(`![...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Edit Fictional counted contribution')`,'Viewer has edit control');
+  await finish('revenue-attention-read-only-review',320);
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1'});
     const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
     const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
@@ -562,7 +604,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,80,'Incomplete browser scenario suite');
+  assert.equal(results.length,84,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

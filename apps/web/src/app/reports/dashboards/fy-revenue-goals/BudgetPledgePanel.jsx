@@ -99,7 +99,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
       {snapshot?.adjustmentsNeedingReview > 0 && <p className={styles.goalNotice} role="status">{snapshot.adjustmentsNeedingReview} adjusted installments changed fund, due date, or scheduled amount. They count as $0 until you review their adjustments below.</p>}
       {staleYear && <p role="status" className={styles.goalNotice}>These saved installments belong to {snapshot.period.label}, not {period.label}. They are not included in the current-year projection. Update the query for this fiscal year and refresh.</p>}
       <p className={styles.help}>The total uses each installment's remaining NXT balance. Paid or written-off balances are not added again. Only due dates from {installmentDateLabel(snapshot?.period.startsOn || period.startsOn)} through {installmentDateLabel(snapshot?.period.endsOn || period.endsOn)} are included.</p>
-      {snapshot && <details className={styles.details}><summary>View names, amounts, funds, and due dates</summary>
+      {snapshot && <details id="revenue-pledge-adjustments" className={styles.details}><summary>View names, amounts, funds, and due dates</summary>
         <form className={styles.pledgeSearch} onSubmit={e => { e.preventDefault(); command("reload", { term: search }); }}>
           <label>Find a donor, fund, or pledge ID<input type="search" maxLength={150} value={search} onChange={e => setSearch(e.target.value)} /></label>
           <button disabled={busy || automatic}>Search installments</button>

@@ -56,7 +56,7 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
     {comparison !== undefined && <>
       {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the salary goal, not this goal. Only excess Impact Fund funding supports unrestricted revenue.</p>}
       {!expected.samePeriodIncluded && <p className={styles.help}>Both comparison sources and the salary allocation must be ready before the combined projection is shown.</p>}
-      <aside className={styles.overlapReview} aria-label="Review possible overlap">
+      <aside id="projection-overlap-review" className={styles.overlapReview} aria-label="Review possible overlap">
         <h4>Review possible overlap</h4>
         <p>Prior-year receipts estimate future giving; they are not a list of new commitments. Excluding pledge payments does not rule out overlap with a manual entry or an opportunity.</p>
         <ul>
