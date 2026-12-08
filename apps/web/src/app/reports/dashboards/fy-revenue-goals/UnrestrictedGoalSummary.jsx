@@ -4,6 +4,7 @@ import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import SalaryGoalSummary from "./SalaryGoalSummary";
 import UnrestrictedGoalProgress from "./UnrestrictedGoalProgress";
+import { UnrestrictedProjectionReview } from "./ProjectionReview";
 import styles from "./revenue.module.css";
 
 const refreshed = snapshot => snapshot?.refreshedAt && Number.isFinite(Date.parse(snapshot.refreshedAt))
@@ -34,23 +35,15 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       : `Waiting for saved ${goal.missing.join(" and ")} totals. The full goal total and remaining amount will appear once all required sources are available.`}</p>}
     <p className={styles.help}>The year-end projection adds pledge installments due, opportunity forecasts, expected operating savings, and FY26-based estimates for the rest of FY27, not received cash.</p>
     <details className={styles.goalDetails}><summary>View unrestricted breakdown</summary>
-    <section className={styles.expectedSummary} aria-labelledby="expected-revenue-heading"><h3 id="expected-revenue-heading">Year-end projection breakdown</h3>
-      <p>The counted total includes {EXISTING_CASH_LABEL}, whether marked Received or Expected. The projection adds budget-relieving pledge installments due this fiscal year, opportunity forecasts, and expected operating savings.{goal.salary && " Impact Fund installments fill the remaining salary need first; only the excess is included here."}{hasSavings && " Expected salary savings reduce projected salary need, but do not release received Impact Fund cash until realized."}</p>
-      <dl className={styles.goalMetrics}>
-        <div><dt><a href="#budget-pledge-heading">Pledge installments due</a></dt><dd>{revenueMoney(expected.expectedCents)}</dd>
-          {expected.salaryExpectedCents > 0 && <p className={styles.help}>{revenueMoney(expected.salaryExpectedCents)} allocated separately to salaries.</p>}</div>
-        <div><dt>{hasSavings ? "Remaining after expected funding and savings" : "Remaining after expected receipts"}</dt><dd>{revenueMoney(expected.remainingCents)}</dd>
-          </div>
-      </dl>
-      {expected.operatingSavingsExpectedCents > 0 && <p>Expected operating savings included in this projection: <strong>{revenueMoney(expected.operatingSavingsExpectedCents)}</strong>.</p>}
-      {comparison !== undefined && <p><a href="#same-period-heading">FY26-based cash estimate</a> after salary allocation: <strong>{revenueMoney(expected.samePeriodCashCents)}</strong>.
-        {!config.salaryGoal?.includeReinvestment && <> Projected gift tax: <strong>{revenueMoney(expected.samePeriodTaxCents)}</strong>.</>}
-        {!expected.samePeriodIncluded && " Both comparison sources must be available before the combined projection is shown."}</p>}
-      {opportunityForecast !== undefined && <p><a href="#opportunity-installments-heading">Opportunity forecasts</a>: <strong>{revenueMoney(expected.opportunityExpectedCents)}</strong>. Added only to this unrestricted projection, not received cash or the headline total.</p>}
+    <UnrestrictedProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} />
+    <div className={styles.projectionNotes}>
+      <p>Remaining after expected funding and savings: <strong>{revenueMoney(expected.remainingCents)}</strong>.</p>
+      {expected.salaryExpectedCents > 0 && <p className={styles.help}>{revenueMoney(expected.salaryExpectedCents)} of pledge installments allocated separately to salaries.</p>}
       {expected.opportunityExpectedCents === null && <p role="status">The combined projection is waiting for saved opportunity installments to be checked against the current pledge list.</p>}
       <p className={styles.help}>{expected.totalCents === null ? "The projection appears once cash totals and verified installments for this fiscal year are available. " : ""}
         Pledge installments are added only in this projection, not the headline total. Expected amounts are not cash already received. Query 31076 · {refreshed(pledgeSnapshot)}. After payments arrive, use Refresh all dashboard sources to update cash and installments together.</p>
-    </section>
+      {hasSavings && <p className={styles.help}>Expected salary savings reduce projected salary need, but do not release received Impact Fund cash until realized.</p>}
+    </div>
     <div className={styles.goalBreakdown}>
       <h3>What counts toward the goal</h3>
       <dl>
@@ -64,5 +57,5 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       <p className={styles.help}>{EXISTING_CASH_LABEL} totals {revenueMoney(goal.fixedTotalCents)}. These are manual entries; Expected status does not mean cash received. The roll-up adds these to budget-relieving cash{goal.salary ? " after the salary allocation" : ""}{config.salaryGoal?.includeReinvestment ? ". The 10% re-investment is allocated separately to salaries" : " plus the 10% re-investment amount, not the full eligible-gifts total"}. Manual entries must be separate from these sources. No NXT records are changed.</p>
     </div>
     </details>
-  </section><SalaryGoalSummary config={config} goal={goal} expected={expected} /></div>;
+  </section><SalaryGoalSummary config={config} goal={goal} expected={expected} comparison={comparison} /></div>;
 }

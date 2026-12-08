@@ -86,7 +86,7 @@ it("updates salary and cash allocation together without labeling savings cash re
   show("Overview");
   const salary = within(screen.getByRole("region", { name: "Salary funding goal" }));
   await waitFor(() => expect(salary.getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$850,000.00"));
-  expect(salary.getByText("Impact Fund cash allocated to salaries").nextElementSibling).toHaveTextContent("$550,000.00");
+  expect(salary.getByText("Impact Fund cash allocated to salaries").closest("dt").nextElementSibling).toHaveTextContent("$550,000.00");
   expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,580,000.00");
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   show("Funding Details");

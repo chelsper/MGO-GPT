@@ -294,6 +294,7 @@ export const workflowGroups = {
     "src/app/reports/dashboards/fy-revenue-goals/ManualCashPanel.test.jsx",
     "src/app/reports/dashboards/fy-revenue-goals/ManualSavingsPanel.test.jsx",
     "src/app/reports/dashboards/fy-revenue-goals/UnrestrictedGoalSummary.test.jsx",
+    "src/app/reports/dashboards/fy-revenue-goals/ProjectionReview.test.jsx",
     "src/app/reports/dashboards/fy-revenue-goals/UnrestrictedGoalProgress.test.jsx",
     "src/app/api/utils/boardTrustees.test.js",
     "src/app/api/utils/reportRegistry.test.js",

@@ -109,3 +109,18 @@
   .goalOverview .progressLegend dd { font-size: clamp(16px, 4.7vw, 20px); }
   .goalTarget dd { font-size: 22px; }
 }
+.projectionReview{margin:4px 0 20px;padding:18px;background:#f4f9f6;border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+.projectionReview h3{margin:0 0 8px;font-size:20px}
+.projectionGroup{padding:16px 0;border-bottom:1px solid var(--line)}
+.projectionGroup h4{margin:0 0 12px;font-size:16px}
+.projectionGroup dl{margin:0;display:grid;gap:14px}
+.projectionGroup dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline}
+.projectionGroup dt{flex:1 1 180px;min-width:0;font-size:15px;line-height:1.5}
+.projectionGroup dt small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:3px}
+.projectionGroup dd{margin:0 0 0 auto;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.projectionSubtotal{font-size:16px;font-weight:700;line-height:1.6;margin:16px 0 0;overflow-wrap:anywhere}
+.projectionSources{padding-left:18px;color:var(--muted);font-size:12px;line-height:1.6}
+.overlapReview{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;line-height:1.6}
+.overlapReview h4{margin:0;font-size:16px}
+.overlapReview ul{padding-left:18px;display:grid;gap:10px}
+.projectionNotes{margin-bottom:20px}

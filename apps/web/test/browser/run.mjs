@@ -136,6 +136,28 @@ try{
     await waitFor(`!!${comparison} && ${unrestricted}.innerText.includes('$1,230,000.00')`);
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or salary allocation');
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
+    const review=`document.querySelector('[aria-label="Unrestricted projection review"]')`;
+    const salaryReview=`document.querySelector('[aria-label="Salary projection review"]')`;
+    const overlap=`${review}.querySelector('[aria-label="Review possible overlap"]')`;
+    const reviewReads=await evaluate('window.fixture.requests.length');
+    await clickNode(`${unrestricted}.querySelector('summary')`);
+    await clickNode(`${salary}.querySelector('summary')`);
+    await check(`${review}.innerText.includes('Starting total: $810,000.00')&&${review}.innerText.includes('Projected total: $1,230,000.00')&&${salaryReview}.innerText.includes('Projected total: $850,000.00')`,'Projection review changed goal totals');
+    for(const heading of ['1. Already counted','2. Specific expected funding','3. Prior-year estimates']){
+      await check(`${review}.innerText.includes(${JSON.stringify(heading)})&&${salaryReview}.innerText.includes(${JSON.stringify(heading)})`,'Missing projection group');
+    }
+    await check(`${overlap}.innerText.includes('No overlap has been automatically deducted')&&!${overlap}.querySelector('button,input')`,'Overlap review implies an automatic adjustment or verification');
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Expanded projection review overflows');
+    await evaluate(`${review}.scrollIntoView({block:'start'})`);await shot('revenue-projection-review-'+width);
+    await evaluate(`${overlap}.scrollIntoView({block:'center'})`);await shot('revenue-overlap-review-'+width);
+    for(const target of ['manual-cash-heading','opportunity-installments-heading']){
+      await clickNode(`${overlap}.querySelector('a[href="#${target}"]')`);
+      await waitFor(`document.activeElement.id==='${target}'`);
+      await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Review link opened management instead of readable details');
+      await clickNode(revenueNav('overview'));
+      await check(`${unrestricted}.querySelector('details').open`,'Review navigation collapsed breakdown');
+    }
+    await check(`window.fixture.requests.length===${reviewReads}`,'Projection review caused extra requests');
     await clickNode(`${comparison}.querySelector('a[href="#same-period-heading"]')`);
     await waitFor(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`);
     const source=`document.querySelector('[aria-label="Gift tax comparison source"]')`;
@@ -155,6 +177,7 @@ try{
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${unrestricted}.innerText.includes('$1,230,000.00')`,'Comparison advanced before Eastern midnight');
     await evaluate(`window.fixture.setTime('2026-12-08T05:00:00Z')`);
     await waitFor(`${comparison}.innerText.includes('Dec 9, 2025 through Jun 30, 2026')&&${unrestricted}.innerText.includes('$960,000.00')`);
+    await check(`${review}.innerText.includes('Dec 9, 2025 through Jun 30, 2026')&&${review}.innerText.includes('Projected total: $960,000.00')&&${salaryReview}.innerText.includes('Projected total: $720,000.00')`,'Expanded review did not follow the daily rollover');
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$720,000.00')`,'Daily rollover changed counted funding or used the prior projection');
     await check(`window.fixture.requests.length===${readsBeforeRollover}`,'Daily rollover made additional requests');
     await shot('revenue-same-period-next-day-'+width);
@@ -233,12 +256,19 @@ try{
   await waitFor(`document.activeElement.id==='manual-savings'`);
   await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Saved section link opened wrong view');
   await finish('revenue-direct-section-link',390);
-  await call('Page.navigate',{url:origin+'/?revenue=1&revenueViewer=1#revenue-manage'});
+  await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&revenueViewer=1#revenue-manage'});
   await waitFor(`document.querySelector('#manual-savings')?.checkVisibility()`);
   await check(`!${revenueNav('manage')}`,'Shared viewer sees Manage Entries');
   await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Viewer management link not redirected to readable details');
   await check(`![...document.querySelectorAll('button')].some(b=>b.checkVisibility()&&/^(Add |Edit |Archive|Restore|Manage |Refresh )/.test(b.textContent.trim()))`,'Shared viewer has management controls');
   await check(`document.querySelector('[aria-labelledby="manual-cash-heading"]').innerText.includes('Fictional counted contribution')`,'Shared viewer lost readable manual entries');
+  await clickNode(revenueNav('overview'));
+  await clickNode(`document.querySelector('[aria-labelledby="unrestricted-goal-heading"] summary')`);
+  const viewerOverlap=`document.querySelector('[aria-label="Review possible overlap"]')`;
+  await check(`${viewerOverlap}.checkVisibility()`,'Read-only viewer cannot inspect overlap review');
+  await clickNode(`${viewerOverlap}.querySelector('a[href="#manual-cash-heading"]')`);
+  await waitFor(`document.activeElement.id==='manual-cash-heading'`);
+  await check(`![...document.querySelectorAll('button')].some(b=>b.checkVisibility()&&/^(Add |Edit |Archive|Restore|Manage |Refresh )/.test(b.textContent.trim()))&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only review exposed writes or refreshes');
   await finish('revenue-shared-viewer-navigation',390);
   for(const width of [1280,390]){
     await load(width);await evaluate(`${first}.scrollIntoView({block:'start'})`);
