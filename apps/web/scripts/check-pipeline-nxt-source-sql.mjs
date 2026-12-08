@@ -115,4 +115,38 @@ try {
   assert.equal((await readPipelineNxtSource()).background_enabled, false);
   assert.equal(await claimPipelineNxtSource(1, token, "background"), null);
   console.log("PASS: durable owner-only Pause survives in-flight saves; bounded background turns, owner/cooldown checks and explicit resume");
+  const nativeCode = (await readFile(new URL("../src/app/api/utils/pipelineNativeStore.js", import.meta.url), "utf8"))
+    .replace(/^import .*;\n/gm, "").replaceAll("export async function", "async function");
+  const native = new Function("sql", "ensurePipelineNxtSource", "readPipelineNxtSource", "pipelineError", `${nativeCode}\nreturn {readNativeContext,claimNativeChange,rejectNativeChange,completeNativeChange};`)
+    (db,ensurePipelineNxtSource,readPipelineNxtSource,message=>new Error(message));
+  await pg.exec("CREATE TABLE prospect_opportunities(id bigint,blackbaud_opportunity_id text)");
+  const row = {id:"nxt:900",blackbaud_opportunity_id:"900",blackbaud_constituent_id:"100",title:"Original"};
+  await db`UPDATE pipeline_nxt_source SET published_rows=${JSON.stringify([row])}::jsonb,run='{"status":"complete"}',lease=NULL,lease_until=NULL,published_at=NOW()-INTERVAL '1 day'`;
+  const beforeEdit = await readPipelineNxtSource();
+  const receipt = {id:token,nxt_id:"900",constituent_id:"100",actor_id:1,operation:"edit",patch:{name:"New"},before_remote:{name:"Original"},source_row:row};
+  assert(await claimPipelineNxtSource(1,other,"start"));
+  await assert.rejects(native.claimNativeChange(receipt),/refresh/);
+  assert(await savePipelineNxtSource(other,{status:"complete"},null));
+  await native.claimNativeChange(receipt);
+  assert.equal((await readPipelineNxtSource()).rows[0].pipeline_change_id,token);
+  assert.equal(await claimPipelineNxtSource(1,other,"restart"),null);
+  await assert.rejects(native.claimNativeChange({...receipt,id:other}),/confirmation/);
+  await native.completeNativeChange(receipt,{...row,title:"New"});
+  const afterEdit = await readPipelineNxtSource();
+  assert.equal(afterEdit.rows[0].title,"New"); assert(!afterEdit.rows[0].pipeline_change_id);
+  assert.equal(String(beforeEdit.published_at),String(afterEdit.published_at));
+  await assert.rejects(native.completeNativeChange(receipt,{...row,title:"Replay"}));
+  const second = {...receipt,id:other,source_row:afterEdit.rows[0]};
+  await native.claimNativeChange(second);
+  await assert.rejects(native.completeNativeChange({...second,source_row:row},{...row,title:"Wrong CAS"}));
+  assert.equal((await readPipelineNxtSource()).native_change_id,other);
+  await native.rejectNativeChange(other);
+  assert.equal((await readPipelineNxtSource()).native_change_id,null);
+  assert.equal((await readPipelineNxtSource()).rows[0].title,"New");
+  assert(await claimPipelineNxtSource(1,other,"restart"));
+  assert(await savePipelineNxtSource(other,{status:"complete"},null));
+  await db`INSERT INTO prospect_opportunities VALUES(1,'900')`;
+  await assert.rejects(native.readNativeContext("900"),/linked app record/);
+  await assert.rejects(native.claimNativeChange({...receipt,id:other,source_row:afterEdit.rows[0]}));
+  console.log("PASS: native edit and refresh mutual exclusion, durable pending intent, exact row CAS, no replay, unchanged full-refresh timestamp and linked-copy protection");
 } finally { await pg.close(); }

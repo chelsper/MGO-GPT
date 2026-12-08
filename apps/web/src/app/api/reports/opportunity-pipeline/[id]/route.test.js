@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), schema: vi.fn(), user: vi.fn(), access: vi.fn(), get: vi.fn(), save: vi.fn(), verify: vi.fn(), gifts: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), schema: vi.fn(), user: vi.fn(), access: vi.fn(), get: vi.fn(), save: vi.fn(), verify: vi.fn(), gifts: vi.fn(), native: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/app/api/utils/ensureAppSchema", () => ({ default: mocks.schema }));
 vi.mock("@/app/api/utils/getOrCreateUser", () => ({ default: mocks.user }));
 vi.mock("@/app/api/utils/reportAccess", () => ({ getReportAccessForUser: mocks.access }));
 vi.mock("@/app/api/utils/pipelineOpportunityChange", () => ({ getPipelineEditor: mocks.get, savePipelineChange: mocks.save, verifyPipelineChange: mocks.verify }));
 vi.mock("@/app/api/utils/pipelineFundingGifts", () => ({ getPipelineFundingGifts: mocks.gifts }));
+vi.mock("@/app/api/utils/pipelineNativeChange", () => ({ nativePipelineOperation: mocks.native }));
 import { GET, PATCH, POST } from "./route";
 const request = (method = "GET", body = {}, headers = {}) => new Request("https://example.test/api/reports/opportunity-pipeline/1", {
   method, headers: { "content-type": "application/json", ...headers }, ...(method === "PATCH" ? { body: JSON.stringify(body) } : {}),
@@ -40,6 +41,13 @@ it("separates read, save and read-only verification paths", async () => {
   expect((await GET(request(), context)).status).toBe(200);
   expect((await POST(request("POST"), context)).status).toBe(200);
   expect(mocks.get).toHaveBeenCalledOnce(); expect(mocks.verify).toHaveBeenCalledOnce(); expect(mocks.save).not.toHaveBeenCalled();
+});
+it("routes native IDs through the administrator-only service with real account identity", async () => {
+  mocks.native.mockResolvedValue({state:"ready"});
+  const response=await GET(request(),{params:{id:"nxt:900"}});
+  expect(response.status).toBe(200);
+  expect(mocks.native).toHaveBeenCalledWith(expect.objectContaining({id:"nxt:900",actor:{id:10,role:"mgo",active:true}}),"read");
+  expect(mocks.get).not.toHaveBeenCalled();
 });
 it("does not disclose raw database/provider errors", async () => {
   const logger = vi.spyOn(console, "error").mockImplementation(() => {});

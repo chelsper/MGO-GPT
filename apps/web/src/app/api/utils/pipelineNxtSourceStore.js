@@ -33,14 +33,35 @@ export async function ensurePipelineNxtSource(db = sql) {
         PERFORM pg_advisory_xact_lock(734019, 91);
         ALTER TABLE pipeline_nxt_source ADD COLUMN IF NOT EXISTS published_meta jsonb;
       END IF;
+      IF to_regclass('pipeline_native_changes') IS NULL THEN
+        PERFORM set_config('lock_timeout', '5s', true);
+        PERFORM pg_advisory_xact_lock(734019, 91);
+        CREATE TABLE IF NOT EXISTS pipeline_native_changes (
+          id uuid PRIMARY KEY, nxt_id text NOT NULL, constituent_id text NOT NULL,
+          actor_id bigint NOT NULL, state text NOT NULL DEFAULT 'pending',
+          patch jsonb NOT NULL, before_remote jsonb NOT NULL, source_row jsonb NOT NULL,
+          funding_gift jsonb, operation text NOT NULL, created_at timestamptz NOT NULL DEFAULT NOW(), completed_at timestamptz
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS pipeline_native_one_pending ON pipeline_native_changes(nxt_id) WHERE state = 'pending';
+        CREATE INDEX IF NOT EXISTS pipeline_native_history ON pipeline_native_changes(nxt_id,created_at DESC,id DESC);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'pipeline_nxt_source'::regclass
+          AND attname = 'native_change_id' AND NOT attisdropped) THEN
+        PERFORM set_config('lock_timeout', '5s', true);
+        PERFORM pg_advisory_xact_lock(734019, 91);
+        ALTER TABLE pipeline_nxt_source ADD COLUMN IF NOT EXISTS native_change_id uuid;
+      END IF;
     END $pipeline_nxt$`;
   await db`INSERT INTO pipeline_nxt_source(id) VALUES (1) ON CONFLICT DO NOTHING`;
 }
 
 export async function readPipelineNxtSource(db = sql) {
   await ensurePipelineNxtSource(db);
-  const [state] = await db`SELECT * FROM pipeline_nxt_source WHERE id = 1`;
-  return { ...state, rows: state.published_rows || [] };
+  const [state] = await db`SELECT *, (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'nxtId', nxt_id)), '[]'::jsonb)
+    FROM pipeline_native_changes WHERE state = 'pending') AS native_pending FROM pipeline_nxt_source WHERE id = 1`;
+  const pending = new Map((state.native_pending || []).map(item => [item.nxtId, item.id]));
+  return { ...state, rows: (state.published_rows || []).map(row => pending.has(row.blackbaud_opportunity_id)
+    ? { ...row, pipeline_change_id: pending.get(row.blackbaud_opportunity_id) } : row) };
 }
 
 export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
@@ -52,7 +73,8 @@ export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
     background_enabled = true,
     background_turns = CASE WHEN ${action} = 'background' THEN background_turns + 1 ELSE 0 END,
     actor_id = ${actorId}::bigint, updated_at = NOW()
-    WHERE id = 1 AND (lease_until IS NULL OR lease_until <= NOW())
+    WHERE id = 1 AND native_change_id IS NULL AND (lease_until IS NULL OR lease_until <= NOW())
+      AND NOT EXISTS (SELECT 1 FROM pipeline_native_changes WHERE state = 'pending')
       AND (${action} IN ('restart', 'full', 'query') OR run IS NULL OR run->>'status' = 'complete' OR actor_id = ${actorId}::bigint)
       AND (${action} <> 'start' OR run IS NULL OR run->>'status' = 'complete')
       AND (${action} NOT IN ('start', 'full', 'query') OR published_at IS NULL OR published_at <= NOW() - INTERVAL '30 seconds')

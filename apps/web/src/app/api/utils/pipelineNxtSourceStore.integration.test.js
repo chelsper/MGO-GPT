@@ -13,7 +13,7 @@ function execute(query) {
   const output = execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", ["-X", "--no-password", "-q", "--csv", "-v", "ON_ERROR_STOP=1", "-h", socket, "-p", "55443", "-d", "postgres"], {
     input: `SET search_path = pipeline_nxt_fixture;\n${query}`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   return output.trim() ? Papa.parse(output.trim(), { header: true }).data.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
-    [key, value === "" ? null : ["run", "published_rows", "published_meta"].includes(key) ? JSON.parse(value) : value]))) : [];
+    [key, value === "" ? null : ["run", "published_rows", "published_meta", "native_pending"].includes(key) ? JSON.parse(value) : value]))) : [];
 }
 const literal = value => value == null ? "NULL" : typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`;
 describe.skipIf(!enabled)("NXT pipeline snapshot PostgreSQL publication", () => {

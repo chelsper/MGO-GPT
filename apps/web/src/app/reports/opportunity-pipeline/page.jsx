@@ -130,7 +130,7 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
       {pages > 1 && <div className={styles.pagination}><button className={styles.button} disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setExpanded(null); }}>Previous page</button><span aria-live="polite">Page {currentPage} of {pages}</span><button className={styles.button} disabled={currentPage >= pages} onClick={() => { setPage(currentPage + 1); setExpanded(null); }}>Next page</button></div>}
     </section>
 
-    <p className={styles.source}>{report.nxtSource?.publishedAt ? "Saved app opportunities plus the latest validated NXT opportunity refresh. Managers can add app-only FY Revenue amounts to newly discovered opportunities; editing or funding them in NXT still requires linking in Top Prospects." : "Showing saved app opportunities until the first NXT refresh completes."} Fiscal year follows each opportunity&apos;s expected date, not the prospect&apos;s legacy FY label.</p>
+    <p className={styles.source}>{report.nxtSource?.publishedAt ? "Saved app opportunities plus the latest validated NXT refresh. Managers can add app-only FY Revenue amounts. Administrators can edit or fund newly discovered opportunities directly, without changing portfolio ownership." : "Showing saved app opportunities until the first NXT refresh completes."} Fiscal year follows each opportunity&apos;s expected date, not the prospect&apos;s legacy FY label.</p>
     <details className={styles.method}><summary>Report definitions and saved-data details</summary><p>All open stages are included. Closed and archived records stay separate; if their expected date is missing, their recorded close date is used and labeled. No date is inferred for an open opportunity.</p><p>Explicit shared or NXT opportunity identities count once, using the most recently saved version. {report.copiesCollapsed} extra workspace copies were combined. Fundraiser filters include joint owners; adding separate fundraiser subtotals can therefore double count joint asks.</p><p>Past fiscal years show the current saved status of those opportunities, not a point-in-time historical snapshot. Reopening this report does not synchronize NXT. Reload saved data reads the app database only.</p><p>Loaded {report.loadedAt ? new Date(report.loadedAt).toLocaleString("en-US") : "just now"}. Individual NXT check dates are in row details.</p></details>
   </>;
 }
@@ -154,8 +154,8 @@ function PipelineRow({ row, view, expanded, toggle, edit, plan, reloadKey, disab
         {row.status !== "Active" && <div><dt>Closed date</dt><dd>{date(row.closedDate)}</dd></div>}
         <div><dt>Workspace records</dt><dd>{row.copyCount} {row.copyCount > 1 ? "copies counted once" : "record"}</dd></div></dl>
       {nxtHref && <a href={nxtHref} target="_blank" rel="noreferrer">Open constituent in NXT</a>}
-      {row.sourceOnly && <p>This opportunity was discovered in NXT. Authorized managers can add an app-only FY Revenue amount here. Link it in Top Prospects before editing or funding the opportunity in NXT.</p>}
-      {!row.identityConflict && !row.sourceOnly && <FundingSummary row={row} reloadKey={reloadKey} />}
+      {row.sourceOnly && <p>This opportunity was discovered in NXT. Authorized managers can add an app-only FY Revenue amount here. Administrators can edit or fund it after the current refresh finishes, without changing portfolio ownership.</p>}
+      {!row.identityConflict && <FundingSummary row={row} reloadKey={reloadKey} />}
       {canPlan && <div className={styles.actions}><button className={styles.button} disabled={disabled} onClick={plan}>Annual installment / FY goal</button></div>}
       {(row.canEdit || row.canArchive) && (row.nxtOpportunityId ? <div className={styles.actions}>
         {row.pendingChange ? <button className={styles.button} disabled={disabled} onClick={() => edit("edit")}>Check sync status</button> : <>

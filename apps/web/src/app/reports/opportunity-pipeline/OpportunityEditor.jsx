@@ -93,7 +93,7 @@ export default function OpportunityEditor({ row, operation, onClose, onSaved }) 
         {busy && !context && <p role="status">Checking current NXT values...</p>}
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {pending ? <div className={styles.notice}><p>{context?.message || "The save result needs checking. No repeat submission will be sent."}</p><button type="button" className={styles.button} onClick={verify} disabled={busy}>{busy ? "Checking..." : "Check sync status"}</button></div> : context?.state === "ready" && <>
-          <p className={styles.source}>Current NXT values. A verified save updates all {context.copyCount} linked app {context.copyCount === 1 ? "record" : "records"}. Assignments, local notes, and gift links are retained.</p>
+          <p className={styles.source}>Current NXT values. {context.copyCount ? `A verified save updates all ${context.copyCount} linked app ${context.copyCount === 1 ? "record" : "records"}.` : "A verified save updates this pipeline record without adding it to anyone's portfolio."} Assignments, local notes, and gift links are retained.</p>
           {archive ? <div className={styles.notice}><h3>{row.title}</h3><p>This marks the opportunity inactive in NXT and moves it to Closed &amp; archived here. It does not delete the opportunity or its history.</p>
             <label className={styles.confirm}><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />Archive this opportunity in NXT and all linked workspaces.</label></div>
             : context.fields.inactive ? <p role="status">This opportunity is inactive in NXT. Reactivate it there before editing.</p> : <div className={styles.editFields}>
@@ -103,18 +103,18 @@ export default function OpportunityEditor({ row, operation, onClose, onSaved }) 
               </select></label>
               {input("purpose", "Purpose")}{input("ask_amount", "Ask amount", "number")}
               {input("ask_date", "Ask date", "date")}{input("expected_date", "Expected date", "date")}</>}
-              {(funding || fundingChange) && <FundingGiftPicker opportunityId={row.id} selected={fundingGift} disabled={busy} onBusy={setGiftBusy} onSelect={gift => {
+              {(funding || fields.status === "Funded") && <FundingGiftPicker opportunityId={row.id} selected={fundingGift} disabled={busy} onBusy={setGiftBusy} onSelect={gift => {
                 setFundingGift(gift); setConfirmed(false); setDirty(true);
                 setFields(current => ({ ...current, funded_amount: gift ? String(gift.amount) : context.fields.funded_amount, funded_date: gift ? gift.date : context.fields.funded_date }));
               }} />}
               {input("funded_amount", "Funded amount", "number")}{input("funded_date", "Funded date", "date")}
               <p className={styles.source}>Ask amount is the pipeline amount, not revenue received. Funded fields do not create gifts. To clear an existing amount or date, change it in NXT first.</p>
-              {fundingChange && <label className={styles.confirm}><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />I confirm this funded amount and date. Save Funded status to NXT and the linked app records.</label>}
+              {(fundingChange || fundingGift) && <label className={styles.confirm}><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />I confirm this funded amount and date. Save Funded status to NXT and the linked app records. Selected gift links are app-only.</label>}
             </div>}
         </>}
       </div>
       {!pending && context?.state === "ready" && <footer><button type="button" className={styles.button} onClick={close} disabled={busy}>Cancel</button>
-        <button className={styles.primary} type="submit" disabled={busy || giftBusy || (archive ? !confirmed : !dirty || context.fields.inactive || (fundingChange && !confirmed))}>{busy ? "Saving and verifying..." : archive ? "Archive in NXT and app" : funding ? "Mark funded in NXT and app" : "Save to NXT and app"}</button></footer>}
+        <button className={styles.primary} type="submit" disabled={busy || giftBusy || (archive ? !confirmed : !dirty || context.fields.inactive || ((fundingChange || fundingGift) && !confirmed))}>{busy ? "Saving and verifying..." : archive ? "Archive in NXT and app" : funding ? "Mark funded in NXT and app" : "Save to NXT and app"}</button></footer>}
     </form>
   </dialog>;
 }

@@ -3,6 +3,7 @@ import { copySnapshot, loadPipelineCopies } from "./pipelineOpportunityStore";
 import { pipelineError } from "./pipelineOpportunityValues";
 import { buildPipelineReport, pipelineAmount } from "@/utils/pipelineReport";
 import { calendarDate } from "@/utils/prospectActivity";
+import { nativeFundingReceipts } from "./pipelineNativeStore";
 
 const validId = value => /^[1-9]\d{0,15}$/.test(String(value ?? ""));
 const timestamp = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toISOString() : null;
@@ -49,6 +50,18 @@ export async function readPipelineFundingSummary(id, { db = sql, now = new Date(
       AND links.blackbaud_constituent_id = ${row.constituentId} AND links.workspace_user_id = ANY(${ownerIds}::bigint[]))
     GROUP BY links.blackbaud_gift_id ORDER BY links.blackbaud_gift_id LIMIT 201
   `;
+  const native = row.nxtOpportunityId ? await nativeFundingReceipts(row.nxtOpportunityId, db) : [];
+  if (native.length > 200) throw pipelineError("Too many saved gift selections; ask an administrator to review them.", 422);
+  const seenNative = new Set();
+  for (const receipt of native) {
+    if (receipt.state !== "complete" || receipt.constituent_id !== row.constituentId) continue;
+    const gift = selectedGift(receipt, row.constituentId);
+    if (!gift || seenNative.has(gift.id)) continue;
+    seenNative.add(gift.id);
+    const version = { ...gift, identityMatches: true }, existing = links.find(link => String(link.id) === gift.id);
+    if (existing) existing.versions = [...(existing.versions || []), version];
+    else links.push({ id: gift.id, versions: [version] });
+  }
   if (links.length > 200) throw pipelineError("This opportunity has too many saved gift links to show safely. Ask an administrator to review it.", 422);
   const receipts = await db`
     (SELECT id, state, patch, before_remote, funding_gift, completed_at

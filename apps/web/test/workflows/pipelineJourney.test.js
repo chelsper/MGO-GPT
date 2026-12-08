@@ -49,6 +49,7 @@ beforeEach(() => {
     if (query.includes("FROM report_configurations")) return [{ visibility, specific_user_ids: [] }];
     if (query.includes("DO $pipeline_nxt$") || query.includes("INSERT INTO pipeline_nxt_source")) return [];
     if (query.includes("FROM pipeline_nxt_source")) return [{ id: 1, published_rows: [], published_at: null, run: null }];
+    if (query.includes("FROM pipeline_native_changes")) return [];
     if (query.includes("FROM prospect_opportunities")) return structuredClone(rows);
     if (query.includes("FROM users")) return [{ id: 10, name: "Sample Officer A" }, { id: 20, name: "Sample Officer B" }];
     if (query.includes("FROM prospect_opportunity_gift_links")) return receipt?.state === "complete" && receipt.funding_gift ? [{ id: "555", versions: [{

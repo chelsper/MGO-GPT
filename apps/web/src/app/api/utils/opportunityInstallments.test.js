@@ -17,6 +17,7 @@ function fixture() {
     const query = strings.join("?");
     if (query.includes("DO $pipeline_nxt$") || query.includes("INSERT INTO pipeline_nxt_source")) return [];
     if (query.includes("FROM pipeline_nxt_source")) return [{ ...structuredClone(source), published_rows: structuredClone(source.rows) }];
+    if (query.includes("FROM pipeline_native_changes")) return structuredClone(source.nativeLinks || []);
     if (query.includes("SELECT payload")) return [{ payload: structuredClone(states[values[0]]) }];
     if (query.includes("FROM prospect_opportunities")) return structuredClone(rows);
     if (query.includes("FROM users")) return [{ id: 2, name: "Fictional MGO" }];
@@ -130,6 +131,25 @@ async function saveDiscovery(f, changes = {}) {
     opportunityVersion: view.editor.version, amount: "2500", include: true, confirmed: true,
     reason: "Expected unrestricted funding", ...changes } });
 }
+it("keeps completed native gift selections in pledge-overlap checks after portfolio linking", async () => {
+  const f = fixture(); discovery(f); await saveDiscovery(f);
+  f.source.nativeLinks = [{ blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101", blackbaud_gift_id: "777" }];
+  f.states[BUDGET_PLEDGE_CACHE_KEY].snapshot.rows.push({ giftId: "777" });
+  expect((await f.read()).entries[0]).toMatchObject({ countedCents: 0, issue: expect.stringContaining("already appears") });
+  f.rows.push({ ...row, id: 3, blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101" });
+  expect((await f.read("3")).editor.issue).toContain("already appears");
+  f.source.nativeLinks[0].blackbaud_constituent_id = "999";
+  expect((await f.read("3")).editor.issue).toBe("");
+});
+it("holds a second selected opportunity using a completed native gift selection", async () => {
+  const f = fixture(); discovery(f);
+  f.source.rows.push({ ...row, id: "nxt:900", fundraiser_ids: [] });
+  f.source.nativeLinks = [{ blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101", blackbaud_gift_id: "777" }];
+  await saveDiscovery(f);
+  f.links.push({ prospect_opportunity_id: 1, blackbaud_opportunity_id: "900", blackbaud_gift_id: "777" });
+  expect((await f.read("1")).editor.issue).toContain("same gift");
+  await expect(f.save()).rejects.toThrow("same gift");
+});
 it("restores app-only planning for newly discovered NXT opportunities without creating portfolio records", async () => {
   const f = fixture(); f.rows.splice(0); discovery(f);
   const savedSource = structuredClone(f.source);

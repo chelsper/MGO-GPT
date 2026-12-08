@@ -94,3 +94,13 @@ export function pipelinePatchConfirmed(patch, values) {
     return values[key] === value;
   });
 }
+
+export function pipelineReceiptConfirmed(receipt, values) {
+  if (!pipelinePatchConfirmed(receipt.patch, values)) return false;
+  if (!receipt.funding_gift) return true;
+  // A gift-only link has no PATCH, but the funding values must still match
+  // the verified selection if NXT changed between the two reads.
+  const date = calendarDate(receipt.patch.funded_date ?? receipt.before_remote.funded_date);
+  return values.status === "Funded" && values.funded_amount === receipt.funding_gift.appliedAmount &&
+    Boolean(date) && values.funded_date === date;
+}

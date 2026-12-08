@@ -1,5 +1,6 @@
 import sql from "./sql";
 import { pipelineError } from "./pipelineOpportunityValues";
+import { ensurePipelineNxtSource } from "./pipelineNxtSourceStore";
 
 export async function loadPipelineCopies(id, db = sql) {
   return db`
@@ -32,6 +33,7 @@ export function copySnapshot(copies) {
 }
 
 export async function claimPipelineChange(receipt) {
+  await ensurePipelineNxtSource();
   // Lock all copies in ID order and compare every revision before recording
   // intent. A crash from this point onward must use verification, not replay.
   const claimed = await sql`
@@ -52,6 +54,7 @@ export async function claimPipelineChange(receipt) {
         ${receipt.operation}, ${JSON.stringify(receipt.patch)}::jsonb, ${JSON.stringify(receipt.before_remote)}::jsonb, ${JSON.stringify(receipt.copies)}::jsonb,
         ${receipt.funding_gift ? JSON.stringify(receipt.funding_gift) : null}::jsonb
       WHERE (SELECT COUNT(*) FROM eligible) = ${receipt.copies.length} AND ${receipt.copies.length} > 0
+        AND NOT EXISTS (SELECT 1 FROM pipeline_native_changes WHERE nxt_id=${receipt.nxt_id} AND state='pending')
       ON CONFLICT DO NOTHING RETURNING id
     )
     UPDATE prospect_opportunities po SET pipeline_change_id = receipt.id FROM receipt, eligible

@@ -1,8 +1,9 @@
 import { buildPipelineReport, pipelineFiscalYear } from "./pipelineReport";
+import { isAdminRole } from "./workspaceRoles";
 
 const MISSING_STATUS = "NXT has no status for this opportunity. Review it in NXT; it is not included in fiscal-year totals.";
 
-export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
+export function mergePipelineNxtSnapshot(report, snapshot, users = [], viewer = null) {
   if (!snapshot?.published_at) return report;
   const source = new Map(snapshot.rows.map(row => [row.blackbaud_opportunity_id, row]));
   const roster = new Map(users.filter(user => user.blackbaud_constituent_id)
@@ -14,6 +15,8 @@ export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
     if (saved.nxtOpportunityId) represented.add(saved.nxtOpportunityId);
     const raw = source.get(saved.nxtOpportunityId);
     if (saved.identityConflict || saved.pendingChange || !saved.nxtOpportunityId) return saved;
+    if (raw?.pipeline_change_id) return { ...saved, pendingChange: true, canEdit: false, canArchive: false,
+      fiscalYear: null, sourceWarning: "An administrator edit is awaiting confirmation and this opportunity was linked to a portfolio while saving. Administrator reconciliation is needed; it is not counted in forecasts." };
     // Only a full native scan or a completed scan of this person's opportunities
     // can establish absence. Incremental publication must not renew that evidence.
     const meta = snapshot.published_meta;
@@ -48,19 +51,20 @@ export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
       nxtCheckedAt: remote.nxtCheckedAt, savedAt: remote.savedAt, source: "nxt", sourceOnly: false };
   });
   for (const raw of source.values()) {
-    if (!represented.has(raw.blackbaud_opportunity_id)) opportunities.push(asReportRow(raw, roster));
+    if (!represented.has(raw.blackbaud_opportunity_id)) opportunities.push(asReportRow(raw, roster, viewer));
   }
   return { ...report, opportunities, source: "saved_app_and_nxt_opportunities",
     years: [...new Set([...report.years, ...opportunities.map(row => row.fiscalYear).filter(Boolean)])].sort((a, b) => b - a) };
 }
 
-function asReportRow(raw, roster) {
+function asReportRow(raw, roster, viewer) {
   const row = buildPipelineReport([raw]).opportunities[0];
   const fundraisers = (raw.fundraiser_ids || []).map(id => {
     const user = roster.get(id);
     return { id: user ? String(user.id) : `nxt:${id}`, name: user?.name || "Other NXT fundraiser" };
   });
-  return { ...row, source: "nxt", sourceOnly: true, canEdit: false, canArchive: false, fundraisers, fundraisersUnknown: raw.fundraiser_ids === null,
+  const editable = isAdminRole(viewer?.role) && viewer?.active === true && !raw.not_seen && !raw.status_missing;
+  return { ...row, source: "nxt", sourceOnly: true, canEdit: editable, canArchive: editable, fundraisers, fundraisersUnknown: raw.fundraiser_ids === null,
     fiscalYear: raw.not_seen || raw.status_missing ? null : pipelineFiscalYear(row.expectedDate || (row.status !== "Active" ? row.closedDate : null)),
     sourceWarning: raw.not_seen ? "Not returned by the latest NXT refresh. Saved details are retained for review." : raw.status_missing ? MISSING_STATUS : null };
 }

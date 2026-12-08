@@ -37,6 +37,10 @@ export async function getPipelineFundingGifts({ id, actor, origin, query }) {
   const copies = await loadPipelineCopies(id);
   const identity = requirePipelineEditor(copies, actor);
   if (copies.length > 100 || copies.some(copy => copy.pipeline_change_id)) throw pipelineError("Check opportunity sync before choosing a gift.");
+  return listPipelineFundingGifts({ identity, actor, origin, query });
+}
+
+export async function listPipelineFundingGifts({ identity, actor, origin, query }) {
   const giftId = query.get("giftId");
   if (giftId !== null) {
     const gift = await readGift(giftId, identity, actor, origin);
