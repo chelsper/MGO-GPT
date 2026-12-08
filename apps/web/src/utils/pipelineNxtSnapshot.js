@@ -14,15 +14,20 @@ export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
     if (saved.nxtOpportunityId) represented.add(saved.nxtOpportunityId);
     const raw = source.get(saved.nxtOpportunityId);
     if (saved.identityConflict || saved.pendingChange || !saved.nxtOpportunityId) return saved;
-    // A targeted check says nothing new about absent records. Preserve the last
-    // global absence check, including its protection for more recent app edits.
-    const absenceCheckedAt = snapshot.published_meta?.scope === "query" ? snapshot.published_meta.globalPublishedAt : snapshot.published_at;
+    // Only a full native scan or a completed scan of this person's opportunities
+    // can establish absence. Incremental publication must not renew that evidence.
+    const meta = snapshot.published_meta;
+    const globalAbsenceAt = meta?.absenceCheckedAt || meta?.globalPublishedAt || meta?.fullCheckedAt ||
+      (meta?.scope === "query" ? null : snapshot.published_at);
+    const scopedAbsenceAt = meta?.queryCoverage?.[saved.constituentId] || null;
+    const absenceCheckedAt = Date.parse(scopedAbsenceAt) > (Date.parse(globalAbsenceAt) || 0) ? scopedAbsenceAt : globalAbsenceAt;
     if (!raw && !absenceCheckedAt) return saved;
-    const checkedAt = raw?.not_seen || !raw ? absenceCheckedAt || raw?.nxt_checked_at : raw.nxt_checked_at;
+    const checkedAt = raw?.not_seen ? raw.not_seen_checked_at || absenceCheckedAt || raw.nxt_checked_at : !raw ? absenceCheckedAt : raw.nxt_checked_at;
     // NXT can lag recent app writes. Keep newer checks/edits and the existing
     // ten-minute write grace rather than undoing a just-funded opportunity.
     if (Date.parse(saved.savedAt || "") > Date.parse(checkedAt) - 10 * 60_000) return saved;
-    if (!raw || raw.not_seen) return { ...saved, fiscalYear: null, sourceWarning: "Not returned by the latest NXT refresh. Saved details are retained for review." };
+    if (!raw || raw.not_seen) return { ...saved, fiscalYear: null, canEdit: false, canArchive: false,
+      sourceWarning: "Not returned by the latest NXT refresh. Saved details are retained for review." };
     const remote = asReportRow(raw, roster);
     if (saved.constituentId && saved.constituentId !== remote.constituentId) {
       return { ...saved, identityConflict: true, canEdit: false, canArchive: false,

@@ -5,8 +5,32 @@ import { getQueryJobMetadataRowCount } from "./savedQueryExecution";
 
 export const PIPELINE_SCOPE_QUERY = "-695249";
 export const PIPELINE_SCOPE_BATCH = 50;
+const MAX_SCOPE = 5000;
 const MAX_BYTES = 12 * 1024 * 1024;
 const invalid = () => Object.assign(new Error("The query could not be verified. The saved pipeline is unchanged. Check the query, then start a new targeted refresh."), { restartRequired: true });
+
+export function mergePipelineQueryCoverage(previous, ids = [], checkedAt = null) {
+  if (previous != null && (typeof previous !== "object" || Array.isArray(previous))) throw invalid();
+  const coverage = { ...previous };
+  if (Object.keys(coverage).length > 20000 || Object.entries(coverage).some(([id, date]) =>
+    !/^[1-9]\d{0,15}$/.test(id) || typeof date !== "string" || !Number.isFinite(Date.parse(date)))) throw invalid();
+  if (!Array.isArray(ids) || ids.length > MAX_SCOPE * 2 || ids.some(id => typeof id !== "string" || !/^[1-9]\d{0,15}$/.test(id)) ||
+      (ids.length && (typeof checkedAt !== "string" || !Number.isFinite(Date.parse(checkedAt))))) throw invalid();
+  for (const id of ids) {
+    if (!(Date.parse(coverage[id]) > Date.parse(checkedAt))) coverage[id] = checkedAt;
+  }
+  if (Object.keys(coverage).length > 20000) throw invalid();
+  return coverage;
+}
+
+export function savedPipelineQueryScope(meta) {
+  const scope = meta?.queryScope;
+  if (!scope) return null;
+  if (scope.queryId !== PIPELINE_SCOPE_QUERY || !Array.isArray(scope.constituentIds) || scope.constituentIds.length > MAX_SCOPE ||
+      scope.constituentIds.some(id => typeof id !== "string" || !/^[1-9]\d{0,15}$/.test(id)) ||
+      new Set(scope.constituentIds).size !== scope.constituentIds.length || typeof scope.checkedAt !== "string" || !Number.isFinite(Date.parse(scope.checkedAt))) throw invalid();
+  return structuredClone(scope);
+}
 
 export function inspectPipelineScope(query) {
   if (String(query?.id) !== PIPELINE_SCOPE_QUERY || query.type_id !== 18 || query.type !== "Constituent" ||
@@ -45,7 +69,7 @@ export function parsePipelineScope(file, expectedRows, header) {
     onRow(row) {
       const id = row[column].trim();
       if (!/^[1-9]\d{0,15}$/.test(id)) throw invalid();
-      ids.add(id); if (ids.size > 5000) throw invalid();
+      ids.add(id); if (ids.size > MAX_SCOPE) throw invalid();
     },
   });
   if (rowCount !== expectedRows) throw invalid();
@@ -106,6 +130,11 @@ export async function advancePipelineScope(run, { query, checkpoint, now = () =>
   } else if (scope.stage === "verify") {
     if (inspectPipelineScope(await query.metadata()).fingerprint !== scope.fingerprint) throw invalid();
     run.queryConstituentCount = run.queryConstituentIds.length;
+    // A person may leave the query when their final opportunity is deleted.
+    // Recheck the prior cohort in NXT; query absence alone proves nothing.
+    const previous = savedPipelineQueryScope({ queryScope: run.priorQueryScope });
+    run.queryScanConstituentIds = [...new Set([...run.queryConstituentIds, ...(previous?.constituentIds || [])])];
+    run.queryRecheckedCount = run.queryScanConstituentIds.length - run.queryConstituentCount;
     run.queryBatch = 0; run.phase = "list"; scope.stage = "complete";
   } else throw invalid();
 }

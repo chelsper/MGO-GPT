@@ -50,15 +50,18 @@ export function pipelineFixture() {
       nameStage = 2;
     } else {
       const checked = new Date().toISOString();
+      const missingOpportunity = source.mode === 'query' && window.fixture.removedNxtOpportunity;
       source = {status: 'complete', accepted: true, canResume: false, mode: source.mode,
-        fetched: source.mode === 'incremental' ? 0 : 2, publishedAt: checked,
-        ...(source.mode === 'query' ? {publicationScope:'query',queryConstituentCount:2,globalCheckedAt:snapshot?.published_at} : {})};
+        fetched: source.mode === 'incremental' ? 0 : missingOpportunity ? 1 : 2, publishedAt: checked,
+        ...(source.mode === 'query' ? {publicationScope:'query',queryConstituentCount:missingOpportunity?1:2,
+          queryRecheckedCount:missingOpportunity?1:0,missingOpportunities:missingOpportunity?1:0,globalCheckedAt:snapshot?.published_at} : {})};
       snapshot = source.mode === 'incremental' ? {...snapshot, published_at: checked} : {published_at: checked, rows: [
         {...raw, id: 'nxt:900', title: 'Fictional updated opportunity', estimated_amount: 2000, nxt_checked_at: checked,
           fundraiser_ids: ['200'], available: {ask_amount:true,expected_date:true}},
         {...raw, id: 'nxt:901', title: 'Fictional newly discovered opportunity', blackbaud_opportunity_id: '901',
           blackbaud_constituent_id: '101', prospect_name: null, constituent_name: 'Fictional Blake', estimated_amount: 3000, nxt_checked_at: checked,
           fundraiser_ids: [], available: {ask_amount:true,expected_date:true},
+          ...(missingOpportunity ? {not_seen:true,not_seen_checked_at:checked} : {}),
           ...(missingStatus ? {status_missing:true, opportunity_status:'Needs review', current_stage:'Status not recorded'} : {})},
       ]};
       if (nameChecks && nameStage === 0) {

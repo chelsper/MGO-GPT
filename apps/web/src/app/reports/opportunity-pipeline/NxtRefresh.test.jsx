@@ -4,6 +4,13 @@ import NxtRefresh from "./NxtRefresh";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const complete = { accepted: true, status: "complete", fetched: 5, publishedAt: "2026-12-07T12:00:00Z" };
 describe("NXT pipeline refresh control", () => {
+  it("explains reconciliation and review without claiming missing records were deleted", () => {
+    render(<NxtRefresh source={{ ...complete, mode: "query", queryConstituentCount: 2, queryRecheckedCount: 1, missingOpportunities: 2 }} canRefresh onChanged={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("and 1 person from the previous query");
+    expect(screen.getByRole("status")).toHaveTextContent("2 saved opportunities were not returned by NXT");
+    expect(screen.getByRole("status")).toHaveTextContent("outside active totals");
+    expect(screen.getByText(/regular new-and-changed refresh cannot detect every deletion/)).toBeInTheDocument();
+  });
   it("offers a query-only check without claiming the whole pipeline was rechecked", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ ...complete, mode: "query", queryConstituentCount: 2,
       publicationScope: "query", globalCheckedAt: "2026-12-01T12:00:00Z" })); vi.stubGlobal("fetch", fetch);
