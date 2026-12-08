@@ -41,6 +41,7 @@ export function pipelineAmount(value) {
 }
 
 function outcome(row) {
+  if (row.status_missing) return "Needs review";
   const labels = [row.opportunity_status, row.current_stage].map(label);
   if (label(row.opportunity_status) === "archived") return "Archived";
   if (labels.some((value) => ["withdrawn", "closed withdrawn"].includes(value))) return "Withdrawn";
@@ -119,7 +120,7 @@ export function buildPipelineReport(rows, users = [], now = new Date(), viewer =
       amount: identityConflict ? null : pipelineAmount(row.estimated_amount),
       fundedAmount: identityConflict || !["Funded", "Archived"].includes(status) ? null : pipelineAmount(row.closed_amount),
       expectedDate, closedDate,
-      fiscalYear: identityConflict ? null : pipelineFiscalYear(yearDate),
+      fiscalYear: identityConflict || row.status_missing ? null : pipelineFiscalYear(yearDate),
       yearBasis: expectedDate ? "expected" : yearDate ? "closed" : "undated",
       fundraisers: ownerIds.map((ownerId) => ({ id: ownerId, name: roster.get(ownerId) || `Workspace ${ownerId}` }))
         .sort((a, b) => a.name.localeCompare(b.name)),

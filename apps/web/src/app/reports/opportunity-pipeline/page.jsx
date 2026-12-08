@@ -85,7 +85,7 @@ export function PipelineReport({ report, reload, onChanged = reload, refreshing 
     {editor && <OpportunityEditor row={editor.row} operation={editor.operation} onClose={() => setEditor(null)} onSaved={async result => { if (result.message) setMessage(result.message); await onChanged(); }} />}
 
     <section className={styles.period} aria-label="Fiscal year selection">
-      <div><p className={styles.eyebrow}>Expected pipeline</p><h2>{view === "undated" ? "Needs a fiscal year or identity review" : fiscalWindow ? `${fiscalWindow.label} opportunity pipeline` : "All fiscal years"}</h2>
+      <div><p className={styles.eyebrow}>Expected pipeline</p><h2>{view === "undated" ? "Needs a fiscal year, status, or identity review" : fiscalWindow ? `${fiscalWindow.label} opportunity pipeline` : "All fiscal years"}</h2>
         <p>{view === "undated" ? "Across all years. These records are not included in fiscal-year totals." : fiscalWindow ? `${date(fiscalWindow.startsOn)} through ${date(fiscalWindow.endsOn)}` : "All dated opportunities in the saved app records."}</p>
       </div>
       <div className={styles.yearControls}>
