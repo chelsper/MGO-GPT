@@ -114,6 +114,15 @@ try{
     await click('Show details for Fictional newly discovered opportunity','document');
     await check(`!${button('Mark funded','document')}&&!${button('Annual installment / FY goal','document')}`,'Discovered source rows must not enable unlinked writes');
     await shot(`pipeline-nxt-${width}`);await finish('pipeline NXT refresh and new discoveries',width);
+    await click('Refresh from NXT','document');
+    await waitFor(`document.body.innerText.includes('no new or changed opportunities found')`);
+    await check(`document.body.innerText.includes('Fictional updated opportunity')&&document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('$5,000.00')`,'Empty incremental check changed the saved pipeline');
+    await finish('pipeline incremental check preserves unchanged opportunities',width);
+    await clickNode(`[...document.querySelectorAll('summary')].find(el=>el.textContent==='More refresh options')`);
+    await click('Check all opportunities','document');
+    await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await check(`JSON.stringify(window.fixture.requests.filter(r=>r.body).map(r=>r.body.action).slice(-2))==='["full","continue"]'`,'Explicit full check did not use the full action');
+    await finish('pipeline explicit full recheck',width);
     await call('Page.navigate',{url:origin+'/?pipeline=1'});
     await waitFor(`!!${button('Refresh from NXT','document')}`);
     await click('Refresh from NXT','document');await click('Pause after this batch','document');
@@ -474,7 +483,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,60,'Incomplete browser scenario suite');
+  assert.equal(results.length,66,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

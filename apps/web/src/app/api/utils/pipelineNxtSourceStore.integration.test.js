@@ -13,7 +13,7 @@ function execute(query) {
   const output = execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", ["-X", "--no-password", "-q", "--csv", "-v", "ON_ERROR_STOP=1", "-h", socket, "-p", "55443", "-d", "postgres"], {
     input: `SET search_path = pipeline_nxt_fixture;\n${query}`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   return output.trim() ? Papa.parse(output.trim(), { header: true }).data.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
-    [key, value === "" ? null : ["run", "published_rows"].includes(key) ? JSON.parse(value) : value]))) : [];
+    [key, value === "" ? null : ["run", "published_rows", "published_meta"].includes(key) ? JSON.parse(value) : value]))) : [];
 }
 const literal = value => value == null ? "NULL" : typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`;
 describe.skipIf(!enabled)("NXT pipeline snapshot PostgreSQL publication", () => {
@@ -58,5 +58,26 @@ describe.skipIf(!enabled)("NXT pipeline snapshot PostgreSQL publication", () => 
     await claimPipelineNxtSource(1, token, "start");
     await savePipelineNxtSource(token, { status: "complete", fetched: 0 }, []);
     const state = await readPipelineNxtSource(); expect(state.rows).toEqual([]); expect(state.published_at).toBeTruthy();
+  });
+  it("migrates existing snapshots without losing the saved report", async () => {
+    execute("ALTER TABLE pipeline_nxt_source DROP COLUMN published_meta");
+    await ensurePipelineNxtSource(); await ensurePipelineNxtSource();
+    const state = await readPipelineNxtSource();
+    expect(state.published_meta).toBeNull(); expect(state.rows).toEqual([{ id: "old" }]);
+  });
+  it("publishes checkpoints atomically and keeps them across failed turns and full restarts", async () => {
+    const meta = { version: 1, watermark: "2026-12-07T12:00:00Z", actorId: "1" };
+    await claimPipelineNxtSource(1, token, "start");
+    await savePipelineNxtSource(token, { status: "complete", publicationMeta: meta }, [{ id: "new" }]);
+    expect((await readPipelineNxtSource()).published_meta).toEqual(meta);
+    execute("UPDATE pipeline_nxt_source SET published_at=NOW()-INTERVAL '1 day'");
+    await claimPipelineNxtSource(1, other, "start");
+    await savePipelineNxtSource(other, { status: "paused" }, null);
+    expect((await readPipelineNxtSource()).published_meta).toEqual(meta);
+    expect((await claimPipelineNxtSource(2, token, "full")).run).toBeNull();
+    execute("UPDATE pipeline_nxt_source SET lease_until=NOW()-INTERVAL '1 second'");
+    expect(await savePipelineNxtSource(token, { status: "complete", publicationMeta: { watermark: "wrong" } }, [])).toBe(false);
+    expect((await readPipelineNxtSource()).published_meta).toEqual(meta);
+    expect((await readPipelineNxtSource()).rows).toEqual([{ id: "new" }]);
   });
 });

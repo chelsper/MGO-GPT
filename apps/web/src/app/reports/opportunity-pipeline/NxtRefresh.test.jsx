@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import NxtRefresh from "./NxtRefresh";
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const complete = { accepted: true, status: "complete", fetched: 5, publishedAt: "2026-12-07T12:00:00Z" };
 describe("NXT pipeline refresh control", () => {
   it("never contacts NXT on page open, and hides mutation controls for viewers", () => {
@@ -15,7 +15,7 @@ describe("NXT pipeline refresh control", () => {
       .mockResolvedValueOnce(Response.json(complete)); vi.stubGlobal("fetch", fetch);
     const reload = vi.fn(); render(<NxtRefresh source={{ status: "idle" }} canRefresh onChanged={reload} />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh from NXT" }));
-    expect(await screen.findByText(/Refresh complete: 5/)).toBeInTheDocument();
+    expect(await screen.findByText(/Refresh complete: 5/, {}, { timeout: 3000 })).toBeInTheDocument();
     expect(fetch.mock.calls.map(call => JSON.parse(call[1].body).action)).toEqual(["start", "continue"]);
     expect(reload).toHaveBeenCalledOnce();
   });
@@ -62,5 +62,35 @@ describe("NXT pipeline refresh control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh from NXT" })); active.unmount();
     finish(Response.json({ accepted: true, status: "running", fetched: 1 }));
     await new Promise(resolve => setTimeout(resolve, 0)); expect(fetch).toHaveBeenCalledOnce();
+  });
+  it("paces continuation turns and honors pause while waiting", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockResolvedValue(Response.json({ accepted: true, status: "running", fetched: 2, canResume: true }));
+    vi.stubGlobal("fetch", fetch);
+    render(<NxtRefresh source={{ status: "idle" }} canRefresh onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh from NXT" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+    expect(fetch).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Pause after this batch" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Resume NXT refresh" })).toBeInTheDocument();
+  });
+  it("offers an explicit confirmed full check without exposing it to viewers", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const fetch = vi.fn().mockResolvedValue(Response.json(complete)); vi.stubGlobal("fetch", fetch);
+    render(<NxtRefresh source={{ status: "complete" }} canRefresh onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByText("More refresh options"));
+    fireEvent.click(screen.getByRole("button", { name: "Check all opportunities" }));
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Check all opportunities" }));
+    expect(await screen.findByText(/Refresh complete: 5/)).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: "full" });
+  });
+  it("describes an empty change check without suggesting that the report is empty", () => {
+    render(<NxtRefresh source={{ ...complete, mode: "incremental", fetched: 0 }} canRefresh={false} onChanged={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("no new or changed opportunities found");
+    expect(screen.queryByText("More refresh options")).not.toBeInTheDocument();
   });
 });

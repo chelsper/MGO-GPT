@@ -36,6 +36,7 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
         setStatus(next);
         if (!next.accepted || next.status !== "running") break;
         action = "continue";
+        if (!stop.current) await new Promise(resolve => setTimeout(resolve, 1000));
       } while (!stop.current && mounted.current);
       if (mounted.current) await onChanged();
     } catch (caught) {
@@ -51,6 +52,7 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
   return <section className={styles.notice} aria-label="NXT refresh">
     <p>{status?.publishedAt ? `NXT report last refreshed ${new Date(status.publishedAt).toLocaleString("en-US")}.` : "Refresh from NXT to check for changed and newly created opportunities."}</p>
     <p>Reads NXT only. New opportunities appear in this report without changing anyone&apos;s portfolio assignments. Until a refresh finishes, the last complete report stays visible.</p>
+    <p>After the first full check, refreshes focus on new and changed opportunities. A full check is included when the previous full check is a week old.</p>
     {canRefresh && <div className={styles.actions}>
       {running ? <button className={styles.button} onClick={() => { stop.current = true; }}>Pause after this batch</button> : <>
         {!unfinished && <button className={styles.primary} disabled={disabled || busy} onClick={() => refresh("start")}>Refresh from NXT</button>}
@@ -58,9 +60,20 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
         {unfinished && <button className={styles.button} disabled={disabled || busy || waiting} onClick={() => { if (window.confirm("Restart the NXT scan? The last complete report will stay available.")) refresh("restart"); }}>Restart NXT refresh</button>}
       </>}
     </div>}
+    {canRefresh && !running && <details>
+      <summary>More refresh options</summary>
+      <p>A full check takes longer. Use it if an older opportunity still looks out of date.</p>
+      <button className={styles.button} disabled={disabled || busy || waiting} onClick={() => {
+        if (window.confirm("Check all opportunities in NXT? This takes longer; the saved report stays visible.")) refresh("full");
+      }}>Check all opportunities</button>
+    </details>}
     {disabled && canRefresh && <p>Finish or cancel your open edit before refreshing from NXT.</p>}
     {(running || unfinished || status?.status === "complete") && <p role="status">
-      {status?.status === "complete" ? `Refresh complete: ${status.fetched} NXT opportunities checked.` : `${status?.fetched || 0} opportunities read${status?.phase === "names" ? `; ${status.namesRemaining} constituent names remaining` : ""}. ${running ? "Refreshing..." : "Refresh paused; progress is saved."}`}
+      {status?.status === "complete" ? status.mode === "incremental"
+        ? status.fetched === 0 ? "Refresh complete: no new or changed opportunities found. Your saved report is unchanged."
+          : `Refresh complete: ${status.fetched} new or changed opportunities checked. Other saved opportunities are unchanged.`
+        : `Refresh complete: ${status.fetched} NXT opportunities checked.`
+        : `${status?.fetched || 0} ${status?.mode === "incremental" ? "new or changed " : ""}opportunities read${status?.phase === "names" ? `; ${status.namesRemaining} constituent names remaining` : ""}. ${running ? "Refreshing..." : "Refresh paused; progress is saved."}`}
       {status?.missingNames > 0 ? ` Names are unavailable for ${status.missingNames} constituents.` : ""}
     </p>}
     {status?.message && <p role="status">{status.message}</p>}
