@@ -6,6 +6,7 @@ import SalaryGoalSummary from "./SalaryGoalSummary";
 import UnrestrictedGoalProgress from "./UnrestrictedGoalProgress";
 import { UnrestrictedProjectionReview } from "./ProjectionReview";
 import styles from "./revenue.module.css";
+import RevenueScenarios from "./RevenueScenarios";
 
 const refreshed = snapshot => snapshot?.refreshedAt && Number.isFinite(Date.parse(snapshot.refreshedAt))
   ? `Saved ${new Date(snapshot.refreshedAt).toLocaleString()}` : "No saved query total";
@@ -18,7 +19,7 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
   const hasSavings = goal.savings.available && (goal.savings.operating.totalCents > 0 || goal.savings.salary.totalCents > 0);
   const complete = goal.totalCents !== null;
   const pending = !goal.activeFiscalYear ? `${config.label} configuration needs updating` : goal.overflow ? "Total needs review" : "Awaiting source totals";
-  return <div className={styles.goalOverview} aria-label="Fiscal year goals"><section className={styles.goalSummary} aria-labelledby="unrestricted-goal-heading">
+  return <><div className={styles.goalOverview} aria-label="Fiscal year goals"><section className={styles.goalSummary} aria-labelledby="unrestricted-goal-heading">
     <header className={styles.goalHeader}><div><p className={styles.eyebrow}>{config.label} · {dateLabel(config.startsOn)} - {dateLabel(config.endsOn)}</p>
       <h2 id="unrestricted-goal-heading">Unrestricted revenue goal</h2><p>Budget-relieving cash and {EXISTING_CASH_LABEL}{hasSavings && ", plus realized operating savings"}{goal.salary && ", after the salary allocation"}.</p></div></header>
     <dl className={styles.goalTarget}><div><dt>Annual goal</dt><dd>{revenueMoney(config.cents)}</dd></div></dl>
@@ -34,15 +35,6 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       : goal.overflow ? "A source amount exceeds the supported reporting range. The combined total has not been calculated."
       : `Waiting for saved ${goal.missing.join(" and ")} totals. The full goal total and remaining amount will appear once all required sources are available.`}</p>}
     <p className={styles.help}>The year-end projection adds pledge installments due, opportunity forecasts, expected operating savings, and FY26-based estimates for the rest of FY27, not received cash.</p>
-    <section aria-label="Alternative year-end projections" className={styles.projectionNotes}>
-      <h3>Year-end scenarios</h3>
-      <dl className={styles.goalMetrics}>
-        <div><dt>Conservative</dt><dd>{expected.conservativeTotalCents === null ? "Awaiting projection" : revenueMoney(expected.conservativeTotalCents)}</dd></div>
-        <div><dt>Expected</dt><dd>{expected.totalCents === null ? "Awaiting projection" : revenueMoney(expected.totalCents)}</dd></div>
-        <div><dt>High-end</dt><dd>{expected.highEndTotalCents === null ? "Awaiting projection" : revenueMoney(expected.highEndTotalCents)}</dd></div>
-      </dl>
-      <p className={styles.help}>Only the opportunity forecast changes between scenarios. All other goal sources stay the same. Blank opportunity scenarios use the expected installment. These totals are alternatives, not additional cash.</p>
-    </section>
     <details className={styles.goalDetails}><summary>View unrestricted breakdown</summary>
     <UnrestrictedProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} />
     <div className={styles.projectionNotes}>
@@ -66,5 +58,6 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       <p className={styles.help}>{EXISTING_CASH_LABEL} totals {revenueMoney(goal.fixedTotalCents)}. These are manual entries; Expected status does not mean cash received. The roll-up adds these to budget-relieving cash{goal.salary ? " after the salary allocation" : ""}{config.salaryGoal?.includeReinvestment ? ". The 10% re-investment is allocated separately to salaries" : " plus the 10% re-investment amount, not the full eligible-gifts total"}. Manual entries must be separate from these sources. No NXT records are changed.</p>
     </div>
     </details>
-  </section><SalaryGoalSummary config={config} goal={goal} expected={expected} comparison={comparison} /></div>;
+  </section><SalaryGoalSummary config={config} goal={goal} expected={expected} comparison={comparison} /></div>
+    <RevenueScenarios config={config} goal={goal} expected={expected} /></>;
 }

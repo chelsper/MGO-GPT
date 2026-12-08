@@ -24,7 +24,7 @@ it("adds a confirmed received entry and reports the updated goal to the dashboar
   expect(screen.getByRole("button", { name: "Save contribution" })).toBeDisabled(); fireEvent.click(screen.getByRole("checkbox"));
   fetch.mockResolvedValue(json({ goal: { ...config, cents: 650000000 } }));
   fireEvent.click(screen.getByRole("button", { name: "Save contribution" })); await screen.findByRole("status");
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ operation: "save", revision: "initial", input: { key: null, label: "Another receipt", amount: "125.01", status: "received", receivedDate: "2026-10-18", expectedDate: "", reason: "Separate source", confirmed: true } });
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ operation: "save", revision: "initial", input: { key: null, label: "Another receipt", amount: "125.01", conservativeAmount: "", highEndAmount: "", status: "received", receivedDate: "2026-10-18", expectedDate: "", reason: "Separate source", confirmed: true } });
   expect(onChange).toHaveBeenCalledWith({ ...config, cents: 650000000 });
 });
 it("requires a reason before archiving and preserves the entry on failure", async () => {

@@ -1,0 +1,29 @@
+import { salaryGoalDisplay } from "./revenueGoalDisplay";
+
+export const REVENUE_SCENARIOS = ["conservative", "expected", "highEnd"];
+export const SCENARIO_LABELS = { conservative: "Conservative", expected: "Expected", highEnd: "High-end" };
+const sum = values => values.every(Number.isSafeInteger) && Number.isSafeInteger(Number(values.reduce((total, value) => total + BigInt(value), 0n)))
+  ? Number(values.reduce((total, value) => total + BigInt(value), 0n)) : null;
+
+export function revenueScenarioBreakdown(config, goal, expected) {
+  const groups = [{ key: "unrestricted", label: "Unrestricted revenue", targetCents: config.cents, scenarios: {} }];
+  if (goal.salary) groups.push({ key: "salary", label: "Salary funding", targetCents: goal.salary.targetCents, scenarios: {} });
+  for (const key of REVENUE_SCENARIOS) {
+    const forecast = expected.scenarios?.[key] || expected;
+    const counted = expected.countedScenarios?.[key] ?? (key === "expected" ? goal.totalCents : null);
+    const valid = goal.activeFiscalYear;
+    const projected = valid ? sum([forecast.opportunityExpectedCents, forecast.operatingSavingsExpectedCents,
+      forecast.samePeriodCashCents === undefined ? 0 : forecast.samePeriodCashCents,
+      forecast.samePeriodTaxCents === undefined ? 0 : forecast.samePeriodTaxCents]) : null;
+    groups[0].scenarios[key] = { counted, pledged: valid ? forecast.expectedCents : null, projected,
+      total: forecast.totalCents, remaining: forecast.remainingCents };
+    if (goal.salary) {
+      const salary = salaryGoalDisplay(goal, forecast);
+      groups[1].scenarios[key] = { counted: salary.ready ? salary.counted : null,
+        pledged: valid ? forecast.salaryExpectedCents : null,
+        projected: valid ? sum([forecast.salarySavingsExpectedCents, forecast.salarySamePeriodCents === undefined ? 0 : forecast.salarySamePeriodCents]) : null,
+        total: salary.projected, remaining: salary.projected === null ? null : Math.max(0, goal.salary.targetCents - salary.projected) };
+    }
+  }
+  return groups;
+}

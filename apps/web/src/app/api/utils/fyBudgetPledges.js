@@ -173,7 +173,7 @@ export async function savePledgeAdjustment({ operation, input, revision, user, d
   return save(previous, { adjustments, adjustmentHistory: history }, user, db);
 }
 
-export function publicBudgetPledgeState(state, { page = 1, search = "" } = {}) {
+export function publicBudgetPledgeState(state, { page = 1, search = "", exportAll = false } = {}) {
   const { rows: savedRows = [], ...snapshot } = state.snapshot || {};
   const rows = savedRows.map(row => countableInstallment(row, state.adjustments?.[adjustmentKey(snapshot.period, row)]));
   if (state.snapshot) {
@@ -200,7 +200,7 @@ export function publicBudgetPledgeState(state, { page = 1, search = "" } = {}) {
   const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE)), currentPage = Math.min(page, pages);
   return { revision: state.revision, source: state.source, snapshot: state.snapshot ? snapshot : null,
     ...(state.lastRefreshChange ? { lastRefreshChange: state.lastRefreshChange } : {}),
-    rows: matches.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), page: currentPage, pages, matchedCount: matches.length,
+    rows: exportAll ? matches : matches.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), page: currentPage, pages, matchedCount: matches.length,
     job: state.job ? { status: state.job.status, completed: state.job.cursor, total: state.job.pledges.length,
       error: state.job.error, resumeAfter: state.job.resumeAfter, source: state.job.source, startedAt: state.job.startedAt } : null };
 }

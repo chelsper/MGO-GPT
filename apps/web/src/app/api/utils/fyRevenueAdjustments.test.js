@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
 vi.mock("./sql", () => ({ default: vi.fn(() => { throw new Error("Live database forbidden"); }) }));
-import { adjustmentAmount, manualGoalConfig, saveManualGoalEntry } from "./fyRevenueAdjustments";
+import { adjustmentAmount, manualGoalConfig, saveManualGoalEntry, saveRevenueGoalTargets } from "./fyRevenueAdjustments";
 import { countableInstallment, publicBudgetPledgeState, savePledgeAdjustment, startBudgetPledgeRefresh, continueBudgetPledgeRefresh } from "./fyBudgetPledges";
 import { unrestrictedExpectedGoal, suggestPledgeColumns } from "@/utils/fyBudgetPledges";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
@@ -43,8 +43,27 @@ it("edits, archives, and restores the same original entry with retained history"
   expect(goal.fixedContributions.find(item => item.key === "lovett").cents).toBe(24000000); expect(goal.manual.historyCount).toBe(3);
 });
 it.each([{ confirmed: false }, { status: undefined }, { status: "" }, { status: "unclassified" }, { status: "other" }, { expectedDate: "2026-11-01" }, { label: " " }, { label: "PARMELEE ESTATE" }, { amount: "0" }, { amount: "-1" },
-  { receivedDate: "2025-10-18" }, { receivedDate: "2026-10-20" }, { receivedDate: "" }, { reason: "" }, { userId: 123 }, { key: "missing" }])("rejects unsafe cash entry %j without writing", async changes => {
+  { receivedDate: "2026-10-20" }, { receivedDate: "" }, { reason: "" }, { userId: 123 }, { key: "missing" }])("rejects unsafe cash entry %j without writing", async changes => {
   const f = fixture(); await expect(saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, ...changes } })).rejects.toThrow();
+  expect(f.db).toHaveBeenCalledTimes(1);
+});
+it("saves and audits goal changes while retaining manual entries, then preserves goals through manual edits", async () => {
+  const f = fixture();
+  const result = await saveRevenueGoalTargets({ ...f, input: { unrestrictedAmount: "7000000", salaryAmount: "900000", confirmed: true, reason: "Updated approved budget" } });
+  expect(result).toMatchObject({ cents: 700000000, salaryGoal: { cents: 90000000 } });
+  expect(result.fixedContributions).toHaveLength(3); expect(result.manual.history[0].operation).toBe("goals");
+  const edited = await saveManualGoalEntry({ ...f, revision: result.manual.revision, operation: "save", input: { ...cashInput, receivedDate: "2025-10-01", conservativeAmount: "0", highEndAmount: "150" } });
+  expect(edited).toMatchObject({ cents: 700000000, salaryGoal: { cents: 90000000 } });
+  expect(edited.fixedContributions.at(-1)).toMatchObject({ cents: 12501, conservativeCents: 0, highEndCents: 15000 });
+  expect(edited.manual.entries.at(-1).receivedDate).toBe("2025-10-01");
+  await expect(saveRevenueGoalTargets({ ...f, input: { unrestrictedAmount: "1", salaryAmount: "1", confirmed: true, reason: "Stale" } })).rejects.toMatchObject({ status: 409 });
+});
+it.each([{ conservativeAmount: "126" }, { highEndAmount: "124" }, { conservativeAmount: "-1" }, { highEndAmount: "1e9" }])("rejects invalid manual scenario amounts %j without writes", async patch => {
+  const f = fixture(); await expect(saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, ...patch } })).rejects.toThrow();
+  expect(f.db).toHaveBeenCalledTimes(1);
+});
+it.each([{ unrestrictedAmount: "0" }, { salaryAmount: "-1" }, { salaryAmount: "0" }, { confirmed: false }, { reason: "" }, { userId: 9 }])("rejects invalid goal inputs %j", async patch => {
+  const f = fixture(); await expect(saveRevenueGoalTargets({ ...f, input: { unrestrictedAmount: "6500000", salaryAmount: "850000", confirmed: true, reason: "Budget", ...patch } })).rejects.toThrow();
   expect(f.db).toHaveBeenCalledTimes(1);
 });
 it("leaves older contributions unclassified without changing stored values or history", () => {

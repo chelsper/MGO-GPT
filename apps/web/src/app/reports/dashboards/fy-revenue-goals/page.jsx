@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import SharedReportHeader from "@/app/reports/SharedReportHeader";
-import { DEFAULT_PROJECTION, FY_REVENUE_KEY, FY_REVENUE_QUERY_ID, FY_REVENUE_QUERY_NAME, PROJECTION_LABEL, REVENUE_LABEL, revenueMoney } from "@/utils/fyRevenueGoals";
+import { DEFAULT_PROJECTION, FY_REVENUE_KEY, FY_REVENUE_TITLE, FY_REVENUE_QUERY_ID, FY_REVENUE_QUERY_NAME, PROJECTION_LABEL, REVENUE_LABEL, revenueMoney } from "@/utils/fyRevenueGoals";
 import styles from "./revenue.module.css";
 import BudgetCashPanel from "./BudgetCashPanel";
 import UnrestrictedGoalSummary from "./UnrestrictedGoalSummary";
@@ -16,6 +16,8 @@ import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import RevenuePdfExport from "./RevenuePdfExport";
 import RevenueAttention from "./RevenueAttention";
 import RevenuePlanningInsights from "./RevenuePlanningInsights";
+import GoalSettings from "./GoalSettings";
+import RevenueExcelExport from "./RevenueExcelExport";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -38,6 +40,7 @@ export default function FYRevenueGoalsPage() {
   const [cashRefreshResult, setCashRefreshResult] = useState(null), [pledgeRefreshResult, setPledgeRefreshResult] = useState(null);
   const [cashBlocked, setCashBlocked] = useState(true), [pledgeBlocked, setPledgeBlocked] = useState(true), [manualBlocked, setManualBlocked] = useState(false);
   const [savingsBlocked, setSavingsBlocked] = useState(false);
+  const [goalsBlocked, setGoalsBlocked] = useState(false);
   const [opportunityForecast, setOpportunityForecast] = useState(null), [opportunityBlocked, setOpportunityBlocked] = useState(true);
   const [cashEditing, setCashEditing] = useState(false), [pledgeEditing, setPledgeEditing] = useState(false);
   const [pledgeAdjusting, setPledgeAdjusting] = useState(false), [opportunityEditing, setOpportunityEditing] = useState(false);
@@ -66,10 +69,11 @@ export default function FYRevenueGoalsPage() {
     setBusy(true); setError("");
     const controller = new AbortController(); active.current = controller;
     const savingsAtStart = data?.savings;
+    const goalAtStart = data?.goal;
     // A source response must not replace a savings edit completed during its request.
-    const acceptData = result => setData(previous => previous && previous.savings !== savingsAtStart
-      ? { ...result, savings: previous.savings, savingsError: previous.savingsError }
-      : result);
+    const acceptData = result => setData(previous => ({ ...result,
+      ...(previous && previous.savings !== savingsAtStart ? { savings: previous.savings, savingsError: previous.savingsError } : {}),
+      ...(previous && previous.goal !== goalAtStart ? { goal: previous.goal } : {}) }));
     try {
       if (operation === "reload") {
         const result = await request({ signal: controller.signal });
@@ -97,7 +101,7 @@ export default function FYRevenueGoalsPage() {
   const editing = setup ?? !data?.source;
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
   const comparisonWorking = Object.values(comparisonBlocked).some(Boolean);
-  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || opportunityBlocked || comparisonWorking;
+  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || goalsBlocked || opportunityBlocked || comparisonWorking;
   async function refreshAll() {
     if (allWorking.current || refreshBlocked || !data?.canManage) return;
     allWorking.current = true; setAllBusy(true); setAllResults(null); setError("");
@@ -131,7 +135,7 @@ export default function FYRevenueGoalsPage() {
   const formula = mode === "remaining" ? "Eligible gifts received minus 10% (90% remaining)" : "Eligible gifts received multiplied by 10% (amount set aside)";
   return <main className={styles.page} onClick={followSection}><div className={styles.content}>
     <SharedReportHeader compact activeReportKey={FY_REVENUE_KEY} reportSection="dashboards"
-      title={data?.title || "FY Revenue Goals"} description="Track funding, operating and salary savings, and expected receipts toward the salary and unrestricted revenue goals."
+      title={FY_REVENUE_TITLE} description="See what is counted, pledged, and projected toward the unrestricted revenue and salary goals."
       dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing && view === "funding"} aria-controls="revenue-source" onClick={() => { setSetup(view === "funding" ? !editing : true); navigate("revenue-source"); }}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>
@@ -140,6 +144,7 @@ export default function FYRevenueGoalsPage() {
           href={`#revenue-${item.key}`} aria-current={view === item.key ? "page" : undefined}>{item.label}</a>)}
       </nav>
       <RevenuePdfExport sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} disabled={allBusy || refreshBlocked} />
+      <RevenueExcelExport disabled={allBusy || refreshBlocked} />
       <div hidden={view !== "overview"}>
       <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
       <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>
@@ -151,7 +156,7 @@ export default function FYRevenueGoalsPage() {
       {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={comparison} /><a href="#same-period-heading">Review comparison sources</a></section>}
       </div>
       {data.canManage && <div className={styles.openWork} aria-live="polite">
-        {(manualBlocked || savingsBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
+        {(manualBlocked || savingsBlocked || goalsBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
         {(editing || unsaved || cashEditing || pledgeEditing || comparisonWorking) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
       </div>}
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
@@ -217,6 +222,8 @@ export default function FYRevenueGoalsPage() {
         onAccessLost={message => { setError(message); setData(null); setCashData(null); setPledgeData(null); setSamePeriodData(undefined); }} />
       </div>
       <ManualCashPanel config={data.goal} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
+      <div hidden={!managing}><GoalSettings config={data.goal} canEdit={data.canEditGoals} onBlocked={setGoalsBlocked}
+        onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} /></div>
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}
         onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
       <BudgetPledgePanel goalConfig={data.goal} managementMode={managing} sourceMode={!managing} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} onSourceEditingChange={setPledgeEditing} onEntryEditingChange={setPledgeAdjusting} />

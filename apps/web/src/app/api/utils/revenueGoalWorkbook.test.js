@@ -1,0 +1,54 @@
+// @vitest-environment node
+import { expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { revenueGoalWorkbook } from "./revenueGoalWorkbook";
+import { revenueExportFixture, exportTime } from "../../../../test/fixtures/revenueExport.mjs";
+
+async function exported(input = revenueExportFixture()) {
+  const result = await revenueGoalWorkbook(input, exportTime);
+  const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
+  return { workbook, result };
+}
+it("exports all categories/scenarios with correct formulas, frozen headings, numeric amounts and supporting tabs", async () => {
+  const input = revenueExportFixture(), original = structuredClone(input), { workbook, result } = await exported(input);
+  expect(input).toEqual(original); expect(result.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.xlsx");
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Allocations", "Sources and Notes"]);
+  const sheet = workbook.getWorksheet("Summary");
+  expect(sheet.getCell("B2").value).toBe("Revenue for P+L and Campaign Goals");
+  expect(sheet.getCell("D11").value).toEqual({ formula: "SUM(D8:D10)", result: 1100000 });
+  expect(sheet.getCell("E11").value).toEqual({ formula: "SUM(E8:E10)", result: 1230000 });
+  expect(sheet.getCell("F11").value).toEqual({ formula: "SUM(F8:F10)", result: 1280000 });
+  expect(sheet.getCell("E12").value).toEqual({ formula: "MAX(0,E7-E11)", result: 5270000 });
+  expect(sheet.getCell("E17").value.result).toBe(850000);
+  expect(sheet.views[0]).toMatchObject({ state: "frozen", ySplit: 6 });
+  expect(sheet.getColumn(5).numFmt).toContain("$");
+  expect(workbook.getWorksheet("Comparison Estimates").getCell("D7").value).toBe(80000);
+});
+it("retains full donor/item detail beyond a visible page and keeps malicious-looking text inert", async () => {
+  const input = revenueExportFixture();
+  input.pledgeData.rows = Array.from({ length: 75 }, (_, index) => ({ name: index ? `Fictional donor ${index}` : '=HYPERLINK("https://evil.test","click")',
+    fundName: "Example", dueDate: "2027-01-01", outstandingCents: 100, countableCents: index === 74 ? 0 : 100, giftId: String(index + 1) }));
+  input.opportunityForecast.entries = [{ constituentName: "Fictional donor", title: "Held item", countedCents: 0, countedConservativeCents: 0, countedHighEndCents: 0, issue: "Needs review" }];
+  input.opportunityForecast.history = [{ reason: "PRIVATE EDIT HISTORY" }];
+  const { workbook } = await exported(input), sheet = workbook.getWorksheet("Pledged");
+  expect(sheet.rowCount).toBe(81); expect(sheet.getCell("B7").value).toBe(input.pledgeData.rows[0].name);
+  expect(sheet.getCell("B7").formula).toBeUndefined(); expect(sheet.getCell("F81").value).toBe(0);
+  expect(workbook.getWorksheet("Opportunities").getCell("G7").value).toBe("Needs review");
+  expect(JSON.stringify(workbook.model)).not.toContain("PRIVATE EDIT HISTORY");
+});
+it("shows missing totals as blanks rather than zero or a partial summation formula", async () => {
+  const input = revenueExportFixture(); input.cashData = null;
+  const { workbook } = await exported(input), sheet = workbook.getWorksheet("Summary");
+  expect(sheet.getCell("E8").value).toBeNull(); expect(sheet.getCell("E11").value).toBeNull();
+  expect(sheet.getCell("E11").formula).toBeUndefined();
+  expect(JSON.stringify(workbook.getWorksheet("Sources and Notes").model)).toContain("Blank totals are not zero");
+});
+it("includes manual conservative/high-end amounts, excludes archived items and uses revised goal targets", async () => {
+  const input = revenueExportFixture(); input.data.goal.cents = 700000000;
+  input.data.goal.fixedContributions[0].conservativeCents = 0; input.data.goal.fixedContributions[0].highEndCents = 20000000;
+  input.data.goal.manual = { entries: [...input.data.goal.fixedContributions, { label: "Archived should not appear", cents: 100, archived: true }] };
+  const { workbook } = await exported(input), sheet = workbook.getWorksheet("Summary");
+  expect(sheet.getCell("E7").value).toBe(7000000);
+  expect(sheet.getCell("D8").value).toBe(710000); expect(sheet.getCell("F8").value).toBe(910000);
+  expect(JSON.stringify(workbook.getWorksheet("Prior-Year Funds").model)).not.toContain("Archived should not appear");
+});

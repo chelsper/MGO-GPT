@@ -11,16 +11,16 @@ it("matches both goals, full 10% salary allocation and distinct forecast scenari
   expect(amount(report, "Unrestricted revenue goal", "Projected year-end total")).toBe(123000000);
   expect(amount(report, "Salary funding goal", "Counted toward goal")).toBe(50000000);
   expect(amount(report, "Salary funding goal", "Projected year-end total")).toBe(85000000);
-  expect(block(report, "Unrestricted year-end scenarios").rows.map(r => r.cents)).toEqual([118000000, 123000000, 128000000]);
+  expect(block(report, "Unrestricted year-end scenarios").rows.map(r => r.cents)).toEqual([110000000, 123000000, 128000000]);
   expect(report.blocks.flatMap(b => b.rows).find(r => r.label === "Gift re-investment allocated to salaries").cents).toBe(10000000);
   expect(report.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.pdf");
 });
 it("keeps expected manual entries in counted totals, with status labels and distinct savings", () => {
   const report = revenueGoalExport(revenueExportFixture(), exportTime);
-  expect(block(report, "Existing Cash - Counted").rows.map(r => r.note)).toEqual(["Received", "Expected"]);
+  expect(block(report, "Prior-Year Funds Available").rows.map(r => r.note)).toEqual(["Received", "Expected"]);
   expect(block(report, "Operating and salary savings").rows.map(r => r.note)).toEqual(["Operating savings / Realized", "Salary savings / Expected"]);
   expect(amount(report, "1. Already counted", "Received cash")).toBe(60000000);
-  expect(amount(report, "1. Already counted", "Existing Cash - Counted: expected")).toBe(20000000);
+  expect(amount(report, "1. Already counted", "Prior-Year Funds Available: expected")).toBe(20000000);
 });
 it.each(["cash", "pledges", "savings", "opportunities", "history"])("withholds incomplete totals when %s is unavailable", key => {
   const input = revenueExportFixture();

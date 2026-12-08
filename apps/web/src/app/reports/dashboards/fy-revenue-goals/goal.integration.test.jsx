@@ -332,7 +332,7 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
   expect(statusAmount("Needs review")).toBe("$1,000.00");
   const initialProgress = goal().getByRole("progressbar").getAttribute("aria-valuenow");
   show("Manage Entries");
-  expect(screen.getByRole("heading", { name: "Existing Cash - Counted" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Prior-Year Funds Available" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: `Edit ${item.label}` }));
   fireEvent.change(screen.getByLabelText("Receipt status"), { target: { value: "expected" } });
   fireEvent.change(screen.getByLabelText("Expected date (optional)"), { target: { value: "2026-12-01" } });
@@ -345,7 +345,7 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
   await waitFor(() => expect(receiptLegend().queryByText("Needs review")).not.toBeInTheDocument());
   assertTotals();
   expect(statusAmount("Received")).toBe("$500,000.00");
-  expect(statusAmount("Existing Cash - Counted")).toBe("$1,000.00");
+  expect(statusAmount("Prior-Year Funds Available")).toBe("$1,000.00");
   expect(goal().getByRole("progressbar")).toHaveAttribute("aria-valuenow", initialProgress);
   expect(goal().getByRole("progressbar").querySelector('[data-status="expected"]')).not.toBeNull();
   expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({ revision: "manual-one", input: { key: item.key, status: "expected", receivedDate: "", expectedDate: "2026-12-01" } });
@@ -359,7 +359,7 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
   fetch.mockResolvedValueOnce(json({ goal: makeGoal(received, "manual-three") }));
   fireEvent.click(screen.getByRole("button", { name: "Save contribution" }));
   show("Overview");
-  await waitFor(() => expect(statusAmount("Existing Cash - Counted")).toBe("$0.00"));
+  await waitFor(() => expect(statusAmount("Prior-Year Funds Available")).toBe("$0.00"));
   expect(statusAmount("Received")).toBe("$501,000.00");
   expect(goal().getByRole("progressbar")).toHaveAttribute("aria-valuenow", initialProgress);
   expect(goal().getByRole("progressbar").querySelector('[data-status="expected"]')).toBeNull();

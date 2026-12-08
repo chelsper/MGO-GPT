@@ -9,7 +9,7 @@ import { revenueExportFixture, exportTime } from "../../test/fixtures/revenueExp
 async function inspect(report) {
   const bytes = await renderRevenueGoalPdf(report);
   const doc = await PDFDocument.load(bytes);
-  expect(doc.getTitle()).toContain("FY Revenue Goals");
+  expect(doc.getTitle()).toContain("Revenue for P+L and Campaign Goals");
   const task = getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true });
   try {
     const pdf = await task.promise, texts = [];

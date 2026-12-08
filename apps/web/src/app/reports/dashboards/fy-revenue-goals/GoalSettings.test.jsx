@@ -1,0 +1,32 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import GoalSettings from "./GoalSettings";
+const config = { label: "FY27", cents: 650000000, salaryGoal: { cents: 85000000 }, manual: { revision: "first" } };
+beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it("hides editing from nonadministrators and cancels without writes", () => {
+  const view = render(<GoalSettings config={config} canEdit={false} />);
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(<GoalSettings config={config} canEdit />);
+  fireEvent.click(screen.getByText("Edit annual goals"));
+  expect(screen.getByText("Save annual goals")).toBeDisabled();
+  fireEvent.click(screen.getByText("Cancel")); expect(fetch).not.toHaveBeenCalled();
+});
+it("requires review, captures the opening revision, and preserves values after a conflict", async () => {
+  fetch.mockResolvedValue({ ok: false, json: async () => ({ error: "Saved goals changed." }) });
+  const onChange = vi.fn(), onBlocked = vi.fn();
+  const view = render(<GoalSettings config={config} canEdit onChange={onChange} onBlocked={onBlocked} />);
+  fireEvent.click(screen.getByText("Edit annual goals"));
+  fireEvent.change(screen.getByLabelText("Unrestricted annual goal"), { target: { value: "7000000" } });
+  fireEvent.change(screen.getByLabelText("Reason for change"), { target: { value: "Approved target" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  view.rerender(<GoalSettings config={{ ...config, manual: { revision: "changed" } }} canEdit onChange={onChange} onBlocked={onBlocked} />);
+  fireEvent.click(screen.getByText("Save annual goals"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Saved goals changed");
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ revision: "first", input: { unrestrictedAmount: "7000000", salaryAmount: "850000.00", confirmed: true } });
+  expect(screen.getByLabelText("Unrestricted annual goal")).toHaveValue("7000000"); expect(onChange).not.toHaveBeenCalled();
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ goal: { ...config, cents: 700000000 } }) });
+  fireEvent.click(screen.getByText("Save annual goals"));
+  await screen.findByText(/Goals saved/); await waitFor(() => expect(onBlocked).toHaveBeenLastCalledWith(false));
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ cents: 700000000 }));
+});
