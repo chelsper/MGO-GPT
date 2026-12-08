@@ -31,15 +31,16 @@ suite("opportunity installments in isolated PostgreSQL", () => {
   it("persists exactly one concurrent save with CAS, without altering the opportunity or pledge source", async () => {
     const view = await readOpportunityInstallments({ db, now, opportunityId: "1" });
     const args = { db, now, user: { id: 7, name: "Fictional Manager" }, revision: view.revision,
-      input: { opportunityId: "1", opportunityVersion: view.editor.version, amount: "123.45", include: true, confirmed: true, reason: "Annual plan" } };
+      input: { opportunityId: "1", opportunityVersion: view.editor.version, amount: "123.45", conservativeAmount: "0", highEndAmount: "200", include: true, confirmed: true, reason: "Annual plan" } };
     const before = await readRevenueState(db, BUDGET_PLEDGE_CACHE_KEY);
     const attempts = await Promise.allSettled([saveOpportunityInstallment(args), saveOpportunityInstallment(args)]);
     expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
     expect(attempts.find(result => result.status === "rejected").reason.status).toBe(409);
-    expect((await readOpportunityInstallments({ db, now })).totalCents).toBe(12345);
+    expect(await readOpportunityInstallments({ db, now })).toMatchObject({ totalCents: 12345, conservativeTotalCents: 0, highEndTotalCents: 20000 });
     expect(await readRevenueState(db, BUDGET_PLEDGE_CACHE_KEY)).toEqual(before);
     expect((await pg.query("SELECT current_stage,estimated_amount FROM prospect_opportunities")).rows[0]).toMatchObject({ current_stage: "Solicitation", estimated_amount: "10000" });
     expect((await readRevenueState(db, OPPORTUNITY_INSTALLMENTS_KEY)).history).toHaveLength(1);
+    expect((await readRevenueState(db, OPPORTUNITY_INSTALLMENTS_KEY)).entries[0]).toMatchObject({ conservativeCents: 0, highEndCents: 20000 });
   });
   it("reads actual linked gifts and excludes overlap after the saved pledge source changes", async () => {
     await pg.exec("INSERT INTO prospect_opportunity_gift_links(prospect_opportunity_id,blackbaud_opportunity_id,blackbaud_gift_id) VALUES(1,'900','777')");
@@ -49,6 +50,8 @@ suite("opportunity installments in isolated PostgreSQL", () => {
     const result = await saveOpportunityInstallment({ db, now, user: { id: 7 }, revision: view.revision,
       input: { opportunityId: "1", opportunityVersion: view.editor.version, amount: "123.45", include: false, confirmed: false, reason: "In pledge source now" } });
     expect(result.entries).toEqual([]); expect(result.totalCents).toBe(0);
+    expect(result).toMatchObject({ conservativeTotalCents: 0, highEndTotalCents: 0 });
+    expect((await readRevenueState(db, OPPORTUNITY_INSTALLMENTS_KEY)).entries[0]).toMatchObject({ conservativeCents: 0, highEndCents: 20000 });
   });
   it("saves a source-only forecast without adding a portfolio row or changing NXT snapshot amounts", async () => {
     const source = { id: "nxt:901", blackbaud_opportunity_id: "901", blackbaud_constituent_id: "101",

@@ -54,3 +54,39 @@ it("releases modal focus while another dashboard view is active and keeps the dr
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(onClose).not.toHaveBeenCalled();
 });
+it("loads zero scenarios, requires reconfirmation after editing, and submits only app planning", async () => {
+  fetch.mockResolvedValueOnce(Response.json({ forecast: { ...forecast, editor: { ...forecast.editor,
+    entry: { cents: 10000, conservativeCents: 0, highEndCents: 20000, include: true } } } }));
+  const onClose = vi.fn(); render(<Editor opportunityId="1" onClose={onClose} />);
+  expect(await screen.findByLabelText(/Conservative amount/)).toHaveValue("0.00");
+  expect(screen.getByLabelText(/High-end amount/)).toHaveValue("200.00");
+  fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Revised estimate" } });
+  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/));
+  fireEvent.change(screen.getByLabelText(/High-end amount/), { target: { value: "250" } });
+  expect(screen.getByLabelText(/eligible unrestricted funding/)).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/));
+  fireEvent.click(screen.getByRole("button", { name: "Save app-only installment" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(JSON.parse(fetch.mock.calls[1][1].body).input).toMatchObject({ amount: "100.00", conservativeAmount: "0.00", highEndAmount: "250", confirmed: true });
+});
+it("does not save a scenario on cancel and protects unsaved edits", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false), onClose = vi.fn();
+  render(<Editor opportunityId="1" onClose={onClose} />);
+  fireEvent.change(await screen.findByLabelText(/Conservative amount/), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onClose).not.toHaveBeenCalled(); expect(fetch).toHaveBeenCalledTimes(1);
+  confirm.mockReturnValue(true); fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onClose).toHaveBeenCalledOnce(); expect(fetch).toHaveBeenCalledTimes(1); confirm.mockRestore();
+});
+it("explains an invalid range before a save and retains the draft for correction", async () => {
+  render(<Editor opportunityId="1" onClose={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText(/Annual installment amount/), { target: { value: "100" } });
+  fireEvent.change(screen.getByLabelText(/Conservative amount/), { target: { value: "200" } });
+  expect(screen.getByRole("status")).toHaveTextContent("Conservative must be no more than expected");
+  expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText(/Conservative amount/), { target: { value: "0" } });
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/Annual installment amount/)).toHaveValue("100");
+});

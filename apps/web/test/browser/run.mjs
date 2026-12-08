@@ -164,6 +164,8 @@ try{
     first=`document.querySelector('dialog[open]')`;
     await waitFor(`!!${first}?.querySelector('input[inputmode="decimal"]')`);
     await field('input[inputmode="decimal"]','2500');
+    await field('fieldset label:nth-of-type(2) input', '0');
+    await field('fieldset label:nth-of-type(3) input', '4000');
     await clickNode(`${first}.querySelector('input[type="checkbox"]')`);
     await field('textarea','Fictional unpaid FY amount');
     await check(`${button('Save app-only installment')}.disabled`,'Forecast inclusion needs explicit overlap confirmation');
@@ -171,9 +173,11 @@ try{
     await click('Save app-only installment');
     await waitFor(`!document.querySelector('dialog[open]')`);
     await check(`window.fixture.installmentWrite?.opportunityId==='nxt:901'&&window.fixture.installmentWrite?.amount==='2500'&&window.fixture.installmentWrite?.include===true`,'Source-only FY Revenue amount was not saved under the correct opportunity');
+    await check(`window.fixture.installmentWrite?.conservativeAmount==='0'&&window.fixture.installmentWrite?.highEndAmount==='4000'`,'Alternative forecasts were not saved with the expected installment');
     await check(`document.body.innerText.includes('$5,000.00')&&!${button('Mark funded','document')}`,'App-only planning changed opportunity amounts or enabled NXT funding');
     await click('Set FY Revenue amount for Fictional newly discovered opportunity','document');
     await waitFor(`document.querySelector('dialog[open] input[inputmode="decimal"]')?.value==='2500.00'`);
+    await check(`document.querySelector('dialog[open] fieldset label:nth-of-type(2) input').value==='0.00'&&document.querySelector('dialog[open] fieldset label:nth-of-type(3) input').value==='4000.00'`,'Saved scenario amounts did not reopen correctly');
     await click('Cancel','document');
     await finish('pipeline discovered opportunity app-only FY Revenue planning',width);
   }
@@ -185,6 +189,8 @@ try{
     const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
     const comparison=`document.querySelector('[aria-label="FY26-based estimates"]')`;
     await waitFor(`!!${comparison} && ${unrestricted}.innerText.includes('$1,230,000.00')`);
+    const scenarios=`document.querySelector('[aria-label="Alternative year-end projections"]')`;
+    await check(`${scenarios}.innerText.includes('$1,180,000.00')&&${scenarios}.innerText.includes('$1,230,000.00')&&${scenarios}.innerText.includes('$1,280,000.00')`,'Year-end scenarios must replace only opportunity funding');
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or salary allocation');
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
     const review=`document.querySelector('[aria-label="Unrestricted projection review"]')`;

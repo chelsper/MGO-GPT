@@ -50,7 +50,7 @@ it("labels expected manual amounts separately without changing the headline or a
   render(<UnrestrictedGoalSummary config={classified} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 50000, groups: [{ key: "impact", receivedCents: 0 }] }}
     pledgeSnapshot={{ period: { startsOn: config.startsOn, endsOn: config.endsOn }, outstandingCents: 25000, fundTotals: [{ fundName: "Other Scholarship", countableCents: 25000 }] }} now={now} />);
   expect(screen.getByText("$3,500.00")).toBeVisible();
-  expect(screen.getByText("$3,750.00")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,750.00");
   const status = document.querySelector('[aria-label="Receipt status of cash counted toward goal"]');
   expect(status).toHaveTextContent("Received$1,500.00");
   expect(status).toHaveTextContent("Existing Cash - Counted$2,000.00");
@@ -102,4 +102,16 @@ it("keeps the projection pending, not zero, when opportunity totals are unavaila
   rerender(<UnrestrictedGoalSummary {...props} opportunityForecast={forecast} />);
   expect(scope.getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,355,600.00");
   expect(scope.getByText("View unrestricted breakdown").parentElement).toHaveAttribute("open");
+});
+it("shows three alternative year-end forecasts without changing counted cash", () => {
+  const pledges = { period: config, outstandingCents: 10000, refreshedAt: "saved", fundTotals: [{ fundName: "Other Scholarship", countableCents: 10000 }] };
+  const forecast = { period: config, activeFiscalYear: true, totalCents: 50000, conservativeTotalCents: 0, highEndTotalCents: 100000, pledgeRefreshedAt: "saved" };
+  const { rerender } = render(<UnrestrictedGoalSummary config={config} {...snapshots} now={now} pledgeSnapshot={pledges} opportunityForecast={forecast} />);
+  const scenarios = within(screen.getByRole("region", { name: "Alternative year-end projections" }));
+  expect(scenarios.getByText("Conservative").nextElementSibling).toHaveTextContent("$3,355,100.00");
+  expect(scenarios.getByText("Expected").nextElementSibling).toHaveTextContent("$3,355,600.00");
+  expect(scenarios.getByText("High-end").nextElementSibling).toHaveTextContent("$3,356,100.00");
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,355,000.00");
+  rerender(<UnrestrictedGoalSummary config={config} {...snapshots} now={now} pledgeSnapshot={pledges} opportunityForecast={null} />);
+  expect(scenarios.getAllByText("Awaiting projection")).toHaveLength(3);
 });

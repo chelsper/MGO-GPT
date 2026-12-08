@@ -41,6 +41,7 @@ export function revenueFixture() {
         fundTotals: [{fundName: 'Future. Made. Impact Fund', countableCents: 20000000}, {fundName: 'Other Scholarship', countableCents: 10000000}],
         installmentCount: 3, pledgeCount: 3, checkedPledges: 3, settledCount: 0, duplicateRows: 0, outsidePeriodRows: 0}},
     [`${base}/opportunity-installments`]: {canManage: true, forecast: {revision: 'forecast-one', period, activeFiscalYear: true, totalCents: 5000000,
+      conservativeTotalCents: 0, highEndTotalCents: 10000000,
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
   if (comparisonMode) {

@@ -1,8 +1,14 @@
 import { unrestrictedExpectedGoal } from "./fyBudgetPledges";
 import { normalizeBudgetFundName } from "./fyBudgetCash";
+import { opportunityProjectionScenarios } from "./opportunityScenarios";
 
 const safe = value => Number.isSafeInteger(Number(value)) ? Number(value) : null;
 export function projectedRevenueGoal(config, goal, pledges, opportunities, comparison) {
+  const projected = calculateProjectedRevenueGoal(config, goal, pledges, opportunities, comparison);
+  return { ...projected, ...opportunityProjectionScenarios(projected, opportunities) };
+}
+
+function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, comparison) {
   const base = unrestrictedExpectedGoal(config, goal, pledges, opportunities);
   if (comparison === undefined) return base;
   const waiting = { ...base, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryExpectedCents: null,

@@ -1,5 +1,14 @@
 # FY Revenue Goals
 
+## Opportunity forecast scenarios
+
+- Opportunity Pipeline's **Annual installment / FY goal** editor accepts optional **Conservative** and **High-end** amounts beside the expected annual installment. The same editor is available under Manage Entries in FY Revenue Goals.
+- These are unpaid amounts for the configured fiscal year, not the entire opportunity or received cash. Conservative must be between zero and expected; high-end must be at least expected. Blank optional amounts use expected; an explicit zero remains zero.
+- Only included, verified opportunities contribute. The existing identity, status, current-year, revision, linked-pledge overlap, and manual overlap-confirmation checks apply to all three alternatives. Shared opportunity copies count once. Source changes hold every scenario for review.
+- The Overview shows three alternative year-end totals. Conservative/high-end replace only the expected opportunity component. Cash, manual contributions, pledge installments, savings, historical estimates, and salary allocations are unchanged; scenarios are never added together.
+- Changes require a planning note and retain before/after audit values. Existing clients omitting the optional fields retain saved scenarios; sending an explicit blank clears a scenario. No NXT records are changed. No additional NXT reads are needed to calculate scenarios.
+- Older entries without scenarios use their expected amount. Invalid saved amounts or aggregate overflow stop the forecast rather than showing a partial total. Missing or stale required dashboard sources leave the combined scenarios unavailable.
+
 Route: `/reports/dashboards/fy-revenue-goals`. Built-in dashboard, initially restricted to Admins until viewers are selected in Report configurations. Admins and Advancement Services manage sources; authorized viewers receive saved totals and the saved installment detail described below.
 
 ## Three Views (December 7, 2026)

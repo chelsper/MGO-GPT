@@ -10,6 +10,7 @@ import { buildPipelineReport, validOpportunityPlanningReference } from "@/utils/
 import { mergePipelineNxtSnapshot } from "@/utils/pipelineNxtSnapshot";
 import { revenueError } from "@/utils/fyRevenueGoals";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
+import { validOpportunityScenarios } from "@/utils/opportunityScenarios";
 
 export const OPPORTUNITY_INSTALLMENTS_KEY = "report:fy-revenue-goals:opportunity-installments:v1";
 const period = () => {
@@ -87,7 +88,7 @@ export function installmentView(context, opportunityId = null) {
   for (const entry of entries) {
     if (!validId(entry.nxtOpportunityId) || !validId(entry.constituentId) || seen.has(entry.nxtOpportunityId) ||
       typeof entry.include !== "boolean" || (entry.cents !== null && (!Number.isSafeInteger(entry.cents) || entry.cents < 0)) ||
-      (entry.include && !(entry.cents > 0))) throw revenueError("Saved opportunity installments need review. No partial total is shown.", 422);
+      (entry.include && !(entry.cents > 0)) || !validOpportunityScenarios(entry)) throw revenueError("Saved opportunity installments need review. No partial total is shown.", 422);
     seen.add(entry.nxtOpportunityId);
   }
   context = indexContext(context);
@@ -99,10 +100,14 @@ export function installmentView(context, opportunityId = null) {
       (row.constituentId !== entry.constituentId || check.version !== entry.opportunityVersion ? "Opportunity details changed. Review and save the installment again." : "");
     return { ...entry, opportunityId: row?.id || entry.opportunityId, title: row?.title || entry.title,
       constituentName: row?.constituentName || entry.constituentName, fundraisers: row?.fundraisers || [],
-      issue: entry.include ? issue : "", countedCents: entry.include && !issue ? entry.cents : 0 };
+      issue: entry.include ? issue : "", countedCents: entry.include && !issue ? entry.cents : 0,
+      countedConservativeCents: entry.include && !issue ? entry.conservativeCents ?? entry.cents : 0,
+      countedHighEndCents: entry.include && !issue ? entry.highEndCents ?? entry.cents : 0 };
   });
   const total = rendered.reduce((sum, entry) => sum + BigInt(entry.countedCents), 0n);
-  if (!Number.isSafeInteger(Number(total))) throw revenueError("Expected opportunity totals exceed the supported range.", 422);
+  const conservativeTotal = rendered.reduce((sum, entry) => sum + BigInt(entry.countedConservativeCents), 0n);
+  const highEndTotal = rendered.reduce((sum, entry) => sum + BigInt(entry.countedHighEndCents), 0n);
+  if (![total, conservativeTotal, highEndTotal].every(value => Number.isSafeInteger(Number(value)))) throw revenueError("Expected opportunity totals exceed the supported range.", 422);
   let editor = null;
   if (opportunityId) {
     // A source-only reference stays usable if the opportunity is later linked
@@ -115,6 +120,7 @@ export function installmentView(context, opportunityId = null) {
       version: check.version || null, issue: check.issue, entry: rendered.find(entry => entry.nxtOpportunityId === row.nxtOpportunityId) || null };
   }
   return { revision: state.revision, period: fiscalYear, activeFiscalYear, totalCents: Number(total),
+    conservativeTotalCents: Number(conservativeTotal), highEndTotalCents: Number(highEndTotal),
     pledgeRefreshedAt: context.pledges.snapshot?.refreshedAt || null, editor,
     entries: rendered.filter(entry => entry.include), history: (state.history || []).slice(-25).reverse() };
 }
@@ -142,7 +148,7 @@ export async function excludeOpportunityInstallment({ input, revision, user, db 
 
 export async function saveOpportunityInstallment({ input, revision, user, db = sql, now = new Date() }) {
   if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key =>
-    !["opportunityId", "opportunityVersion", "amount", "include", "confirmed", "reason"].includes(key)) ||
+    !["opportunityId", "opportunityVersion", "amount", "conservativeAmount", "highEndAmount", "include", "confirmed", "reason"].includes(key)) ||
     !validOpportunityPlanningReference(input.opportunityId) || typeof input.include !== "boolean") throw revenueError("Invalid opportunity installment.");
   const context = await loadInstallmentContext(db, now), view = installmentView(context, input.opportunityId);
   if (view.revision !== revision) throw revenueError("Installments changed. Reload saved details before saving.", 409);
@@ -155,9 +161,14 @@ export async function saveOpportunityInstallment({ input, revision, user, db = s
   if (input.include && view.editor.issue) throw revenueError(view.editor.issue, 409);
   const reason = adjustmentReason(input.reason), entries = structuredClone(context.state.entries || []);
   const index = entries.findIndex(entry => entry.nxtOpportunityId === row.nxtOpportunityId), before = entries[index] || null;
+  const scenarioAmount = (inputKey, savedKey) => Object.hasOwn(input, inputKey)
+    ? input[inputKey] === "" ? null : adjustmentAmount(input[inputKey]) : before?.[savedKey] ?? null;
+  const conservativeCents = scenarioAmount("conservativeAmount", "conservativeCents"), highEndCents = scenarioAmount("highEndAmount", "highEndCents");
+  if (!validOpportunityScenarios({ cents, conservativeCents, highEndCents }))
+    throw revenueError("Enter an expected annual installment first. Conservative must be no more than expected; high-end must be at least expected.");
   if (index < 0 && entries.length >= 1000) throw revenueError("This year supports up to 1,000 opportunity installments.", 422);
   const after = { opportunityId: row.id, nxtOpportunityId: row.nxtOpportunityId, constituentId: row.constituentId,
-    title: row.title, constituentName: row.constituentName, cents, include: input.include, opportunityVersion: view.editor.version,
+    title: row.title, constituentName: row.constituentName, cents, conservativeCents, highEndCents, include: input.include, opportunityVersion: view.editor.version,
     reason, updatedAt: now.toISOString(), updatedBy: String(user.name || `User ${user.id}`).slice(0, 200) };
   if (index < 0) entries.push(after); else entries[index] = after;
   const state = { revision: randomUUID(), period: view.period.startsOn, entries,

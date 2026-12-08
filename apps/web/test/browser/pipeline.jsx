@@ -28,7 +28,9 @@ export function pipelineFixture() {
       if (!forecastEditing || new URL(url, location.origin).searchParams.get('opportunityId') !== 'nxt:901') throw new Error('Unauthorized fictional planning request');
       if (options.method === 'POST') {
         if (body.operation !== 'save' || body.input?.opportunityId !== 'nxt:901') throw new Error('Incorrect fictional planning identity');
-        forecastEntry = {cents:Math.round(Number(body.input.amount)*100),include:body.input.include};
+        forecastEntry = {cents:Math.round(Number(body.input.amount)*100),include:body.input.include,
+          conservativeCents:body.input.conservativeAmount === '' ? null : Math.round(Number(body.input.conservativeAmount)*100),
+          highEndCents:body.input.highEndAmount === '' ? null : Math.round(Number(body.input.highEndAmount)*100)};
         window.fixture.installmentWrite = body.input;
       }
       return Response.json({canManage:true, forecast:{revision:forecastEntry?'saved':null, activeFiscalYear:true,
