@@ -34,6 +34,15 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       : goal.overflow ? "A source amount exceeds the supported reporting range. The combined total has not been calculated."
       : `Waiting for saved ${goal.missing.join(" and ")} totals. The full goal total and remaining amount will appear once all required sources are available.`}</p>}
     <p className={styles.help}>The year-end projection adds pledge installments due, opportunity forecasts, expected operating savings, and FY26-based estimates for the rest of FY27, not received cash.</p>
+    <section aria-label="Alternative year-end projections" className={styles.projectionNotes}>
+      <h3>Year-end scenarios</h3>
+      <dl className={styles.goalMetrics}>
+        <div><dt>Conservative</dt><dd>{expected.conservativeTotalCents === null ? "Awaiting projection" : revenueMoney(expected.conservativeTotalCents)}</dd></div>
+        <div><dt>Expected</dt><dd>{expected.totalCents === null ? "Awaiting projection" : revenueMoney(expected.totalCents)}</dd></div>
+        <div><dt>High-end</dt><dd>{expected.highEndTotalCents === null ? "Awaiting projection" : revenueMoney(expected.highEndTotalCents)}</dd></div>
+      </dl>
+      <p className={styles.help}>Only the opportunity forecast changes between scenarios. All other goal sources stay the same. Blank opportunity scenarios use the expected installment. These totals are alternatives, not additional cash.</p>
+    </section>
     <details className={styles.goalDetails}><summary>View unrestricted breakdown</summary>
     <UnrestrictedProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} />
     <div className={styles.projectionNotes}>

@@ -187,3 +187,53 @@ it("does not expose unpublished discoveries or accept forged NXT opportunity ref
   }
   expect(f.writes).toHaveLength(0);
 });
+it("saves alternative scenarios once per opportunity, preserving zero and auditing before/after", async () => {
+  const f = fixture(), result = await f.save({ conservativeAmount: "0", highEndAmount: "150.50" });
+  expect(result).toMatchObject({ totalCents: 10025, conservativeTotalCents: 0, highEndTotalCents: 15050 });
+  expect((await f.read("2")).editor.entry).toMatchObject({ conservativeCents: 0, highEndCents: 15050 });
+  expect(result.history[0].after).toMatchObject({ conservativeCents: 0, highEndCents: 15050 });
+  const edited = await f.save({ conservativeAmount: "50", highEndAmount: "200" });
+  expect(edited.history[0]).toMatchObject({ before: { conservativeCents: 0, highEndCents: 15050 }, after: { conservativeCents: 5000, highEndCents: 20000 } });
+  expect(f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries).toHaveLength(1);
+});
+it("preserves scenarios for older clients and clears only on explicit blank input", async () => {
+  const f = fixture(); await f.save({ conservativeAmount: "50", highEndAmount: "200" });
+  expect(await f.save({ amount: "150" })).toMatchObject({ totalCents: 15000, conservativeTotalCents: 5000, highEndTotalCents: 20000 });
+  expect(await f.save({ conservativeAmount: "", highEndAmount: "" })).toMatchObject({ totalCents: 10025, conservativeTotalCents: 10025, highEndTotalCents: 10025 });
+  const entry = f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries[0]; delete entry.conservativeCents; delete entry.highEndCents;
+  expect(await f.read()).toMatchObject({ conservativeTotalCents: 10025, highEndTotalCents: 10025 });
+});
+it.each([{ conservativeAmount: "101" }, { highEndAmount: "100" }, { conservativeAmount: "-1" }, { highEndAmount: "1e3" },
+  { conservativeAmount: 0 }, { highEndAmount: null }, { highEndAmount: "1.001" }, { amount: "", include: false, conservativeAmount: "0" },
+  { highEndAmount: "9999999999999999" }, { conservativeAmount: "0", confirmed: false }])("rejects invalid or unconfirmed scenarios %j", async patch => {
+  const f = fixture(); await expect(f.save(patch)).rejects.toThrow(); expect(f.writes).toHaveLength(0);
+});
+it("holds all three scenarios for changed details, overlap, exclusion and rollover", async () => {
+  const f = fixture(); await f.save({ conservativeAmount: "50", highEndAmount: "200" });
+  f.rows.forEach(row => { row.estimated_amount = 12000; });
+  expect(await f.read()).toMatchObject({ totalCents: 0, conservativeTotalCents: 0, highEndTotalCents: 0 });
+  await f.save();
+  expect(await readOpportunityInstallments({ ...f, now: new Date("2027-07-02") })).toMatchObject({ totalCents: 0, conservativeTotalCents: 0, highEndTotalCents: 0 });
+  f.links.push({ prospect_opportunity_id: 1, blackbaud_opportunity_id: "900", blackbaud_gift_id: "777" });
+  f.states[BUDGET_PLEDGE_CACHE_KEY].snapshot.rows.push({ giftId: "777" });
+  expect(await f.read()).toMatchObject({ totalCents: 0, conservativeTotalCents: 0, highEndTotalCents: 0 });
+  const excluded = await f.save({ include: false });
+  expect(excluded).toMatchObject({ totalCents: 0, conservativeTotalCents: 0, highEndTotalCents: 0, editor: { entry: { conservativeCents: 5000, highEndCents: 20000 } } });
+});
+it.each([{ conservativeCents: -1 }, { highEndCents: "20000" }, { highEndCents: 1 }, { conservativeCents: 10026 }])("refuses a corrupt saved scenario instead of a partial total %j", async corrupt => {
+  const f = fixture(); await f.save(); Object.assign(f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries[0], corrupt);
+  await expect(f.read()).rejects.toThrow("No partial total");
+});
+it("refuses aggregate scenario overflow without persisting a partial ledger", async () => {
+  const f = fixture(); await f.save({ highEndAmount: "9999999999999" });
+  const original = structuredClone(f.states[OPPORTUNITY_INSTALLMENTS_KEY]);
+  for (let id = 901; id < 910; id++) {
+    f.rows.push({ ...row, id: String(id), blackbaud_opportunity_id: String(id) });
+    const view = await f.read(String(id));
+    const save = saveOpportunityInstallment({ ...f, revision: view.revision, input: { opportunityId: String(id), opportunityVersion: view.editor.version,
+      amount: "100", highEndAmount: "9999999999999", include: true, confirmed: true, reason: "Scenario range" } });
+    if (id === 909) await expect(save).rejects.toThrow("supported range"); else await save;
+  }
+  expect(f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries).toHaveLength(9);
+  expect(f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries[0]).toEqual(original.entries[0]);
+});
