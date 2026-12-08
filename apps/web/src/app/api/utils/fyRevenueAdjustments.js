@@ -5,7 +5,8 @@ import { UNRESTRICTED_GOAL_CONFIG } from "./fyUnrestrictedGoal";
 import { revenueError } from "@/utils/fyRevenueGoals";
 import { installmentDate } from "@/utils/fyBudgetPledges";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
-import { contributionReceiptStatus, manualContributionTotals } from "@/utils/manualRevenueContributions";
+import { contributionReceiptStatus, manualContributionTotals, manualScenarioTotal } from "@/utils/manualRevenueContributions";
+import { validOpportunityScenarios } from "@/utils/opportunityScenarios";
 
 export const MANUAL_GOAL_CACHE_KEY = "report:fy-revenue-goals:manual-cash:v1";
 export const readManualGoalState = (db = sql) => readRevenueState(db, MANUAL_GOAL_CACHE_KEY);
@@ -34,7 +35,16 @@ export function manualGoalConfig(state) {
   const entries = entriesFor(state).map(item => ({ ...item, status: contributionReceiptStatus(item) }));
   const active = entries.filter(item => !item.archived);
   if (manualContributionTotals(active).overflow) throw revenueError("Manual contributions exceed the supported reporting range.", 422);
-  return { ...UNRESTRICTED_GOAL_CONFIG, fixedContributions: active.map(({ key, label, cents, status }) => ({ key, label, cents, status })),
+  if (entries.some(item => !validOpportunityScenarios(item)) || ["conservative", "highEnd"].some(key => manualScenarioTotal(active, key) === null))
+    throw revenueError("Prior-year fund scenario amounts need review.", 422);
+  const targets = state.goalTargets;
+  if (targets && (![targets.unrestrictedCents, targets.salaryCents].every(value => Number.isSafeInteger(value) && value > 0) || state.period !== UNRESTRICTED_GOAL_CONFIG.startsOn))
+    throw revenueError("Saved goal amounts need review.", 422);
+  return { ...UNRESTRICTED_GOAL_CONFIG,
+    cents: targets?.unrestrictedCents ?? UNRESTRICTED_GOAL_CONFIG.cents,
+    salaryGoal: { ...UNRESTRICTED_GOAL_CONFIG.salaryGoal, cents: targets?.salaryCents ?? UNRESTRICTED_GOAL_CONFIG.salaryGoal.cents },
+    goalTargets: targets || null,
+    fixedContributions: active.map(({ key, label, cents, status, conservativeCents, highEndCents }) => ({ key, label, cents, status, conservativeCents, highEndCents })),
     manual: { revision: state.revision, entries, history: (state.history || []).slice(-25).reverse(), historyCount: state.history?.length || 0 } };
 }
 export const readManualGoalConfig = async (db = sql) => manualGoalConfig(await readManualGoalState(db));
@@ -43,7 +53,7 @@ export async function saveManualGoalEntry({ operation, input, revision, user, db
   const previous = await readManualGoalState(db), period = getStandingsPeriods(now).fiscalYear;
   if (previous.revision !== revision) throw revenueError("Manual entries changed. Reload them before saving so another person's changes are kept.", 409);
   if (period.startsOn !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Update this dashboard's fiscal-year goal before changing manual contributions.", 409);
-  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["key", "label", "amount", "status", "receivedDate", "expectedDate", "reason", "confirmed"].includes(key))) throw revenueError("Invalid manual contribution.");
+  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["key", "label", "amount", "conservativeAmount", "highEndAmount", "status", "receivedDate", "expectedDate", "reason", "confirmed"].includes(key))) throw revenueError("Invalid manual contribution.");
   if (!["save", "archive", "restore"].includes(operation)) throw revenueError("Unknown manual contribution operation.");
   const entries = structuredClone(entriesFor(previous));
   const index = input.key ? entries.findIndex(item => item.key === input.key) : -1;
@@ -58,6 +68,10 @@ export async function saveManualGoalEntry({ operation, input, revision, user, db
     const cents = adjustmentAmount(input.amount);
     if (cents <= 0) throw revenueError("The contribution must be greater than zero. Archive an entry to remove it from the total.");
     after = { key: before?.key || randomUUID(), label: input.label.trim(), cents, origin: before?.origin || "manual", archived: false, reason };
+    for (const [field, saved] of [["conservativeAmount", "conservativeCents"], ["highEndAmount", "highEndCents"]]) {
+      after[saved] = input[field] === undefined ? before?.[saved] ?? null : input[field] === "" || input[field] === null ? null : adjustmentAmount(input[field]);
+    }
+    if (!validOpportunityScenarios(after)) throw revenueError("Conservative must be no more than Expected, and High-end must be at least Expected.");
   } else {
     if (before.archived === (operation === "archive")) throw revenueError("That entry already has this status. Reload the entries.", 409);
     after = { ...before, archived: operation === "archive", reason };
@@ -68,8 +82,8 @@ export async function saveManualGoalEntry({ operation, input, revision, user, db
     if (input.status === "received") {
       if (input.expectedDate != null && input.expectedDate !== "") throw revenueError("Use the actual receipt date for a received contribution, not an expected date.");
       const receivedDate = installmentDate(input.receivedDate);
-      if (!(before?.origin === "initial" && input.receivedDate === "") && (!receivedDate || receivedDate < period.startsOn || receivedDate > period.endsOn || receivedDate > today))
-        throw revenueError("Use an actual receipt date in this fiscal year, no later than today.");
+      if (!(before?.origin === "initial" && input.receivedDate === "") && (!receivedDate || receivedDate > today))
+        throw revenueError("Use the actual receipt date, no later than today. Prior-year receipt dates are allowed.");
       after = { ...after, status: "received", receivedDate, expectedDate: null };
     } else {
       if (input.receivedDate != null && input.receivedDate !== "") throw revenueError("An expected contribution cannot have an actual receipt date.");
@@ -84,8 +98,27 @@ export async function saveManualGoalEntry({ operation, input, revision, user, db
     throw revenueError("An active entry already uses that description. Edit it instead, or use a distinct receipt reference.", 409);
   after.updatedAt = now.toISOString(); after.updatedBy = String(user.name || `User ${user.id}`).slice(0, 200);
   if (index < 0) entries.push(after); else entries[index] = after;
-  const state = { revision: randomUUID(), period: period.startsOn, entries,
+  const state = { ...previous, revision: randomUUID(), period: period.startsOn, entries,
     history: adjustmentAudit(previous.history, { operation, before, after, reason, user, now }) };
+  manualGoalConfig(state);
+  await publishRevenueState(revision, state, db, MANUAL_GOAL_CACHE_KEY);
+  return manualGoalConfig(state);
+}
+
+export async function saveRevenueGoalTargets({ input, revision, user, db = sql, now = new Date() }) {
+  const previous = await readManualGoalState(db);
+  if (previous.revision !== revision) throw revenueError("Goal settings or manual entries changed. Reload before saving.", 409);
+  if (getStandingsPeriods(now).fiscalYear.startsOn !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Update the fiscal-year configuration before changing these goals.", 409);
+  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["unrestrictedAmount", "salaryAmount", "reason", "confirmed"].includes(key)) || input.confirmed !== true)
+    throw revenueError("Confirm the new goals before saving.");
+  const unrestrictedCents = adjustmentAmount(input.unrestrictedAmount), salaryCents = adjustmentAmount(input.salaryAmount);
+  if (unrestrictedCents <= 0 || salaryCents <= 0) throw revenueError("Both goals must be greater than zero.");
+  const reason = adjustmentReason(input.reason), current = manualGoalConfig(previous);
+  const before = { unrestrictedCents: current.cents, salaryCents: current.salaryGoal.cents };
+  const after = { unrestrictedCents, salaryCents, updatedAt: now.toISOString(), updatedBy: String(user.name || `User ${user.id}`).slice(0, 200), reason };
+  const state = { ...previous, revision: randomUUID(), period: UNRESTRICTED_GOAL_CONFIG.startsOn,
+    entries: entriesFor(previous), goalTargets: after,
+    history: adjustmentAudit(previous.history, { operation: "goals", before, after, reason, user, now }) };
   manualGoalConfig(state);
   await publishRevenueState(revision, state, db, MANUAL_GOAL_CACHE_KEY);
   return manualGoalConfig(state);

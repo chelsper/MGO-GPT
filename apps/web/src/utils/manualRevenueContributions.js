@@ -25,3 +25,15 @@ export function manualContributionTotals(entries = []) {
   return { totalCents: Number(total), receivedCents: Number(amounts.received), expectedCents: Number(amounts.expected),
     unclassifiedCents: Number(amounts.unclassified), unclassifiedCount, overflow: false };
 }
+
+export function manualScenarioTotal(entries = [], scenario = "expected") {
+  let total = 0n;
+  for (const item of entries) {
+    if (item.archived) continue;
+    const amount = scenario === "conservative" ? item.conservativeCents ?? item.cents : scenario === "highEnd" ? item.highEndCents ?? item.cents : item.cents;
+    if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(item.cents) ||
+        (scenario === "conservative" && amount > item.cents) || (scenario === "highEnd" && amount < item.cents)) return null;
+    total += BigInt(amount);
+  }
+  return Number.isSafeInteger(Number(total)) ? Number(total) : null;
+}

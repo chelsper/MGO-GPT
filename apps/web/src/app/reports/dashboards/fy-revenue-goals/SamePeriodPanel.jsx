@@ -4,6 +4,7 @@ import { defaultBudgetFundNames } from "@/utils/fyBudgetCash";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { SAME_PERIOD_SOURCES, samePeriodWindow, suggestSamePeriodColumns } from "@/utils/fySamePeriod";
 import styles from "./revenue.module.css";
+import { conservativeComparisonCents } from "@/utils/fySamePeriodGoal";
 
 const initial = kind => ({ queryId: SAME_PERIOD_SOURCES[kind].queryId, queryName: SAME_PERIOD_SOURCES[kind].queryName, columns: { giftId: "", amount: "", giftDate: "", giftType: "", ...(kind === "cash" ? { fundId: "", fundName: "" } : {}) },
   ...(kind === "cash" ? { mode: "gift", fundNames: defaultBudgetFundNames() } : { projection: "set_aside" }), confirmed: false });
@@ -20,6 +21,7 @@ export function SamePeriodTotals({ comparison }) {
       const estimate = comparison[kind];
       return <article key={kind} className={styles.metric}><p className={styles.eyebrow}>FY26-BASED ESTIMATE</p><h3>{definition.label}</h3>
         <strong className={styles.amount}>{revenueMoney(estimate.cents)}</strong>
+        <p><strong>Conservative: {revenueMoney(conservativeComparisonCents(estimate.cents))}</strong> <span className={styles.help}>80% of Expected</span></p>
         <p>{kind === "tax" ? estimate.ready ? `10% of ${revenueMoney(estimate.receivedCents)} in eligible prior-year receipts.` : "Calculated as 10% of eligible prior-year receipts." : "Prior-year budget-relieving receipts for the remaining comparison dates."}</p>
         {!estimate.ready && <p role="status">{estimate.reason}</p>}
         {estimate.refreshedAt && <p className={styles.help}>Query {definition.queryId} · Source saved {new Date(estimate.refreshedAt).toLocaleString()}</p>}

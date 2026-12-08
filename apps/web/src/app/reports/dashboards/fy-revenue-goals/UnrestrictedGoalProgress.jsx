@@ -13,7 +13,7 @@ export default function UnrestrictedGoalProgress({ config, goal }) {
   return <div className={styles.segmentedProgress}>
     <div className={styles.segmentedTrack} role="progressbar" aria-label="Unrestricted revenue goal progress"
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={breakdown.progress}
-      aria-valuetext={`${percent(breakdown.percent)} of goal; ${revenueMoney(goal.totalCents)} counted toward ${revenueMoney(config.cents)}. ${description}. The Existing Cash - Counted segment contains manual entries marked Expected, not received cash.`}>
+      aria-valuetext={`${percent(breakdown.percent)} of goal; ${revenueMoney(goal.totalCents)} counted toward ${revenueMoney(config.cents)}. ${description}. The Prior-Year Funds Available segment contains manual entries marked Expected, not received cash.`}>
       {breakdown.segments.filter(item => item.width > 0).map(item => <span key={item.key} data-status={item.key} aria-hidden="true" style={{ width: `${item.width}%` }} />)}
     </div>
     <p className={styles.progressCaption}><strong>{percent(breakdown.percent)} counted toward goal</strong><span>Goal: {revenueMoney(config.cents)}</span></p>

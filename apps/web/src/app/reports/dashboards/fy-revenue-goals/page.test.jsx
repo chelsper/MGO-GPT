@@ -56,7 +56,7 @@ it("hides configuration and refresh from shared viewers", async () => {
   render(<Page />); await screen.findByText("$900.00");
   show("funding");
   expect(screen.queryByRole("link", { name: "Manage Entries", exact: true })).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Download PDF" })]);
+  expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Download PDF" }), screen.getByRole("button", { name: "Download Excel" })]);
 });
 it("removes saved figures if access is revoked", async () => {
   render(<Page />); await screen.findByText("$900.00"); show("funding");
@@ -106,7 +106,7 @@ it("routes a viewer's management deep link to readable details without edit cont
   expect(screen.getByText("$900.00")).toBeVisible();
   expect(screen.getByRole("link", { name: "Funding Details", exact: true })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("link", { name: "Manage Entries", exact: true })).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Download PDF" })]);
+  expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Download PDF" }), screen.getByRole("button", { name: "Download Excel" })]);
 });
 
 it("keeps a source mapping draft and recovery link when navigating away", async () => {

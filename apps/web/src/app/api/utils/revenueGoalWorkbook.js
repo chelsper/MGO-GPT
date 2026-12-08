@@ -1,0 +1,124 @@
+import { FY_REVENUE_TITLE, EXISTING_CASH_LABEL } from "@/utils/fyRevenueGoals";
+import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
+import { projectedRevenueGoal, conservativeComparisonCents } from "@/utils/fySamePeriodGoal";
+import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
+import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
+import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
+import { revenueExportStamp } from "@/utils/revenueGoalExport";
+
+const money = value => Number.isSafeInteger(value) ? value / 100 : null;
+const primitive = value => value == null ? null : typeof value === "number" ? value : String(value);
+
+// App export uses the existing ExcelJS runtime. Donor text is always a string,
+// never an Excel formula, hyperlink object, or executable worksheet expression.
+export async function revenueGoalWorkbook(sources, now = new Date()) {
+  const { default: ExcelJS } = await import("exceljs");
+  const { data, cashData, pledgeData, opportunityForecast, samePeriodData } = sources;
+  const config = data.goal;
+  const comparison = samePeriodEstimates(samePeriodData, now, cashData?.source?.fundNames?.impact || config.salaryGoal?.fundName);
+  const goal = unrestrictedRevenueGoal(config, data.snapshot, cashData?.snapshot, now, cashData?.source?.fundNames, data.savings ?? null);
+  const expected = projectedRevenueGoal(config, goal, pledgeData?.snapshot, opportunityForecast, comparison);
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "JUMGOGPT"; workbook.created = now; workbook.calcProperties.fullCalcOnLoad = true;
+  const currency = '"$"#,##0.00;[Red]("$"#,##0.00);"$"0.00';
+  function sheet(name, title, headers, rows, moneyColumns = [], note = "") {
+    const ws = workbook.addWorksheet(name, { views: [{ state: "frozen", xSplit: 1, ySplit: 6, showGridLines: false }] });
+    ws.getColumn(1).width = 2;
+    headers.forEach((label, index) => { ws.getColumn(index + 2).width = index === 0 ? 37 : moneyColumns.includes(index) ? 19 : index === headers.length - 1 ? 56 : 29; });
+    ws.getCell("B2").value = title; ws.getCell("B3").value = name;
+    ws.mergeCells(2, 2, 2, headers.length + 1); ws.mergeCells(3, 2, 3, headers.length + 1);
+    ws.getCell("B4").value = `${config.label} | ${config.startsOn} through ${config.endsOn} | Exported ${revenueExportStamp(now.toISOString())}`;
+    ws.getCell("B5").value = note;
+    ws.mergeCells(4, 2, 4, headers.length + 1); ws.mergeCells(5, 2, 5, headers.length + 1);
+    ws.getRow(4).height = 28; ws.getRow(5).height = 42;
+    headers.forEach((label, index) => { ws.getCell(6, index + 2).value = label; });
+    rows.forEach((values, index) => { values.forEach((value, column) => { ws.getCell(index + 7, column + 2).value = primitive(value); }); });
+    ws.eachRow(row => {
+      row.font = { name: "Helvetica Neue", size: 10, color: { argb: "FF183F35" } };
+      row.alignment = { vertical: "middle", wrapText: true };
+      if (row.number >= 7) {
+        let lines = 1;
+        row.eachCell((cell, column) => { lines = Math.max(lines, ...String(cell.value ?? "").split("\n").map(text => Math.ceil(text.length / Math.max(10, ws.getColumn(column).width - 4)))); });
+        row.height = Math.min(409, Math.max(28, lines * 14 + 8));
+      }
+    });
+    ws.getRow(2).font = { name: "Helvetica Neue", size: 14, bold: true, color: { argb: "FF183F35" } }; ws.getRow(2).height = 25;
+    for (let col = 2; col <= headers.length + 1; col++) ws.getCell(2, col).border = { bottom: { style: "thin", color: { argb: "FFB8CBC4" } } };
+    ws.getRow(6).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    ws.getRow(6).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF006B57" } }; ws.getRow(6).height = 32;
+    for (const index of moneyColumns) ws.getColumn(index + 2).numFmt = currency;
+    if (rows.length) ws.autoFilter = { from: { row: 6, column: 2 }, to: { row: rows.length + 6, column: headers.length + 1 } };
+    ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:6" };
+    return ws;
+  }
+  const summaryRows = [];
+  for (const group of revenueScenarioBreakdown(config, goal, expected)) {
+    summaryRows.push([group.label, "Annual goal", ...REVENUE_SCENARIOS.map(() => money(group.targetCents)), "Administrator-maintained goal"]);
+    for (const [key, label, basis] of [
+      ["counted", "Counted", "Received funding, prior-year funds and realized savings; after salary allocation"],
+      ["pledged", "Pledged", "Adjusted unpaid FY installments; see Pledged and Allocations"],
+      ["projected", "Projected", "Opportunity forecasts, expected savings and prior-year-based estimates; see supporting tabs"],
+      ["total", "Year-end total", "Counted + Pledged + Projected"],
+      ["remaining", "Remaining to goal", "Annual goal less year-end total, minimum zero"],
+    ]) summaryRows.push([group.label, label, ...REVENUE_SCENARIOS.map(scenario => money(group.scenarios[scenario][key])), basis]);
+  }
+  const summary = sheet("Summary", FY_REVENUE_TITLE, ["Goal", "Category", ...REVENUE_SCENARIOS.map(key => SCENARIO_LABELS[key]), "Where it comes from"], summaryRows, [2, 3, 4],
+    "Saved report snapshot, not a new NXT refresh. Blank amounts mean awaiting a source, not zero. Scenarios are alternatives, not additional funding.");
+  for (let offset = 0; offset < summaryRows.length; offset += 6) {
+    for (const column of [4, 5, 6]) {
+      const totalRow = offset + 11, goalRow = offset + 7, remainingRow = offset + 12;
+      const letter = summary.getColumn(column).letter;
+      const total = summary.getCell(totalRow, column).value, remaining = summary.getCell(remainingRow, column).value;
+      if (typeof total === "number") summary.getCell(totalRow, column).value = { formula: `SUM(${letter}${goalRow + 1}:${letter}${goalRow + 3})`, result: total };
+      if (typeof remaining === "number") summary.getCell(remainingRow, column).value = { formula: `MAX(0,${letter}${goalRow}-${letter}${totalRow})`, result: remaining };
+    }
+    summary.getRow(offset + 11).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FF183F35" } };
+  }
+  sheet("Prior-Year Funds", EXISTING_CASH_LABEL, ["Item", "Receipt status", "Conservative", "Expected", "High-end", "Receipt date", "Expected date", "Source / approval note"],
+    (config.manual?.entries || config.fixedContributions || []).filter(item => !item.archived).map(item => [item.label,
+      RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)], money(item.conservativeCents ?? item.cents), money(item.cents), money(item.highEndCents ?? item.cents),
+      item.receivedDate, item.expectedDate, item.reason]), [2, 3, 4],
+    "Finance-approved funds raised in an earlier year, counted toward this year's goal. Blank optional scenarios use Expected. Not additional current-year gifts.");
+  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Eligible toward goals", "Adjustment / review", "Pledge reference"],
+    (pledgeData?.rows || []).map(item => [item.name, item.fundName, item.dueDate, money(item.outstandingCents), money(item.countableCents),
+      item.adjustment?.needsReview ? "Adjustment needs review; excluded until reviewed" : item.adjustment?.reason || "", item.giftId]), [3, 4],
+    "All saved installments, not just the page visible in the app. Amounts are unpaid, not received cash. Eligible totals are allocated between the two goals.");
+  sheet("Opportunities", "Projected opportunity installments", ["Donor", "Opportunity", "Conservative counted", "Expected counted", "High-end counted", "Review status", "Source note"],
+    (opportunityForecast?.entries || []).map(item => [item.constituentName, item.title, money(item.countedConservativeCents), money(item.countedCents), money(item.countedHighEndCents), item.issue || "Included", item.reason]), [2, 3, 4],
+    "App-only annual forecasts checked against saved pledges. Held or changed opportunities remain visible but are excluded from forecast totals.");
+  sheet("Savings", "Operating and salary savings", ["Item", "Goal", "Status", "Amount", "Source note"],
+    (data.savings?.entries || []).filter(item => !item.archived).map(item => [item.label, item.category, item.status, money(item.cents), item.reason]), [3],
+    "Costs avoided, not cash received. Realized savings are Counted; expected savings are Projected. Salary allocations may cap the amount used.");
+  sheet("Cash Sources", "Received cash source totals", ["Source / fund", "Gross amount", "Basis"], [
+    ["Gift re-investment eligible receipts", money(data.snapshot?.receivedCents), "Query 31074; only the 10% set-aside is allocated"],
+    ["Gift re-investment (10%)", money(goal.reinvestmentCents), "Included in the eligible receipts above; do not add twice"],
+    ...(cashData?.snapshot?.funds || cashData?.snapshot?.groups || []).map(item => [item.name || item.label || item.key, money(item.receivedCents), "Query 31075; before salary allocation"]),
+  ], [1], "Source figures are supporting detail, not extra funding. Cash sources retain fund totals, not donor-level gift rows.");
+  sheet("Comparison Estimates", "Prior-year-based estimates for the remaining fiscal year", ["Category", "Historical receipts", "Conservative", "Expected", "High-end", "From", "Through"],
+    ["tax", "cash"].map(kind => { const item = comparison?.[kind]; return [kind === "tax" ? "Gift tax (10%)" : "Budget-relieving cash",
+      money(item?.receivedCents), money(conservativeComparisonCents(item?.cents)), money(item?.cents), money(item?.cents), item?.window?.startsOn, item?.window?.endsOn]; }), [1, 2, 3, 4],
+    "Conservative is 80% of Expected. High-end retains Expected. Pledge payments excluded. Review possible overlap with opportunities and manual entries.");
+  const allocations = [];
+  for (const key of REVENUE_SCENARIOS) {
+    const item = expected.scenarios[key];
+    for (const [label, value] of [["Unrestricted pledged", item.expectedCents], ["Salary pledged", item.salaryExpectedCents],
+      ["Unrestricted budget cash estimate", item.samePeriodCashCents], ["Unrestricted gift tax estimate", item.samePeriodTaxCents],
+      ["Salary estimates", item.salarySamePeriodCents], ["Unrestricted opportunity forecast", item.opportunityExpectedCents],
+      ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings used", item.salarySavingsExpectedCents]])
+      allocations.push([SCENARIO_LABELS[key], label, money(value)]);
+  }
+  sheet("Allocations", "How future funding is split between goals", ["Scenario", "Component", "Amount"], allocations, [2],
+    "Salary funding is allocated first under the saved rules. These components are already in Summary and must not be added again.");
+  sheet("Sources and Notes", "Source dates and reporting rules", ["Source", "Saved date / explanation"], [
+    ["Gift re-investment / query 31074", revenueExportStamp(data.snapshot?.refreshedAt)],
+    ["Budget-relieving cash / query 31075", revenueExportStamp(cashData?.snapshot?.refreshedAt)],
+    ["Pledged installments / query 31076", revenueExportStamp(pledgeData?.snapshot?.refreshedAt)],
+    ["Gift tax comparison / query 31162", revenueExportStamp(comparison?.tax?.refreshedAt)],
+    ["Budget cash comparison / query 31163", revenueExportStamp(comparison?.cash?.refreshedAt)],
+    ["Opportunity pledge check", revenueExportStamp(opportunityForecast?.pledgeRefreshedAt)],
+    ["Availability", expected.totalCents === null ? "Some sources are unavailable or unverified. Blank totals are not zero." : "Required sources were available for the Expected total."],
+    ["Workbook scope", "Read-only reporting snapshot. Editing this workbook never updates JUMGOGPT or NXT. Re-export after app changes."],
+    ["Scenario rule", "Expected is the working estimate. Optional blank amounts use Expected. No extra uplift is assumed for historical High-end estimates."],
+  ], [], "Sources can have different saved dates. Exporting does not refresh or write to NXT.");
+  return { bytes: await workbook.xlsx.writeBuffer(), filename: `JU-${config.label}-Revenue-Goals-${easternRevenueDay(now)}.xlsx` };
+}

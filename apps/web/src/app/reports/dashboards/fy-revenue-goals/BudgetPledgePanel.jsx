@@ -73,7 +73,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
   const period = getStandingsPeriods().fiscalYear;
   const staleYear = snapshot && (snapshot.period.startsOn !== period.startsOn || snapshot.period.endsOn !== period.endsOn);
   return <section className={styles.cashPanel} aria-labelledby="budget-pledge-heading">
-    <header className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="budget-pledge-heading">Pledge installments due</h2>
+    <header className={styles.cashHeader}><div><p className={styles.eyebrow}>PLEDGED · NOT YET RECEIVED</p><h2 id="budget-pledge-heading">Pledge installments due</h2>
       <p className={styles.help}>Query 31076 · Unpaid balances, not cash received</p></div>
       {data?.canManage && <div hidden={!sourceMode} className={styles.cashActions}>
         {source && <button disabled={busy || automatic || unsaved || Boolean(adjustment)} onClick={() => command("refresh", { input: source })}>{job ? "Start a new pledge refresh" : "Refresh pledge installments"}</button>}
@@ -93,9 +93,9 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
       </div>}
       <div className={styles.cashTotal}><strong className={styles.amount}>{revenueMoney(snapshot?.outstandingCents)}</strong>
         <p>{snapshot ? `${snapshot.installmentCount.toLocaleString()} unpaid installments across ${snapshot.pledgeCount.toLocaleString()} pledges · ${snapshot.period.label} · Last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}`
-          : "Connect the query to include verified unpaid installments in Received + expected this FY."}</p></div>
+          : "Connect the query to include verified unpaid installments in Pledged this FY."}</p></div>
       {snapshot && <p><strong>{revenueMoney(snapshot.countableCents ?? snapshot.outstandingCents)} {goalConfig?.salaryGoal ? "eligible across both goals before salary allocation" : "counted toward goal"}</strong> · {snapshot.adjustedCount || 0} adjusted installments. The original unpaid balance stays visible above.</p>}
-      {goalConfig?.salaryGoal && <p className={styles.help}>Count toward goal sets the eligible installment amount before allocation. Future. Made. Impact Fund installments fill the remaining salary goal first. Only the excess and other funds enter the unrestricted projection; these expected amounts are not received cash.</p>}
+      {goalConfig?.salaryGoal && <p className={styles.help}>Count toward goal sets the eligible pledged amount before allocation. Future. Made. Impact Fund installments fill the remaining salary goal first. Only the excess and other funds enter the unrestricted outlook; these pledged amounts are not received cash.</p>}
       {snapshot?.adjustmentsNeedingReview > 0 && <p className={styles.goalNotice} role="status">{snapshot.adjustmentsNeedingReview} adjusted installments changed fund, due date, or scheduled amount. They count as $0 until you review their adjustments below.</p>}
       {staleYear && <p role="status" className={styles.goalNotice}>These saved installments belong to {snapshot.period.label}, not {period.label}. They are not included in the current-year projection. Update the query for this fiscal year and refresh.</p>}
       <p className={styles.help}>The total uses each installment's remaining NXT balance. Paid or written-off balances are not added again. Only due dates from {installmentDateLabel(snapshot?.period.startsOn || period.startsOn)} through {installmentDateLabel(snapshot?.period.endsOn || period.endsOn)} are included.</p>
@@ -118,7 +118,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
             </td></tr>)}</tbody>
         </table></div>
         {adjustment && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Installment adjustment" onSubmit={e => { e.preventDefault(); command("adjust", { input: { key: adjustment.key, amount: adjustment.amount, reason: adjustment.reason } }); }}>
-          <fieldset disabled={busy}><legend>Count toward goal: {adjustment.name}</legend><p>Unpaid installment balance: {revenueMoney(adjustment.maximum)}. This changes the expected projection only.</p>
+          <fieldset disabled={busy}><legend>Count toward goal: {adjustment.name}</legend><p>Unpaid installment balance: {revenueMoney(adjustment.maximum)}. This changes pledged funding only, not received cash.</p>
             <div className={styles.formGrid}><label>Amount counted toward goal<input autoFocus required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={adjustment.amount} onChange={e => setAdjustment({ ...adjustment, amount: e.target.value })} /></label>
               <label>Reason for this adjustment<input required maxLength={500} value={adjustment.reason} onChange={e => setAdjustment({ ...adjustment, reason: e.target.value })} /></label></div>
             <p className={styles.help}>Use $0 to exclude this installment. The excluded dollars stay excluded after balance refreshes; payments reduce the counted amount, never below $0. The counted amount will not increase above this approval. A changed fund, due date, or scheduled amount requires another look.</p>
@@ -140,7 +140,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
             {(fields || []).map(field => <option key={field} value={field}>{field}</option>)}</select></label>)}</div>
           <p className={styles.help}>Map Installment Amount Due to the scheduled amount. The app reads each pledge's NXT schedule to find the actual unpaid balance and unique installment IDs. It will not guess balances or divide a multi-fund pledge.</p>
           <label className={styles.check}><input type="checkbox" checked={draft.confirmed} onChange={e => setDraft({ ...draft, confirmed: e.target.checked })} />
-            This query identifies budget-relieving pledge installments for {period.label}, with the primary donor and one fund per pledge. These expected amounts are separate from cash already received.</label>
+            This query identifies budget-relieving pledge installments for {period.label}, with the primary donor and one fund per pledge. These pledged amounts are separate from cash already received.</label>
           <button className={styles.primary} disabled={!fields || !draft.confirmed || Object.keys(PLEDGE_COLUMNS).some(key => !draft.columns[key])}>Save and refresh pledge installments</button>
         </fieldset></form></div>}
       {busy && <p role="status">Working with the shared reporting account. Saved cash and campaign totals are unchanged.</p>}

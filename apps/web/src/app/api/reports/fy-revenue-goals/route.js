@@ -4,14 +4,15 @@ import { requireRevenueContext as context, revenueHeaders as headers, revenueFai
 import { readManualGoalConfig } from "@/app/api/utils/fyRevenueAdjustments";
 import { readDashboardSavings } from "@/app/api/utils/fyRevenueSavings";
 import { readSamePeriodStates } from "@/app/api/utils/fySamePeriod";
+import { isAdminRole } from "@/utils/workspaceRoles";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { canManage, title } = await context();
-    return Response.json({ ...publicRevenueState(await readRevenueState()), canManage, title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings() }, { headers });
+    const { user, canManage, title } = await context();
+    return Response.json({ ...publicRevenueState(await readRevenueState()), canManage, canEditGoals: isAdminRole(user?.role), title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings() }, { headers });
   } catch (error) { return failure(error); }
 }
 
@@ -25,6 +26,6 @@ export async function POST(request) {
     }
     const input = validateRevenueSource(body.input);
     const state = await refreshRevenue({ input, revision: body.revision, user, transport: await revenueTransport(origin) });
-    return Response.json({ ...publicRevenueState(state), canManage, title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings() }, { headers });
+    return Response.json({ ...publicRevenueState(state), canManage, canEditGoals: isAdminRole(user?.role), title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings() }, { headers });
   } catch (error) { return failure(error); }
 }

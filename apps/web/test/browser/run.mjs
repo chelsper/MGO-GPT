@@ -297,7 +297,9 @@ try{
     await waitFor(`document.querySelector('[aria-label="Export revenue report"]').innerText.includes('Check your browser downloads')`);
     let downloaded;
     for(let attempt=0;attempt<100;attempt++){
-      downloaded=await readFile(pdfPath).catch(()=>null);if(downloaded)break;await pause(100);
+      downloaded=await readFile(pdfPath).catch(()=>null);
+      if(downloaded?.subarray(0,5).toString()==='%PDF-'&&downloaded.subarray(-30).toString().includes('%%EOF'))break;
+      await pause(100);
     }
     assert(downloaded?.subarray(0,5).toString()==='%PDF-','Revenue export did not download a real PDF');
     const revenuePdf=await PDFDocument.load(downloaded);
@@ -305,8 +307,30 @@ try{
     await check(`window.fixture.requests.length===${exportReads}`,'PDF export made a data request');
     await shot('revenue-pdf-export-'+width);
     await finish('revenue-pdf-download-without-refresh-or-writes',width);
-    const scenarios=`document.querySelector('[aria-label="Alternative year-end projections"]')`;
-    await check(`${scenarios}.innerText.includes('$1,180,000.00')&&${scenarios}.innerText.includes('$1,230,000.00')&&${scenarios}.innerText.includes('$1,280,000.00')`,'Year-end scenarios must replace only opportunity funding');
+    const workbookPath=path.join(output,'JU-FY27-Revenue-Goals-fixture.xlsx');
+    await rm(workbookPath,{force:true});
+    await click('Download Excel','document');
+    await waitFor(`document.querySelector('[aria-label="Export revenue Excel workbook"]').innerText.includes('Excel prepared')`);
+    let workbookBytes;
+    for(let attempt=0;attempt<100;attempt++){workbookBytes=await readFile(workbookPath).catch(()=>null);if(workbookBytes?.length>=4)break;await pause(100);}
+    assert(workbookBytes?.subarray(0,2).toString()==='PK','Excel download handoff failed');
+    await clickNode(revenueNav('manage'));
+    const goalSettings=`document.querySelector('[aria-label="Annual goal settings"]')`;
+    await clickNode(button('Edit annual goals',goalSettings));
+    await check(`${button('Save annual goals',goalSettings)}.disabled`,'Goal changes require confirmation');
+    await clickNode(revenueNav('overview'));
+    await check(`${button('Download Excel','document')}.disabled&&${button('Download PDF','document')}.disabled`,'Hidden goal draft did not block exports');
+    await clickNode(revenueNav('manage'));
+    await clickNode(button('Cancel',goalSettings));
+    await clickNode(button('Edit','document.querySelector("#manual-cash-heading").closest("section")'));
+    await check(`Array.from(document.querySelectorAll('label')).some(el=>el.innerText.includes('Conservative amount (optional)'))`,'Manual scenarios are missing');
+    await clickNode(button('Cancel','document.querySelector("#manual-cash-heading").closest("section")'));
+    await clickNode(revenueNav('overview'));
+    await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Editing or canceling made writes');
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Scenario layout overflows the page');
+    await finish('revenue-excel-handoff-goal-draft-and-manual-scenarios',width);
+    const scenarios=`document.querySelector('[aria-label="Funding scenarios"]')`;
+    await check(`${scenarios}.innerText.includes('$1,100,000.00')&&${scenarios}.innerText.includes('$1,230,000.00')&&${scenarios}.innerText.includes('$1,280,000.00')`,'Year-end scenarios must apply the historical 80% and opportunity amounts without double counting');
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or salary allocation');
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
     const review=`document.querySelector('[aria-label="Unrestricted projection review"]')`;
@@ -400,14 +424,14 @@ try{
     await waitFor(`${revenueNav('manage')}.getAttribute('aria-current')==='page'`);
     await shot('revenue-manage-'+width);
     const manual=`document.querySelector('[aria-labelledby="manual-cash-heading"]')`;
-    await check(`${manual}.querySelector('h2').textContent==='Existing Cash - Counted'`,'Manual group name incorrect');
+    await check(`${manual}.querySelector('h2').textContent==='Prior-Year Funds Available'`,'Manual group name incorrect');
     await click('Add contribution',manual);
     await check(`!!${manual}.querySelector('form select option[value="received"]')&&!!${manual}.querySelector('form select option[value="expected"]')`,'Receipt status controls removed');
     await check(`${button('Refresh all dashboard sources','document')}.disabled`,'Manual edit does not block source refresh');
     await evaluate(`(()=>{const input=${manual}.querySelector('form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Fictional draft kept');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await clickNode(revenueNav('overview'));
     await check(`${unrestricted}.innerText.includes('$810,000.00')`,'Draft changed counted total');
-    await clickNode(`document.querySelector('a[href="#revenue-manage"]:not(nav a)')`);
+    await clickNode(`[...document.querySelectorAll('a[href="#revenue-manage"]:not(nav a)')].find(link=>link.checkVisibility())`);
     await check(`${manual}.querySelector('form input').value==='Fictional draft kept'`,'Navigation lost manual draft');
     await evaluate('history.back()');
     await waitFor(`${revenueNav('overview')}.getAttribute('aria-current')==='page'`);
@@ -660,7 +684,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,96,'Incomplete browser scenario suite');
+  assert.equal(results.length,99,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

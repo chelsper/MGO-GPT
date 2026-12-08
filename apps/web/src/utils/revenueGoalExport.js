@@ -1,4 +1,4 @@
-import { EXISTING_CASH_LABEL } from "./fyRevenueGoals";
+import { EXISTING_CASH_LABEL, FY_REVENUE_TITLE } from "./fyRevenueGoals";
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "./fySamePeriodGoal";
 import { samePeriodEstimates } from "./fySamePeriod";
@@ -6,6 +6,7 @@ import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenu
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
 import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
+import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 
 export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
   ? new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }) + " Eastern"
@@ -29,7 +30,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     ...(above > 0 ? [{ label: "Above goal (already counted)", cents: above }] : []),
   ];
   add("Unrestricted revenue goal", overviewRows(config.cents, goal.totalCents, goal.remainingCents, expected.totalCents, goal.aboveGoalCents), [
-    "Counted funding includes received cash, expected manual contributions, and realized operating savings. It is not all cash received.",
+    "Counted includes current funding, prior-year funds approved by Finance, and realized operating savings. It is not all cash received this year.",
   ]);
   if (goal.salary) add("Salary funding goal", overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
     salary.ready ? goal.salary.remainingCents : null, salary.projected, salary.ready ? goal.salary.aboveGoalCents : null), [
@@ -39,7 +40,13 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
-  ], ["These are alternative totals, not additional funding. Only the opportunity forecast varies. Blank opportunity scenarios use the expected installment."]);
+  ], ["Alternative totals, not additional funding. Conservative uses 80% of prior-year-based estimates and the entered conservative amounts for opportunities and prior-year funds. High-end uses high-end entries; historical estimates stay at Expected. Blank optional amounts use Expected."]);
+  for (const group of revenueScenarioBreakdown(config, goal, expected)) {
+    add(`${group.label}: counted, pledged, projected`, ["conservative", "expected", "highEnd"].flatMap(key => {
+      const scenario = group.scenarios[key], label = { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key];
+      return ["counted", "pledged", "projected"].map(category => ({ label: `${label} / ${category}`, cents: scenario[category] }));
+    }));
+  }
 
   function bridge(title, rows, counted, projected, remaining, above) {
     add(title, [], ["Already counted + specific expected funding + available prior-year estimates."], true);
@@ -91,7 +98,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
       : `Prior-year comparison period: ${window.startsOn} through ${window.endsOn}, inclusive. Its start advances daily at midnight Eastern.`] : []),
     "Missing or unverified totals are shown as Awaiting source, never as zero. This summary excludes individual pledge and opportunity lists and edit history.",
   ], true);
-  return { title: "FY Revenue Goals", period: `${config.label} | ${config.startsOn} through ${config.endsOn}`,
+  return { title: FY_REVENUE_TITLE, period: `${config.label} | ${config.startsOn} through ${config.endsOn}`,
     generatedAt: now.toISOString(), filename: `JU-${String(config.label).replace(/[^a-z0-9-]/gi, "")}-Revenue-Goals-${now.toLocaleDateString("en-CA", { timeZone: "America/New_York" })}.pdf`, blocks,
     warning: !goal.activeFiscalYear ? "Fiscal-year settings need updating. Combined totals are unavailable."
       : goal.totalCents === null || expected.totalCents === null || (goal.salary && salary.projected === null)

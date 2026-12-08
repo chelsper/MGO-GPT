@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { projectedRevenueGoal } from "./fySamePeriodGoal";
+import { projectedRevenueGoal, conservativeComparisonCents } from "./fySamePeriodGoal";
 import { opportunityProjectionScenarios } from "./opportunityScenarios";
 const period = { startsOn: "2026-07-01", endsOn: "2027-06-30" };
 const config = { ...period, cents: 650000, salaryGoal: { includeReinvestment: true } };
@@ -35,18 +35,30 @@ it("handles signed estimates without allocating a refund as received cash", () =
   const result = projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, tax: { cents: -1000 }, cash: { cents: -5000, impactCents: -5000 } });
   expect(result).toMatchObject({ salaryExpectedCents: 15000, salarySamePeriodCents: -1000, samePeriodCashCents: -5000, totalCents: 124000 });
 });
-it("replaces only the opportunity component in each scenario, including historical estimates and salary allocations", () => {
+it("recalculates conservative historical estimates and salary allocations as well as opportunities", () => {
   const original = structuredClone(goal);
   const result = projectedRevenueGoal(config, goal, pledges, { ...opportunities, conservativeTotalCents: 0, highEndTotalCents: 10000 }, comparison);
-  expect(result).toMatchObject({ totalCents: 159000, conservativeTotalCents: 156000, highEndTotalCents: 166000,
+  expect(result).toMatchObject({ totalCents: 159000, conservativeTotalCents: 147000, highEndTotalCents: 166000,
     salaryExpectedCents: 15000, samePeriodCashCents: 30000, samePeriodTaxCents: 0 });
   expect(goal).toEqual(original);
 });
 it("uses expected totals when optional scenarios are absent, also before comparison sources are configured", () => {
   for (const historical of [undefined, comparison]) {
     const result = projectedRevenueGoal(config, goal, pledges, opportunities, historical);
-    expect(result.conservativeTotalCents).toBe(result.totalCents); expect(result.highEndTotalCents).toBe(result.totalCents);
+    expect(result.conservativeTotalCents).toBe(historical ? 150000 : result.totalCents); expect(result.highEndTotalCents).toBe(result.totalCents);
   }
+});
+it("uses exactly 80%, rounds once in cents, and preserves missing versus zero", () => {
+  expect(conservativeComparisonCents(10000)).toBe(8000); expect(conservativeComparisonCents(101)).toBe(81);
+  expect(conservativeComparisonCents(0)).toBe(0); expect(conservativeComparisonCents(null)).toBeNull();
+  expect(conservativeComparisonCents(-101)).toBe(-81);
+});
+it("varies prior-year funds without changing the expected headline or original entries", () => {
+  const inputs = { ...config, fixedContributions: [{ cents: 10000, conservativeCents: 0, highEndCents: 20000 }] };
+  const before = structuredClone(inputs), result = projectedRevenueGoal(inputs, goal, pledges, opportunities, comparison);
+  expect(result).toMatchObject({ totalCents: 159000, conservativeTotalCents: 140000, highEndTotalCents: 169000,
+    countedScenarios: { conservative: 90000, expected: 100000, highEnd: 110000 } });
+  expect(inputs).toEqual(before);
 });
 it("does not show scenario totals until all required sources are ready and share the fiscal period", () => {
   for (const invalid of [null, { ...opportunities, activeFiscalYear: false }, { ...opportunities, pledgeRefreshedAt: "old" }, { ...opportunities, period: {} }])

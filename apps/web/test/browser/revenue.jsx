@@ -28,7 +28,7 @@ export function revenueFixture() {
   const base = '/api/reports/fy-revenue-goals';
   const responses = {
     '/api/reports/configurations': {canManage: false, configurations: [{key: 'fy-revenue-goals', title: 'FY Revenue Goals', canView: true}]},
-    [base]: {title: 'FY Revenue Goals', revision: 'revenue-one', canManage: true,
+    [base]: {title: 'FY Revenue Goals', revision: 'revenue-one', canManage: true, canEditGoals: true,
       source: {queryId: '31074', queryName: 'Fictional eligible gifts', projection: 'set_aside', columns: {}, confirmed: true},
       goal: {...period, cents: 650000000, salaryGoal: {cents: 85000000, fundGroup: 'impact', fundName: 'Future. Made. Impact Fund', includeReinvestment: true},
         fixedContributions: entries, manual: {revision: 'manual-one', entries, history: [], historyCount: 0}},
@@ -72,7 +72,7 @@ export function revenueFixture() {
       issue:'The linked pledge is already included in this fiscal year.',fundraisers:[]}];
   }
   if (new URLSearchParams(window.location.search).has('revenueViewer')) {
-    for (const value of Object.values(responses)) value.canManage = false;
+    for (const value of Object.values(responses)) { value.canManage = false; value.canEditGoals = false; }
   }
   window.fixture = {requests: [], ...(comparisonMode ? {setTime(value) {
     fixtureTime = RealDate.parse(value);
@@ -81,6 +81,10 @@ export function revenueFixture() {
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
     if (options.method && options.method !== 'GET') throw new Error('Revenue fixture blocks all writes and refreshes');
+    // Workbook contents are independently tested with ExcelJS; this fixture tests the browser handoff only.
+    if (url === `${base}/export`) return new Response(new Uint8Array([80,75,3,4]), { headers: {
+      'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'content-disposition': 'attachment; filename="JU-FY27-Revenue-Goals-fixture.xlsx"' } });
     if (!Object.hasOwn(responses, url)) throw new Error('Unexpected revenue fixture request');
     return Response.json(responses[url]);
   };
