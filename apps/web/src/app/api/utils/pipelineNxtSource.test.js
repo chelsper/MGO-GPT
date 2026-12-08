@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ claim: vi.fn(), read: vi.fn(), save: vi.fn(), saveNames: vi.fn(), names: vi.fn(), get: vi.fn(), connection: vi.fn(),
-  checkpoint: vi.fn(), create: vi.fn(), poll: vi.fn(), download: vi.fn() }));
+  pause: vi.fn(), checkpoint: vi.fn(), create: vi.fn(), poll: vi.fn(), download: vi.fn() }));
 vi.mock("./blackbaud", () => ({ blackbaudApiFetch: mocks.get, getValidBlackbaudConnection: mocks.connection,
   createBlackbaudQueryJob: mocks.create, getBlackbaudQueryJob: mocks.poll, downloadBlackbaudQueryResultWithMetadata: mocks.download }));
 vi.mock("./pipelineNxtSourceStore", () => ({ claimPipelineNxtSource: mocks.claim, readPipelineNxtSource: mocks.read,
-  savePipelineNxtSource: mocks.save, savePipelineNxtNames: mocks.saveNames, savedPipelineConstituentNames: mocks.names, checkpointPipelineNxtRun: mocks.checkpoint }));
+  savePipelineNxtSource: mocks.save, savePipelineNxtNames: mocks.saveNames, savedPipelineConstituentNames: mocks.names, checkpointPipelineNxtRun: mocks.checkpoint,
+  pausePipelineNxtSource: mocks.pause, PIPELINE_BACKGROUND_TURNS: 24 }));
 vi.mock("./sql", () => ({ default: vi.fn() }));
 import { advancePipelineNxtRun, finishPipelineNxtRows, normalizePipelineNxtRow, pipelineNxtStatus, refreshPipelineNxtSource, validatePipelinePage } from "./pipelineNxtSource";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
@@ -541,6 +542,17 @@ describe("pipeline source publication boundary", () => {
     mocks.save.mockResolvedValue(true);
     mocks.saveNames.mockResolvedValue(true);
     mocks.read.mockResolvedValue({ actor_id: 1, run: { status: "complete", fetched: 1 }, published_rows: [] });
+  });
+  it("persists Pause without connecting to NXT or claiming a work batch", async () => {
+    mocks.pause.mockResolvedValue(true);
+    const result = await refreshPipelineNxtSource({ actor: { id: 1 }, origin: "https://app.test", action: "pause" });
+    expect(result.accepted).toBe(true); expect(mocks.pause).toHaveBeenCalledWith(1);
+    expect(mocks.claim).not.toHaveBeenCalled(); expect(mocks.connection).not.toHaveBeenCalled(); expect(mocks.get).not.toHaveBeenCalled();
+  });
+  it("does not claim a rejected Pause succeeded", async () => {
+    mocks.pause.mockResolvedValue(false);
+    expect((await refreshPipelineNxtSource({ actor: { id: 2 }, origin: "https://app.test", action: "pause" })).accepted).toBe(false);
+    expect(mocks.get).not.toHaveBeenCalled();
   });
   it("calls NXT only with GET, the actor connection, zero retries and a bounded timeout", async () => {
     mocks.claim.mockResolvedValue({ actor_id: 1, run: null, published_rows: [] });

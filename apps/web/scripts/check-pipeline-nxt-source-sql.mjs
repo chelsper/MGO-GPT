@@ -12,9 +12,9 @@ const db = async (parts, ...values) => {
   return (await pg.query(query, values)).rows;
 };
 const code = (await readFile(new URL("../src/app/api/utils/pipelineNxtSourceStore.js", import.meta.url), "utf8"))
-  .replace(/^import sql from "\.\/sql";\n/, "").replaceAll("export async function", "async function");
-const { ensurePipelineNxtSource, readPipelineNxtSource, claimPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames, checkpointPipelineNxtRun } =
-  new Function("sql", `${code}\nreturn {ensurePipelineNxtSource,readPipelineNxtSource,claimPipelineNxtSource,savePipelineNxtSource,savePipelineNxtNames,savedPipelineConstituentNames,checkpointPipelineNxtRun};`)(db);
+  .replace(/^import sql from "\.\/sql";\n/, "").replaceAll("export async function", "async function").replaceAll("export const", "const");
+const { ensurePipelineNxtSource, readPipelineNxtSource, claimPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames, checkpointPipelineNxtRun, pausePipelineNxtSource } =
+  new Function("sql", `${code}\nreturn {ensurePipelineNxtSource,readPipelineNxtSource,claimPipelineNxtSource,savePipelineNxtSource,savePipelineNxtNames,savedPipelineConstituentNames,checkpointPipelineNxtRun,pausePipelineNxtSource};`)(db);
 const token = "01010101-0101-4101-8101-010101010101", other = "02020202-0202-4202-8202-020202020202";
 try {
   await ensurePipelineNxtSource(); await ensurePipelineNxtSource();
@@ -89,4 +89,30 @@ try {
   assert(await claimPipelineNxtSource(1, other, "continue"));
   assert.deepEqual((await readPipelineNxtSource()).run,creating);
   console.log("PASS: query submission checkpoint retains lease and report, respects cooldown/floor, and fences uncertain/expired workers");
+  const backgroundRun = { status: "running", startedAt: new Date().toISOString(), rows: [] };
+  assert(await savePipelineNxtSource(other, backgroundRun, null));
+  assert(await claimPipelineNxtSource(1, token, "background"));
+  assert.equal((await readPipelineNxtSource()).background_turns, 1);
+  assert.equal(await pausePipelineNxtSource(2), false);
+  assert(await pausePipelineNxtSource(1));
+  assert(await savePipelineNxtSource(token, backgroundRun, null));
+  assert.equal((await readPipelineNxtSource()).background_enabled, false);
+  assert.equal(await claimPipelineNxtSource(1, token, "background"), null);
+  assert(await claimPipelineNxtSource(1, token, "continue"));
+  assert(await savePipelineNxtSource(token, backgroundRun, null));
+  assert.equal(await claimPipelineNxtSource(2, other, "background"), null);
+  await pg.exec("UPDATE pipeline_nxt_source SET background_turns=24");
+  assert.equal(await claimPipelineNxtSource(1, token, "background"), null);
+  assert(await claimPipelineNxtSource(1, token, "continue"));
+  assert.equal((await readPipelineNxtSource()).background_turns, 0);
+  assert(await savePipelineNxtSource(token, { ...backgroundRun, query: { nextPollAt: "2099-01-01" } }, null));
+  assert.equal(await claimPipelineNxtSource(1, token, "background"), null);
+  assert(await claimPipelineNxtSource(1, token, "continue"));
+  assert(await savePipelineNxtSource(token, { ...backgroundRun, connectionRequired: true }, null));
+  assert.equal((await readPipelineNxtSource()).background_enabled, false);
+  assert(await claimPipelineNxtSource(1, token, "continue"));
+  assert(await savePipelineNxtSource(token, { ...backgroundRun, status: "complete" }, null));
+  assert.equal((await readPipelineNxtSource()).background_enabled, false);
+  assert.equal(await claimPipelineNxtSource(1, token, "background"), null);
+  console.log("PASS: durable owner-only Pause survives in-flight saves; bounded background turns, owner/cooldown checks and explicit resume");
 } finally { await pg.close(); }

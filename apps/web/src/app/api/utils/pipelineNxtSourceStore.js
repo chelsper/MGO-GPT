@@ -1,5 +1,7 @@
 import sql from "./sql";
 
+export const PIPELINE_BACKGROUND_TURNS = 24;
+
 export async function ensurePipelineNxtSource(db = sql) {
   await db`DO $pipeline_nxt$
     BEGIN
@@ -17,6 +19,13 @@ export async function ensurePipelineNxtSource(db = sql) {
           lease_until timestamptz,
           updated_at timestamptz NOT NULL DEFAULT NOW()
         );
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'pipeline_nxt_source'::regclass
+          AND attname = 'background_enabled' AND NOT attisdropped) THEN
+        PERFORM set_config('lock_timeout', '5s', true);
+        PERFORM pg_advisory_xact_lock(734019, 91);
+        ALTER TABLE pipeline_nxt_source ADD COLUMN IF NOT EXISTS background_enabled boolean NOT NULL DEFAULT false;
+        ALTER TABLE pipeline_nxt_source ADD COLUMN IF NOT EXISTS background_turns integer NOT NULL DEFAULT 0;
       END IF;
       IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'pipeline_nxt_source'::regclass
           AND attname = 'published_meta' AND NOT attisdropped) THEN
@@ -40,12 +49,19 @@ export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
   const [state] = await db`UPDATE pipeline_nxt_source SET lease = ${token}::uuid,
     lease_until = NOW() + INTERVAL '90 seconds',
     run = CASE WHEN ${action} IN ('start', 'restart', 'full', 'query') THEN NULL ELSE run END,
+    background_enabled = true,
+    background_turns = CASE WHEN ${action} = 'background' THEN background_turns + 1 ELSE 0 END,
     actor_id = ${actorId}::bigint, updated_at = NOW()
     WHERE id = 1 AND (lease_until IS NULL OR lease_until <= NOW())
       AND (${action} IN ('restart', 'full', 'query') OR run IS NULL OR run->>'status' = 'complete' OR actor_id = ${actorId}::bigint)
       AND (${action} <> 'start' OR run IS NULL OR run->>'status' = 'complete')
       AND (${action} NOT IN ('start', 'full', 'query') OR published_at IS NULL OR published_at <= NOW() - INTERVAL '30 seconds')
       AND (${action} <> 'continue' OR (actor_id = ${actorId}::bigint AND run IS NOT NULL AND run->>'status' <> 'complete'))
+      AND (${action} <> 'background' OR (background_enabled AND background_turns < ${PIPELINE_BACKGROUND_TURNS}
+        AND actor_id = ${actorId}::bigint AND run->>'status' IN ('running', 'paused')
+        AND COALESCE(run->>'restartRequired', 'false') <> 'true'
+        AND run->>'startedAt' IS NOT NULL AND (run->>'startedAt')::timestamptz > NOW() - INTERVAL '24 hours'
+        AND (run->'query'->>'nextPollAt' IS NULL OR (run->'query'->>'nextPollAt')::timestamptz <= NOW())))
       AND (run IS NULL OR run->>'retryAt' IS NULL OR (run->>'retryAt')::timestamptz <= NOW())
     RETURNING *`;
   return state || null;
@@ -53,6 +69,7 @@ export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
 
 export async function savePipelineNxtSource(token, run, published, db = sql, namesOnly = false) {
   const [saved] = await db`UPDATE pipeline_nxt_source SET run = ${JSON.stringify(run)}::jsonb,
+    background_enabled = background_enabled AND NOT ${run.status === 'complete' || Boolean(run.restartRequired) || Boolean(run.connectionRequired)},
     published_rows = CASE WHEN ${published !== null} THEN ${JSON.stringify(published || [])}::jsonb ELSE published_rows END,
     published_at = CASE WHEN ${published !== null && !namesOnly} THEN NOW() ELSE published_at END,
     published_meta = CASE WHEN ${published !== null && !namesOnly} THEN ${JSON.stringify(run.publicationMeta || null)}::jsonb ELSE published_meta END,
@@ -61,6 +78,20 @@ export async function savePipelineNxtSource(token, run, published, db = sql, nam
       AND (NOT ${namesOnly} OR (published_at IS NOT NULL
         AND COALESCE(published_meta, 'null'::jsonb) = ${JSON.stringify(run.publicationMeta || null)}::jsonb)) RETURNING id`;
   return Boolean(saved);
+}
+
+// Independent of the worker's JSON checkpoint so an in-flight save cannot undo Pause.
+export async function pausePipelineNxtSource(actorId, db = sql) {
+  await ensurePipelineNxtSource(db);
+  const [saved] = await db`UPDATE pipeline_nxt_source SET background_enabled = false, updated_at = NOW()
+    WHERE id = 1 AND actor_id = ${actorId}::bigint RETURNING id`;
+  return Boolean(saved);
+}
+
+export async function pipelineRefreshActor(actorId, db = sql) {
+  const [actor] = await db`SELECT id, name, email, role, active FROM users
+    WHERE id = ${actorId}::bigint AND active = TRUE LIMIT 1`;
+  return actor || null;
 }
 
 export async function savePipelineNxtNames(token, run, rows, db = sql) {

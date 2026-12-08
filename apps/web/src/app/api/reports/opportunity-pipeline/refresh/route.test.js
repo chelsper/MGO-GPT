@@ -29,7 +29,7 @@ describe("NXT pipeline refresh authorization", () => {
   it.each([{ Origin: "https://evil.test" }, { "Sec-Fetch-Site": "cross-site" }, { Origin: "" }])("rejects cross-site or missing-origin calls", async headers => {
     expect((await POST(request(undefined, headers))).status).toBe(403); expect(mocks.refresh).not.toHaveBeenCalled();
   });
-  it.each([{ action: "invalid" }, { action: "start", actorId: 2 }, { action: "query", queryId: "another" }, null])("rejects invalid/client-selected targets", async body => {
+  it.each([{ action: "invalid" }, { action: "background" }, { action: "start", actorId: 2 }, { action: "query", queryId: "another" }, null])("rejects invalid/client-selected targets", async body => {
     expect((await POST(request(body))).status).toBe(400); expect(mocks.refresh).not.toHaveBeenCalled();
   });
   it.each(["admin", "advancement_services"])("uses the signed-in %s actor, never the acting workspace", async role => {
@@ -43,7 +43,7 @@ describe("NXT pipeline refresh authorization", () => {
     mocks.refresh.mockRejectedValue(new Error("credential details"));
     const response = await POST(request()); expect(response.status).toBe(503); expect(await response.text()).not.toContain("credential"); log.mockRestore();
   });
-  it.each(["full", "query"])("allows an explicit %s check only through the same authorized route", async action => {
+  it.each(["full", "query", "pause"])("allows an explicit %s check only through the same authorized route", async action => {
     expect((await POST(request({ action }))).status).toBe(200);
     expect(mocks.refresh).toHaveBeenCalledWith({ actor: { id: 1, role: "admin", active: true }, origin: "https://app.test", action });
     mocks.refresh.mockClear(); mocks.user.mockResolvedValue({ id: 2, role: "mgo", active: true });

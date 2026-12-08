@@ -136,6 +136,14 @@ try{
     await waitFor(`document.body.innerText.includes('Fictional saved opportunity')`);
     await check(`!${button('Refresh from NXT','document')}&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only viewer may not start NXT refresh');
     await finish('pipeline viewer remains read-only',width);
+    await call('Page.navigate',{url:origin+'/?pipeline=1&pipelineBackground=1'});
+    await waitFor(`!!${button('Pause background refresh','document')}`);
+    await check(`document.body.innerText.includes('Refresh will continue in the background')&&window.fixture.requests.every(r=>!r.body)`,'Opening background status started a new scan');
+    await click('Pause background refresh','document');
+    await waitFor(`!${button('Pause background refresh','document')}`);
+    await check(`JSON.stringify(window.fixture.requests.filter(r=>r.body).map(r=>r.body.action))==='["pause"]'&&document.body.innerText.includes('Fictional saved opportunity')`,'Pause changed saved data or started a scan');
+    await click('Resume NXT refresh','document');await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await finish('pipeline reopened background work pauses durably and resumes',width);
     await call('Page.navigate',{url:origin+'/?pipeline=1&pipelineMissingStatus=1'});
     await waitFor(`!!${button('Refresh from NXT','document')}`);
     await click('Refresh from NXT','document');
@@ -652,7 +660,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,93,'Incomplete browser scenario suite');
+  assert.equal(results.length,95,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
