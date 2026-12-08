@@ -423,9 +423,12 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     });
   });
   it("persists optional contact mappings with existing settings concurrency and manager access checks",async()=>{
-    const extended={...state,snapshot:{...snapshot,headers:[...snapshot.headers,"Home phone","Preferred email"],tableRows:snapshot.tableRows.map(row=>[...row,"904-555-0100","avery@example.test"])}};
+    const extended={...state,snapshot:{...snapshot,headers:[...snapshot.headers,"Home phone","Preferred email","Business Phone 1 Phone Number","Business Email 1 Phone Number"],tableRows:snapshot.tableRows.map(row=>[...row,"904-555-0100","avery@example.test","904-555-0102","work@example.test"])}};
     await execute(`UPDATE report_snapshots_cache SET payload=${literal(JSON.stringify(extended.snapshot))}::jsonb WHERE report_key='fixture-snapshot'`);
-    const body={settings:{...settings,alternatePhoneColumn:"Home phone",emailColumn:"Preferred email"},settingsVersion:0};
+    const body={settings:{...settings,alternatePhoneColumn:"Home phone",emailColumn:"Preferred email",additionalContacts:[
+      {column:"Business Phone 1 Phone Number",type:"phone",label:"Business phone"},
+      {column:"Business Email 1 Phone Number",type:"email",label:"Business email"},
+    ]},settingsVersion:0};
     await expect(store.settings(caller,extended,body)).rejects.toThrow();
     await store.settings(manager,extended,body);
     expect((await store.read(caller,extended)).settings).toEqual(body.settings);

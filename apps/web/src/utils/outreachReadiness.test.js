@@ -53,6 +53,14 @@ describe("saved outreach setup checklist", () => {
 });
 
 describe("saved phone coverage", () => {
+  it("counts business-only phone coverage but not an email field named Phone Number", () => {
+    const data={...snapshot,headers:[...snapshot.headers,"Business Phone 1 Phone Number","Business Email 1 Phone Number"],
+      tableRows:snapshot.tableRows.map(row=>[...row,row[0]==="456"?"904-555-0101":"","work@example.test"])};
+    const additionalContacts=[{column:"Business Phone 1 Phone Number",type:"phone",label:"Business phone"},
+      {column:"Business Email 1 Phone Number",type:"email",label:"Business email"}];
+    expect(outreachPhoneCoverage(report,data,{...saved.settings,additionalContacts})).toMatchObject({withPhone:2,missingPhone:0,withAdditionalOnly:1});
+    expect(outreachPhoneCoverage(report,data,{...saved.settings,additionalContacts:additionalContacts.slice(1)})).toMatchObject({withPhone:1,missingPhone:1});
+  });
   const data = {...snapshot, headers:[...snapshot.headers,"Home phone"],
     tableRows:snapshot.tableRows.map(row=>[...row, row[0] === "456" ? "904-555-0100" : ""])};
   const mapped = {...saved.settings,alternatePhoneColumn:"Home phone"};

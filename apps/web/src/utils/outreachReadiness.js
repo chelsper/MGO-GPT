@@ -1,19 +1,25 @@
 import { projectIdentity, projectProspectRows } from "./projectProspecting";
 import { validActionDate } from "./actionEntryOptions";
+import { outreachContactMappings } from "./outreachContacts";
 
 function phoneCoverage(people, headers, settings = {}) {
   const mapped = (key) => !!settings[key] && headers.filter(h => h === settings[key]).length === 1;
   const primaryMapped = mapped("phoneColumn"), alternateMapped = mapped("alternatePhoneColumn");
-  let withPrimary = 0, withAlternateOnly = 0;
+  const additional = outreachContactMappings(settings).filter(contact => contact.type === "phone" &&
+    contact.column !== settings.phoneColumn && contact.column !== settings.alternatePhoneColumn &&
+    headers.filter(h => h === contact.column).length === 1);
+  let withPrimary = 0, withAlternateOnly = 0, withAdditionalOnly = 0;
   for (const person of people) {
     const primary = primaryMapped && person.values[headers.indexOf(settings.phoneColumn)]?.length > 0;
     const alternate = alternateMapped && person.values[headers.indexOf(settings.alternatePhoneColumn)]?.length > 0;
     if (primary) withPrimary++;
     else if (alternate) withAlternateOnly++;
+    else if (additional.some(contact => person.values[headers.indexOf(contact.column)]?.length > 0)) withAdditionalOnly++;
   }
-  const withPhone = withPrimary + withAlternateOnly;
+  const withPhone = withPrimary + withAlternateOnly + withAdditionalOnly;
   return { total: people.length, withPrimary, withAlternateOnly, withPhone,
-    missingPhone: people.length - withPhone, primaryMapped, alternateMapped };
+    missingPhone: people.length - withPhone, primaryMapped, alternateMapped,
+    withAdditionalOnly, additionalMapped: additional.length > 0 };
 }
 
 export function outreachPhoneCoverage(report, snapshot, settings) {
@@ -31,7 +37,7 @@ export function outreachSetupChecks(report, snapshot, saved) {
   const people = identity.error ? [] : projectProspectRows(snapshot, identity).filter(p => p.id);
   const missing = (key) => people.filter(p => !p.values[headers.indexOf(settings[key])]?.length).length;
   const phones = phoneCoverage(people, headers, settings);
-  const hasPhoneMapping = phones.primaryMapped || phones.alternateMapped;
+  const hasPhoneMapping = phones.primaryMapped || phones.alternateMapped || phones.additionalMapped;
   const hasInstructions = typeof settings.instructions === "string" && !!settings.instructions.trim();
   const checks = [
     { key: "source", label: "Saved list", state: snapshot?.generatedAt ? "ready" : "needed",

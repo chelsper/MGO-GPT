@@ -6,7 +6,7 @@ export function OutreachPhoneSummary({ person, canCall = false }) {
   const phones = outreachContactRows(person).filter(contact => contact.type === "phone");
   return <p>{phones.length ? phones.map((contact, index) => <span key={`${contact.key}:${contact.value}`}>
     {index > 0 && " / "}
-    {contact.label === "Alternate phone" && "Alternate phone: "}
+    {contact.label !== "Phone" && `${contact.label}: `}
     {canCall && contact.href
       ? <a className={styles.phoneLink} href={contact.href} aria-label={`Call ${contact.value}`}>{contact.value}</a>
       : contact.value}

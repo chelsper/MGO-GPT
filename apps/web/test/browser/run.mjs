@@ -322,6 +322,19 @@ try{
   await check(`![...document.querySelectorAll('button')].some(b=>b.checkVisibility()&&/^(Add |Edit |Archive|Restore|Manage |Refresh )/.test(b.textContent.trim()))&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only review exposed writes or refreshes');
   await finish('revenue-shared-viewer-navigation',390);
   for(const width of [1280,390]){
+    for(const preview of [false,true]){
+      await load(width,'contact_types',preview);
+      const contacts=`${first}.querySelector('[aria-label="Saved contact details"]')`;
+      await waitFor(`!!${contacts}`);
+      for(const text of ['Home phone','Business phone','Primary email','Business email','904-555-0102','work@example.test'])
+        await check(`${contacts}.innerText.includes(${JSON.stringify(text)})`,`Missing typed contact: ${text}`);
+      await check(`${contacts}.querySelectorAll('a[href^="tel:"]').length===${preview?0:3}`,'Wrong dialing controls for contact types');
+      await check(`!${contacts}.querySelector('a[href^="mailto:"]')`,'Contact display must not send email');
+      await evaluate(`${contacts}.scrollIntoView({block:'center'})`);
+      await check(`document.documentElement.scrollWidth<=innerWidth`,'Typed contact rows overflow');
+      assert.deepEqual(await ops(),[],'Reading contact types triggered a write or lookup');
+    }
+    await finish('labeled-phone-and-email-types-with-readonly-preview',width);
     await load(width);await evaluate(`${first}.scrollIntoView({block:'start'})`);
     await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
     for(const text of ['Fictional Business','$1,000,000.00','Lunch to discuss scholarship plans','3 active pledges','Confirm January scholarship payments.'])await check(`${first}.innerText.includes(${JSON.stringify(text)})`,`Missing detail ${text}`);
@@ -525,7 +538,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,75,'Incomplete browser scenario suite');
+  assert.equal(results.length,77,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

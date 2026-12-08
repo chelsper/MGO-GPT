@@ -69,6 +69,22 @@ function completeForm() {
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
 }
 describe("project outreach pilot UI", () => {
+  it("saves additional labeled contact fields only after an explicit valid setup save", async () => {
+    state.canManage=true;
+    const extended={...snapshot,headers:[...snapshot.headers,"Business Phone 1 Phone Number"]};
+    render(<Panel report={report} snapshot={extended}/>);
+    fireEvent.click(await screen.findByText("Outreach setup",{exact:true}));
+    fireEvent.click(screen.getByText("Additional contact details (optional)"));
+    fireEvent.click(screen.getByRole("button",{name:"Add phone or email field"}));
+    expect(screen.getByRole("button",{name:"Save outreach setup"})).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Contact column 1"),{target:{value:"Business Phone 1 Phone Number"}});
+    fireEvent.change(screen.getByLabelText("Contact label 1"),{target:{value:"Business phone"}});
+    expect(requests).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button",{name:"Save outreach setup"}));
+    await waitFor(()=>expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({operation:"settings",settings:{additionalContacts:[
+      {column:"Business Phone 1 Phone Number",type:"phone",label:"Business phone"}]}});
+  });
   it("lets managers explicitly map optional contacts and saves no contact values to NXT", async () => {
     state.canManage=true;
     const extended={...snapshot,headers:[...snapshot.headers,"Home phone","Preferred email"],tableRows:snapshot.tableRows.map(row=>[...row,"904-555-0100","avery@example.test"])};

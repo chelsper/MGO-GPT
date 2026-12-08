@@ -27,6 +27,16 @@ if(scenario==='history'){
 if(scenario==='many')state.tasks=Array.from({length:26},(_,i)=>({...state.tasks[0],id:`task-${i}`,constituentId:String(1000+i),name:i===0?'Fictional Avery':`Fictional Person ${i}`,events:[],dueDate:i===25?'2026-11-01':'2026-12-31'}));
 const extended={...snapshot,headers:[...snapshot.headers,'Last Gift Amount','Last Gift Date','Last Action Date','Last Action Summary'],
   tableRows:state.tasks.map(task=>[task.constituentId,task.name,'555-0100','','1500','11/1/2026','11/20/2026','Fictional query action'])};
+if(scenario==='contact_types'){
+  state.settings.additionalContacts=[
+    {column:'Business Phone 1 Phone Number',type:'phone',label:'Business phone'},
+    {column:'Business Email 1 Phone Number',type:'email',label:'Business email'},
+  ];
+  state.settings.alternatePhoneColumn='Home Phone 1 Phone Number';
+  state.settings.emailColumn='Primary Email 1 Phone Number';
+  extended.headers.push('Home Phone 1 Phone Number','Business Phone 1 Phone Number','Primary Email 1 Phone Number','Business Email 1 Phone Number');
+  extended.tableRows=extended.tableRows.map(row=>[...row,'904-555-0101','904-555-0102','avery@example.test','work@example.test']);
+}
 const action={id:'909',constituentId:'123',actionDate:'2026-11-19',completedDate:'2026-11-20',category:'Phone Call',type:'Solicitation',summary:'Fictional recorded call',description:'Existing fictional NXT notes'};
 window.fixture={state,requests:[],denied:false};
 window.fetch=async(url,options={})=>{
