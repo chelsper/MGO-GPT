@@ -3,6 +3,7 @@ import { EXISTING_CASH_LABEL, revenueMoney } from "@/utils/fyRevenueGoals";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { contributionReceiptStatus, manualContributionTotals, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import styles from "./revenue.module.css";
+import { revenueReviewTarget } from "@/utils/revenueAttention";
 
 const API = "/api/reports/fy-revenue-goals/manual-cash";
 const blank = () => ({ key: null, label: "", amount: "", status: "", receivedDate: "", expectedDate: "", reason: "", confirmed: false });
@@ -36,7 +37,7 @@ export default function ManualCashPanel({ config, canManage: permission, managem
       else setNotice("Saved entries reloaded. Your unsaved form is still here; check it before saving.");
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  const rows = entries => entries.map(item => <tr key={item.key}><th scope="row">{item.label}<small>{item.origin === "initial" ? "Original goal contribution" : "Added manually"}</small></th>
+  const rows = entries => entries.map(item => <tr key={item.key} id={!item.archived ? revenueReviewTarget("cash", item.key) : undefined}><th scope="row">{item.label}<small>{item.origin === "initial" ? "Original goal contribution" : "Added manually"}</small></th>
     <td><span className={styles.receiptBadge} data-status={contributionReceiptStatus(item)}>{RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)]}</span></td>
     <td>{contributionReceiptStatus(item) === "expected" ? (item.expectedDate ? installmentDateLabel(item.expectedDate) : "Date not yet known")
       : item.receivedDate ? <>{installmentDateLabel(item.receivedDate)}{contributionReceiptStatus(item) === "unclassified" && <small>Previously saved date; receipt needs review</small>}</> : "No date recorded"}</td><td>{revenueMoney(item.cents)}</td>

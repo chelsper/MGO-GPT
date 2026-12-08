@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { revenueSourceChange } from "@/utils/revenueSourceChange";
 import sql from "./sql";
 import { decodeResult, visitResultCsv } from "./dashboardQueryResults";
 import { centsFromText, inspectRevenueQuery, publishRevenueState, readRevenueState, REVENUE_LIMITS } from "./fyRevenueGoals";
@@ -73,7 +74,12 @@ export function verifyBudgetPledge(candidate, gift, response) {
   }));
 }
 
-const save = (previous, changes, user, db) => publishRevenueState(previous.revision, { ...previous, ...changes, revision: randomUUID(), updatedBy: user.id }, db, BUDGET_PLEDGE_CACHE_KEY);
+const save = (previous, changes, user, db) => {
+  const next = { ...previous, ...changes, revision: randomUUID(), updatedBy: user.id };
+  if (changes.snapshot) next.lastRefreshChange = revenueSourceChange(previous, next,
+    publicBudgetPledgeState(previous).snapshot?.countableCents, publicBudgetPledgeState(next).snapshot?.countableCents);
+  return publishRevenueState(previous.revision, next, db, BUDGET_PLEDGE_CACHE_KEY);
+};
 function completedSnapshot(job, now) {
   const rows = job.rows.filter(row => row.outstandingCents > 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   return { period: job.period, outstandingCents: safeCents(rows.reduce((sum, row) => sum + BigInt(row.outstandingCents), 0n)),
@@ -180,6 +186,12 @@ export function publicBudgetPledgeState(state, { page = 1, search = "" } = {}) {
       fund.cents += BigInt(row.countableCents); funds.set(key, fund);
     }
     snapshot.fundTotals = [...funds.values()].map(({ fundName, cents }) => ({ fundName, countableCents: safeCents(cents) }));
+    const months = new Map();
+    for (const row of rows) {
+      const month = row.dueDate.slice(0, 7);
+      months.set(month, (months.get(month) || 0n) + BigInt(row.countableCents));
+    }
+    snapshot.monthlyTotals = [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, cents]) => ({ month, countableCents: safeCents(cents) }));
     snapshot.adjustedCount = rows.filter(row => row.adjustment).length;
     snapshot.adjustmentsNeedingReview = rows.filter(row => row.adjustment?.needsReview).length;
   }
@@ -187,6 +199,7 @@ export function publicBudgetPledgeState(state, { page = 1, search = "" } = {}) {
   const matches = term ? rows.filter(row => `${row.name} ${row.fundName} ${row.giftId} ${row.dueDate}`.toLocaleLowerCase("en-US").includes(term)) : rows;
   const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE)), currentPage = Math.min(page, pages);
   return { revision: state.revision, source: state.source, snapshot: state.snapshot ? snapshot : null,
+    ...(state.lastRefreshChange ? { lastRefreshChange: state.lastRefreshChange } : {}),
     rows: matches.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), page: currentPage, pages, matchedCount: matches.length,
     job: state.job ? { status: state.job.status, completed: state.job.cursor, total: state.job.pledges.length,
       error: state.job.error, resumeAfter: state.job.resumeAfter, source: state.job.source, startedAt: state.job.startedAt } : null };

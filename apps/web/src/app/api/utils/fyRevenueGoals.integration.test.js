@@ -115,6 +115,10 @@ suite("FY revenue snapshot compare-and-swap in isolated PostgreSQL", () => {
     const result = await savePledgeAdjustment(args);
     expect((await readBudgetPledgeState(db)).adjustmentHistory).toHaveLength(1);
     expect(publicBudgetPledgeState(result).snapshot).toMatchObject({ outstandingCents: 15000, countableCents: 12500 });
+    expect(publicBudgetPledgeState(result, { search: "Foundation" }).snapshot.monthlyTotals).toEqual([
+      { month: "2026-12", countableCents: 2500 }, { month: "2027-01", countableCents: 10000 },
+    ]);
+    expect(result.lastRefreshChange).toEqual(before.lastRefreshChange);
     await expect(savePledgeAdjustment(args)).rejects.toMatchObject({ status: 409 });
     expect(await readRevenueState(db)).toEqual(revenueBefore); expect(await readBudgetCashState(db)).toEqual(cashBefore);
   });

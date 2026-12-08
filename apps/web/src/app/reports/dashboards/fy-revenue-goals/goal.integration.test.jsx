@@ -35,6 +35,67 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async url => json(url === PLEDGE_API ? initialPledges : url === CASH_API ? initialCash : initialRevenue)));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+function attentionRevenue(canManage = true) {
+  const entries = initialRevenue.goal.fixedContributions.map((item, index) => ({ ...item,
+    status: index ? "received" : "expected", expectedDate: index ? null : "2026-10-18" }));
+  return { ...initialRevenue, canManage, goal: { ...initialRevenue.goal,
+    fixedContributions: entries, manual: { revision: "manual-one", entries, history: [], historyCount: 0 } } };
+}
+it("takes an attention item to its editable row without writes, refetching, or discarding a draft", async () => {
+  const revenue = attentionRevenue(), entry = revenue.goal.manual.entries[0];
+  fetch.mockImplementation(async url => json(url === PLEDGE_API ? initialPledges : url === CASH_API ? initialCash : revenue));
+  render(<Page />);
+  const attention = within(await screen.findByRole("region", { name: "Needs attention" }));
+  fireEvent.click(await attention.findByRole("link", { name: `Review ${entry.label}` }));
+  const row = screen.getByRole("row", { name: new RegExp(entry.label) });
+  await waitFor(() => expect(row).toHaveFocus());
+  expect(screen.getByRole("link", { name: "Manage Entries", current: "page" })).toBeVisible();
+  fireEvent.click(within(row).getByRole("button", { name: `Edit ${entry.label}` }));
+  fireEvent.change(screen.getByLabelText("Description or receipt reference"), { target: { value: "Unsaved review draft" } });
+  show("Overview");
+  expect(goal().getByText("$3,530,000.00")).toBeVisible();
+  fireEvent.click(attention.getByRole("link", { name: `Review ${entry.label}` }));
+  expect(screen.getByLabelText("Description or receipt reference")).toHaveValue("Unsaved review draft");
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
+});
+it("keeps attention links read-only for shared viewers and opens pledge review details", async () => {
+  const revenue = attentionRevenue(false), entry = revenue.goal.manual.entries[0];
+  const pledges = { ...initialPledges, canManage: false, snapshot: { ...initialPledges.snapshot, adjustmentsNeedingReview: 4 } };
+  fetch.mockImplementation(async url => json(url === PLEDGE_API ? pledges : url === CASH_API ? { ...initialCash, canManage: false } : revenue));
+  render(<Page />);
+  const attention = within(await screen.findByRole("region", { name: "Needs attention" }));
+  fireEvent.click(await attention.findByRole("link", { name: `Review ${entry.label}` }));
+  await waitFor(() => expect(screen.getByRole("row", { name: new RegExp(entry.label) })).toHaveFocus());
+  expect(screen.getByRole("link", { name: "Funding Details", current: "page" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Manage Entries" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit", exact: true })).toBeNull();
+  show("Overview"); fireEvent.click(attention.getByRole("link", { name: "Review 4 pledge adjustments need review" }));
+  await waitFor(() => expect(document.getElementById("revenue-pledge-adjustments")).toHaveFocus());
+  expect(document.getElementById("revenue-pledge-adjustments")).toHaveAttribute("open");
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+it("removes a resolved attention item after saving its status without changing counted funding", async () => {
+  const revenue = attentionRevenue(), entry = revenue.goal.manual.entries[0];
+  fetch.mockImplementation(async url => json(url === PLEDGE_API ? initialPledges : url === CASH_API ? initialCash : revenue));
+  render(<Page />);
+  const attention = within(await screen.findByRole("region", { name: "Needs attention" }));
+  fireEvent.click(await attention.findByRole("link", { name: `Review ${entry.label}` }));
+  fireEvent.click(within(screen.getByRole("row", { name: new RegExp(entry.label) })).getByRole("button", { name: `Edit ${entry.label}` }));
+  fireEvent.change(screen.getByLabelText("Receipt status"), { target: { value: "received" } });
+  fireEvent.change(screen.getByLabelText("Receipt date"), { target: { value: "2026-10-19" } });
+  fireEvent.change(screen.getByLabelText("Reason or source note"), { target: { value: "Receipt confirmed" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  const entries = revenue.goal.manual.entries.map(item => ({ ...item, status: "received" }));
+  fetch.mockResolvedValueOnce(json({ goal: { ...revenue.goal, fixedContributions: entries,
+    manual: { ...revenue.goal.manual, revision: "manual-two", entries } } }));
+  fireEvent.click(screen.getByRole("button", { name: "Save contribution" }));
+  show("Overview");
+  await waitFor(() => expect(attention.queryByRole("link", { name: `Review ${entry.label}` })).toBeNull());
+  expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,530,000.00");
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch.mock.calls[3][0]).toBe(`${API}/manual-cash`);
+});
 it("saves and archives operating savings with immediate goal and bar updates and no NXT refresh", async () => {
   render(<Page />); await waitFor(() => expect(goal().getByText("$3,530,000.00")).toBeVisible());
   show("Manage Entries");
@@ -53,7 +114,7 @@ it("saves and archives operating savings with immediate goal and bar updates and
   fireEvent.click(screen.getByRole("button", { name: "Save savings" }));
   show("Overview");
   await waitFor(() => expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,531,000.00"));
-  expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled());
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,631,000.00");
   expect(goal().getByRole("progressbar")).toHaveTextContent("");
   expect(goal().getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("Realized operating savings: $1,000.00"));

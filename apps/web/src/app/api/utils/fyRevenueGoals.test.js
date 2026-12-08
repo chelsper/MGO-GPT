@@ -69,6 +69,7 @@ describe("atomic revenue refresh", () => {
     expect(state.snapshot).toMatchObject({ receivedCents: 10000, projectedCents: 9000, giftCount: 1 });
     expect(state.source).toEqual(source);
     expect(state).not.toHaveProperty("gifts");
+    expect(state.lastRefreshChange).toMatchObject({ beforeCents: null, afterCents: 1000, deltaCents: null });
     expect(f.transport.metadata).toHaveBeenCalledTimes(2);
     expect(f.db).toHaveBeenCalledTimes(2);
   });

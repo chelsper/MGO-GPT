@@ -7,9 +7,10 @@ import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
 
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
+  const attentionMode = new URLSearchParams(window.location.search).has('attention');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
-  if (comparisonMode) {
+  if (comparisonMode || attentionMode) {
     window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [fixtureTime])); } static now() { return fixtureTime; } };
   }
   // No live configuration or donor records are used by this browser fixture.
@@ -44,6 +45,11 @@ export function revenueFixture() {
       conservativeTotalCents: 0, highEndTotalCents: 10000000,
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
+  responses[`${base}/budget-pledges`].snapshot.monthlyTotals = [{month:`${year}-01`,countableCents:30000000}];
+  if (new URLSearchParams(window.location.search).has('insights')) {
+    entries[1].expectedDate = '2027-01-15'; savingsEntries[1].date = '2027-02-01';
+    responses[base].lastRefreshChange = {from:'2026-11-24T12:00:00Z',to:refreshedAt,beforeCents:8000000,afterCents:10000000,deltaCents:2000000};
+  }
   if (comparisonMode) {
     const snapshot = {period: {startsOn:'2025-07-01',endsOn:'2026-06-30'},coverageStartsOn:'2025-07-01',refreshedAt};
     const states = {
@@ -55,6 +61,15 @@ export function revenueFixture() {
     };
     responses[base].samePeriod = states;
     responses[`${base}/same-period/tax`] = states.tax; responses[`${base}/same-period/cash`] = states.cash;
+  }
+  if (attentionMode) {
+    entries[1].expectedDate = '2026-12-01';
+    savingsEntries[1].date = '2026-12-02';
+    responses[`${base}/budget-cash`].snapshot.refreshedAt = '2026-11-01T12:00:00Z';
+    responses[`${base}/budget-pledges`].snapshot.adjustmentsNeedingReview = 2;
+    responses[`${base}/opportunity-installments`].forecast.entries = [{nxtOpportunityId:'901',opportunityId:'nxt:901',
+      title:'Fictional forecast review',constituentName:'Fictional donor',cents:7000000,countedCents:0,include:true,
+      issue:'The linked pledge is already included in this fiscal year.',fundraisers:[]}];
   }
   if (new URLSearchParams(window.location.search).has('revenueViewer')) {
     for (const value of Object.values(responses)) value.canManage = false;

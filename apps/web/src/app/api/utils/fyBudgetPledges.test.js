@@ -69,6 +69,20 @@ function fixture(state) {
   return { db, transport, input: source, revision: saved.revision, user: { id: 3 }, now, saved: () => saved };
 }
 describe("resumable installment balances", () => {
+  it("keeps the last comparison through pauses and records a new aggregate only on completion", async () => {
+    const priorChange = { from: "2026-10-17T15:00:00Z", to: "2026-10-18T15:00:00Z", beforeCents: 9000, afterCents: 8000, deltaCents: -1000 };
+    const f = fixture({ revision: "before", source, lastRefreshChange: priorChange,
+      snapshot: { period, refreshedAt: "2026-10-18T15:00:00Z", outstandingCents: 8000,
+        rows: [{ key: "old", name: "Private donor", fundName: "Fund", dueDate: "2026-12-01", outstandingCents: 8000 }] } });
+    const pending = await startBudgetPledgeRefresh(f);
+    expect(pending.lastRefreshChange).toEqual(priorChange);
+    f.transport.pledge.mockRejectedValueOnce({ httpStatus: 429, retryAfterMs: 60000 });
+    const paused = await continueBudgetPledgeRefresh({ ...f, revision: pending.revision });
+    expect(paused.lastRefreshChange).toEqual(priorChange);
+    const completed = await continueBudgetPledgeRefresh({ ...f, revision: paused.revision, now: new Date("2026-10-19T15:02:00Z") });
+    expect(completed.lastRefreshChange).toMatchObject({ beforeCents: 8000, afterCents: 4000, deltaCents: -4000 });
+    expect(JSON.stringify(completed.lastRefreshChange)).not.toContain("Private donor");
+  });
   it("leaves the published source and totals intact until all balances pass, then replaces everything atomically", async () => {
     const f = fixture(), pending = await startBudgetPledgeRefresh(f);
     expect(pending.snapshot.outstandingCents).toBe(99); expect(pending.source.queryId).toBe("old");
@@ -141,6 +155,8 @@ it("paginates private saved rows without returning provisional donors, audit IDs
   expect(page.job).not.toHaveProperty("pledges"); expect(page.snapshot).not.toHaveProperty("rows");
   const filtered = publicBudgetPledgeState(state, { page: 500, search: "find me" });
   expect(filtered).toMatchObject({ page: 1, matchedCount: 1, snapshot: { outstandingCents: 1000 } });
+  expect(page.snapshot.monthlyTotals).toEqual([{ month: "2026-12", countableCents: 1000 }]);
+  expect(filtered.snapshot.monthlyTotals).toEqual(page.snapshot.monthlyTotals);
 });
 it("projects expected receipts separately, respecting missing data, fiscal scope, overflow, and surplus", () => {
   const config = { ...period, cents: 10000 }, cash = { activeFiscalYear: true, totalCents: 5000 };

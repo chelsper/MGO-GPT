@@ -130,3 +130,30 @@
 .pdfExport button { border: 1px solid #bad4ce; border-radius: .65rem; background: white; color: #0e5c4d; padding: .7rem 1rem; font: inherit; font-weight: 700; min-height: 44px; }
 .pdfExport button:disabled { opacity: .55; cursor: not-allowed; }
 .pdfExport button:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.attention { margin: 24px 0; padding: 20px; border: 1px solid #d9d9c4; border-radius: 14px; background: linear-gradient(120deg, #faf8ed, #fff); }
+.attention, .insights details { scroll-margin-top: 100px; }
+.insights { display: grid; gap: 16px; margin: 24px 0; }
+.insights > details { border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: #fff; }
+.insights summary { font-size: 20px; font-weight: 750; cursor: pointer; min-height: 44px; }
+.insights p { font-size: 14px; color: var(--muted); }
+.insightGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.insightGrid article { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #f6faf8; }
+.insightGrid h3 { margin-top: 0; font-size: 17px; }
+.insightGrid dl > div { display: flex; justify-content: space-between; gap: 16px; margin: 12px 0; }
+.insightGrid dt { overflow-wrap: anywhere; }
+.insightGrid dd { margin: 0; font-weight: 700; text-align: right; }
+.insightGrid a { text-underline-offset: 3px; }
+.monthTotals { border-top: 1px solid var(--line); padding-top: 8px; }
+.attention header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.attention h2 { font-size: 20px; margin: 0; }
+.attention p { color: var(--muted); font-size: 14px; margin: 6px 0; }
+.attentionCount { border: 1px solid #d6c891; border-radius: 50%; padding: 8px 12px; font-weight: 750; }
+.attentionList { list-style: none; padding: 0; margin: 16px 0; }
+.attentionList li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.attentionList li > div { min-width: 0; }
+.attentionList h3 { margin: 4px 0; font-size: 16px; overflow-wrap: anywhere; }
+.attentionList a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border: 1px solid #c9d9ce; background: #fff; border-radius: 8px; white-space: nowrap; }
+.attentionGroup { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #786132; }
+.attention p.attentionAmount { font-weight: 700; color: var(--ink); }
+.page tr[id]:focus, .page aside[id]:focus { outline: 2px solid #16878a; outline-offset: -2px; }
+@media (max-width: 600px) { .attentionList li { align-items: stretch; flex-direction: column; gap: 8px; } .attentionList a { align-self: flex-start; } }
