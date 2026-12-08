@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ claim: vi.fn(), read: vi.fn(), save: vi.fn(), saveNames: vi.fn(), names: vi.fn(), get: vi.fn(), connection: vi.fn() }));
-vi.mock("./blackbaud", () => ({ blackbaudApiFetch: mocks.get, getValidBlackbaudConnection: mocks.connection }));
+const mocks = vi.hoisted(() => ({ claim: vi.fn(), read: vi.fn(), save: vi.fn(), saveNames: vi.fn(), names: vi.fn(), get: vi.fn(), connection: vi.fn(),
+  checkpoint: vi.fn(), create: vi.fn(), poll: vi.fn(), download: vi.fn() }));
+vi.mock("./blackbaud", () => ({ blackbaudApiFetch: mocks.get, getValidBlackbaudConnection: mocks.connection,
+  createBlackbaudQueryJob: mocks.create, getBlackbaudQueryJob: mocks.poll, downloadBlackbaudQueryResultWithMetadata: mocks.download }));
 vi.mock("./pipelineNxtSourceStore", () => ({ claimPipelineNxtSource: mocks.claim, readPipelineNxtSource: mocks.read,
-  savePipelineNxtSource: mocks.save, savePipelineNxtNames: mocks.saveNames, savedPipelineConstituentNames: mocks.names }));
+  savePipelineNxtSource: mocks.save, savePipelineNxtNames: mocks.saveNames, savedPipelineConstituentNames: mocks.names, checkpointPipelineNxtRun: mocks.checkpoint }));
 vi.mock("./sql", () => ({ default: vi.fn() }));
 import { advancePipelineNxtRun, finishPipelineNxtRows, normalizePipelineNxtRow, pipelineNxtStatus, refreshPipelineNxtSource, validatePipelinePage } from "./pipelineNxtSource";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
@@ -366,6 +368,74 @@ describe("long-lived donor names and separate name enrichment", () => {
   });
 });
 
+describe("query-assisted opportunity scope", () => {
+  const targeted = ids => ({ ...plan(baseline(), { action: "query" }), phase: "list", queryConstituentIds: ids,
+    queryBatch: 0, queryConstituentCount: ids.length });
+  it("does not advance the global checkpoint after a targeted refresh", () => {
+    const run = plan(baseline(), { action: "query" });
+    expect(run).toMatchObject({ mode: "query", phase: "query", queryId: "-695249", query: { stage: "metadata" } });
+    expect(pipelinePublicationMeta(run)).toEqual({ ...metadata, scope: "query", queryId: "-695249", queryCheckedAt: run.startedAt,
+      globalPublishedAt: baseline().published_at });
+    const next = plan(baseline({ published_meta: pipelinePublicationMeta(run) }));
+    expect(next.since).toBe("2026-12-05T12:00:00.000Z");
+    expect(pipelinePublicationMeta(plan(baseline(), { action: "query", actorId: 2 }))).toMatchObject({ watermark: null, fullCheckedAt: null });
+    const again = plan(baseline({ published_meta: pipelinePublicationMeta(run), published_at: "2026-12-07T12:00:00Z" }), { action: "query" });
+    expect(pipelinePublicationMeta(again).globalPublishedAt).toBe(baseline().published_at);
+  });
+  it("uses bounded native filters and reads all opportunities, not the query's three slots", async () => {
+    const ids = Array.from({ length: 51 }, (_, i) => String(i + 100));
+    const run = targeted(ids);
+    const get = vi.fn().mockImplementation(async (_path, params) => params.constituent_id === "150" ? page([remote("99", { constituent_id: "150" })])
+      : params.offset === 0 ? { count: 4, value: [remote("1"), remote("2")] } : { count: 4, value: [remote("3"), remote("4")] });
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(run).toMatchObject({ phase: "names", opportunitiesReady: true, queryBatch: 1 });
+    expect(run.rows).toHaveLength(5);
+    expect(get.mock.calls.map(([, params]) => [params.constituent_id, params.offset])).toEqual([[ids.slice(0, 50).join(","), 0], [ids.slice(0, 50).join(","), 2], ["150", 0]]);
+    expect(get.mock.calls.every(([, params]) => params.include_inactive && params.limit === 250 && !params.last_modified)).toBe(true);
+  });
+  it("rejects ignored provider filters and preserves all previously saved rows", async () => {
+    const run = targeted(["101"]);
+    await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: vi.fn(), now });
+    expect(run).toMatchObject({ status: "paused", restartRequired: true, rows: [] });
+    expect(run.opportunitiesReady).toBeUndefined();
+  });
+  it("rejects duplicate native IDs across constituent batches", async () => {
+    const run = targeted(Array.from({ length: 51 }, (_, i) => String(i + 100)));
+    const get = vi.fn().mockResolvedValueOnce(page([remote()])).mockResolvedValueOnce(page([remote("10", { constituent_id: "150" })]));
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(run).toMatchObject({ status: "paused", restartRequired: true }); expect(run.opportunitiesReady).toBeUndefined();
+    expect(run.rows).toHaveLength(1);
+  });
+  it("honors the eight-call budget across batches and resumes at the next constituent", async () => {
+    const run = targeted(Array.from({ length: 451 }, (_, i) => String(i + 100)));
+    const get = vi.fn().mockResolvedValue(page([]));
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(get).toHaveBeenCalledTimes(8); expect(run.queryBatch).toBe(8); expect(run.opportunitiesReady).toBeUndefined();
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(get).toHaveBeenCalledTimes(10); expect(run.status).toBe("complete");
+  });
+  it("treats an empty query as an empty scope, never an unfiltered NXT request or deletion", async () => {
+    const run = targeted([]), get = vi.fn();
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(run.status).toBe("complete"); expect(get).not.toHaveBeenCalled();
+    const prior = normalizePipelineNxtRow(remote("9"), "2026-01-01");
+    expect(finishPipelineNxtRows(run, [prior])).toEqual([prior]);
+  });
+  it("retains out-of-scope and missing source opportunities byte-for-byte", async () => {
+    const run = targeted(["100"]); run.names = { "100": "Saved Name" }; run.nameCheckedAt = { "100": new Date(now()).toISOString() };
+    await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: vi.fn(), now });
+    const prior = [normalizePipelineNxtRow(remote("9"), "2026-01-01"), normalizePipelineNxtRow(remote("8", { constituent_id: "777" }), "2026-01-01")];
+    expect(finishPipelineNxtRows(run, prior).slice(1)).toEqual(prior);
+    expect(run.status).toBe("complete");
+  });
+  it("exposes scope counts and timing without constituent IDs or signed URLs", () => {
+    const run = targeted(["100"]); run.query.nextPollAt = "2026-12-07T12:00:03Z";
+    const status = pipelineNxtStatus({ ...baseline(), run, published_meta: pipelinePublicationMeta(run) }, 1);
+    expect(status).toMatchObject({ mode: "query", publicationScope: "query", queryConstituentCount: 1, globalCheckedAt: metadata.watermark });
+    expect(status).not.toHaveProperty("queryConstituentIds"); expect(status).not.toHaveProperty("query");
+  });
+});
+
 describe("pipeline source publication boundary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -470,5 +540,26 @@ describe("pipeline source publication boundary", () => {
     await refreshPipelineNxtSource({ actor: { id: 1 }, action: "continue" });
     expect(mocks.get).not.toHaveBeenCalled(); expect(mocks.saveNames).not.toHaveBeenCalled();
     expect(mocks.save.mock.calls[0][2]).toBeNull();
+  });
+  it("durably checkpoints query creation under the lease without publishing query rows", async () => {
+    const run = plan(baseline(), { action: "query" }); run.query.stage = "create";
+    mocks.claim.mockResolvedValue({ ...baseline(), run }); mocks.checkpoint.mockResolvedValue(true);
+    mocks.create.mockResolvedValue({ id: "fixture-job" });
+    await refreshPipelineNxtSource({ actor: { id: 1 }, origin: "https://app.test", action: "continue" });
+    expect(mocks.checkpoint).toHaveBeenCalledOnce(); expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.get).not.toHaveBeenCalled(); expect(mocks.save.mock.calls[0][2]).toBeNull();
+    expect(mocks.save.mock.calls[0][1].query).toMatchObject({ stage: "poll", jobId: "fixture-job" });
+  });
+  it("publishes targeted native rows with prior global freshness and removes temporary scope IDs", async () => {
+    const run = plan(baseline(), { action: "query" });
+    Object.assign(run, { phase: "list", queryConstituentIds: ["100"], queryConstituentCount: 1, queryBatch: 0,
+      names: { "100": "Saved Name" }, nameCheckedAt: { "100": new Date(now()).toISOString() } });
+    const prior = normalizePipelineNxtRow(remote("9", { constituent_id: "999" }), "2026-01-01");
+    mocks.claim.mockResolvedValue({ ...baseline({ published_rows: [prior] }), run });
+    await refreshPipelineNxtSource({ actor: { id: 1 }, origin: "https://app.test", action: "continue" });
+    const [, saved, rows] = mocks.save.mock.calls[0];
+    expect(rows).toHaveLength(2); expect(rows[1]).toEqual(prior);
+    expect(saved).toMatchObject({ status: "complete", mode: "query", queryConstituentCount: 1, publicationMeta: { ...metadata, scope: "query" } });
+    expect(saved).not.toHaveProperty("queryConstituentIds"); expect(saved).not.toHaveProperty("query");
   });
 });

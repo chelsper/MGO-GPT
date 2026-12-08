@@ -13,8 +13,8 @@ const db = async (parts, ...values) => {
 };
 const code = (await readFile(new URL("../src/app/api/utils/pipelineNxtSourceStore.js", import.meta.url), "utf8"))
   .replace(/^import sql from "\.\/sql";\n/, "").replaceAll("export async function", "async function");
-const { ensurePipelineNxtSource, readPipelineNxtSource, claimPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames } =
-  new Function("sql", `${code}\nreturn {ensurePipelineNxtSource,readPipelineNxtSource,claimPipelineNxtSource,savePipelineNxtSource,savePipelineNxtNames,savedPipelineConstituentNames};`)(db);
+const { ensurePipelineNxtSource, readPipelineNxtSource, claimPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames, checkpointPipelineNxtRun } =
+  new Function("sql", `${code}\nreturn {ensurePipelineNxtSource,readPipelineNxtSource,claimPipelineNxtSource,savePipelineNxtSource,savePipelineNxtNames,savedPipelineConstituentNames,checkpointPipelineNxtRun};`)(db);
 const token = "01010101-0101-4101-8101-010101010101", other = "02020202-0202-4202-8202-020202020202";
 try {
   await ensurePipelineNxtSource(); await ensurePipelineNxtSource();
@@ -48,6 +48,7 @@ try {
   assert.equal(await claimPipelineNxtSource(2, token, "continue"), null);
   assert.equal(await claimPipelineNxtSource(1, token, "restart"), null);
   assert.equal(await claimPipelineNxtSource(1, token, "full"), null);
+  assert.equal(await claimPipelineNxtSource(1, token, "query"), null);
   assert.deepEqual((await readPipelineNxtSource()).published_meta,meta);
   console.log("PASS: expired-worker fencing, old-response rejection, published report preservation, provider cooldown");
   await pg.exec("UPDATE pipeline_nxt_source SET run=NULL,published_at=NOW()-INTERVAL '1 day'");
@@ -73,4 +74,19 @@ try {
   assert.equal(named.rows[0].constituent_name,"Fictional Name");
   assert.equal(await savePipelineNxtNames(token, nameRun, []),false);
   console.log("PASS: early opportunity publication, separate name enrichment, unchanged financial freshness, scoped metadata and lease fencing");
+  assert.equal(await claimPipelineNxtSource(1, token, "query"), null);
+  await pg.exec("UPDATE pipeline_nxt_source SET published_at=NOW()-INTERVAL '1 day'");
+  assert(await claimPipelineNxtSource(1, token, "query"));
+  const creating = {status:"running",phase:"query",query:{stage:"creating"}};
+  assert(await checkpointPipelineNxtRun(token, creating));
+  const checkpointed = await readPipelineNxtSource();
+  assert.equal(checkpointed.lease,token);assert(checkpointed.lease_until);
+  assert.deepEqual(checkpointed.run,creating);assert.deepEqual(checkpointed.rows,named.rows);
+  assert.equal(await claimPipelineNxtSource(1, other, "query"),null);
+  assert.equal(await checkpointPipelineNxtRun(other, {status:"wrong"}),false);
+  await pg.exec("UPDATE pipeline_nxt_source SET lease_until=NOW()-INTERVAL '1 second'");
+  assert.equal(await checkpointPipelineNxtRun(token, {status:"wrong"}),false);
+  assert(await claimPipelineNxtSource(1, other, "continue"));
+  assert.deepEqual((await readPipelineNxtSource()).run,creating);
+  console.log("PASS: query submission checkpoint retains lease and report, respects cooldown/floor, and fences uncertain/expired workers");
 } finally { await pg.close(); }

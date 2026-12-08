@@ -1,4 +1,5 @@
 import { usablePipelineName } from "./pipelineNxtNames";
+import { PIPELINE_SCOPE_QUERY } from "./pipelineQueryScope";
 
 const DAY = 24 * 60 * 60_000;
 const FULL_SCAN_INTERVAL = 7 * DAY;
@@ -8,7 +9,8 @@ export function createPipelineNxtRun(state, { actorId, connectionKey, action, no
   const previous = state.published_meta;
   const sameSource = previous?.version === 1 && String(previous.actorId) === String(actorId) &&
     Boolean(connectionKey) && previous.connectionKey === connectionKey;
-  const incremental = action !== "full" && sameSource && Boolean(state.published_at) &&
+  const targeted = action === "query";
+  const incremental = !targeted && action !== "full" && sameSource && Boolean(state.published_at) &&
     usableTime(previous.watermark) && usableTime(previous.fullCheckedAt) &&
     Date.parse(previous.fullCheckedAt) <= Date.parse(previous.watermark) &&
     Date.parse(previous.watermark) <= now && now - Date.parse(previous.fullCheckedAt) < FULL_SCAN_INTERVAL;
@@ -18,6 +20,9 @@ export function createPipelineNxtRun(state, { actorId, connectionKey, action, no
     connectionKey, actorId: String(actorId), fullCheckedAt: incremental ? previous.fullCheckedAt : new Date(now).toISOString() };
   // Replay a day to tolerate provider indexing delays. Advance only after publication.
   if (incremental) run.since = new Date(Date.parse(previous.watermark) - DAY).toISOString();
+  if (targeted) Object.assign(run, { mode: "query", phase: "query", queryId: PIPELINE_SCOPE_QUERY,
+    query: { stage: "metadata" }, baseMeta: sameSource ? previous : null,
+    basePublishedAt: previous?.scope === "query" ? previous.globalPublishedAt || null : state.published_at || null });
   if (sameSource) {
     for (const row of state.published_rows || []) {
       const checkedAt = row.nxt_name_checked_at;
@@ -37,6 +42,9 @@ export function createPipelineNxtRun(state, { actorId, connectionKey, action, no
 export function pipelinePublicationMeta(run) {
   // Old in-flight scans may finish, but must not establish an incremental baseline.
   if (!run.mode || !run.connectionKey || !run.actorId) return null;
+  if (run.mode === "query") return { version: 1, actorId: run.actorId, connectionKey: run.connectionKey,
+    watermark: run.baseMeta?.watermark || null, fullCheckedAt: run.baseMeta?.fullCheckedAt || null,
+    globalPublishedAt: run.basePublishedAt || null, scope: "query", queryId: run.queryId, queryCheckedAt: run.startedAt };
   return { version: 1, actorId: run.actorId, connectionKey: run.connectionKey,
     watermark: run.startedAt, fullCheckedAt: run.fullCheckedAt };
 }

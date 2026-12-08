@@ -14,7 +14,11 @@ export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
     if (saved.nxtOpportunityId) represented.add(saved.nxtOpportunityId);
     const raw = source.get(saved.nxtOpportunityId);
     if (saved.identityConflict || saved.pendingChange || !saved.nxtOpportunityId) return saved;
-    const checkedAt = raw?.not_seen || !raw ? snapshot.published_at : raw.nxt_checked_at;
+    // A targeted check says nothing new about absent records. Preserve the last
+    // global absence check, including its protection for more recent app edits.
+    const absenceCheckedAt = snapshot.published_meta?.scope === "query" ? snapshot.published_meta.globalPublishedAt : snapshot.published_at;
+    if (!raw && !absenceCheckedAt) return saved;
+    const checkedAt = raw?.not_seen || !raw ? absenceCheckedAt || raw?.nxt_checked_at : raw.nxt_checked_at;
     // NXT can lag recent app writes. Keep newer checks/edits and the existing
     // ten-minute write grace rather than undoing a just-funded opportunity.
     if (Date.parse(saved.savedAt || "") > Date.parse(checkedAt) - 10 * 60_000) return saved;

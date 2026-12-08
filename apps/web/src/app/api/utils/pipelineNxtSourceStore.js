@@ -39,12 +39,12 @@ export async function claimPipelineNxtSource(actorId, token, action, db = sql) {
   // One provider scan per organization. A resume never borrows another user's connection.
   const [state] = await db`UPDATE pipeline_nxt_source SET lease = ${token}::uuid,
     lease_until = NOW() + INTERVAL '90 seconds',
-    run = CASE WHEN ${action} IN ('start', 'restart', 'full') THEN NULL ELSE run END,
+    run = CASE WHEN ${action} IN ('start', 'restart', 'full', 'query') THEN NULL ELSE run END,
     actor_id = ${actorId}::bigint, updated_at = NOW()
     WHERE id = 1 AND (lease_until IS NULL OR lease_until <= NOW())
-      AND (${action} IN ('restart', 'full') OR run IS NULL OR run->>'status' = 'complete' OR actor_id = ${actorId}::bigint)
+      AND (${action} IN ('restart', 'full', 'query') OR run IS NULL OR run->>'status' = 'complete' OR actor_id = ${actorId}::bigint)
       AND (${action} <> 'start' OR run IS NULL OR run->>'status' = 'complete')
-      AND (${action} NOT IN ('start', 'full') OR published_at IS NULL OR published_at <= NOW() - INTERVAL '30 seconds')
+      AND (${action} NOT IN ('start', 'full', 'query') OR published_at IS NULL OR published_at <= NOW() - INTERVAL '30 seconds')
       AND (${action} <> 'continue' OR (actor_id = ${actorId}::bigint AND run IS NOT NULL AND run->>'status' <> 'complete'))
       AND (run IS NULL OR run->>'retryAt' IS NULL OR (run->>'retryAt')::timestamptz <= NOW())
     RETURNING *`;
@@ -65,6 +65,12 @@ export async function savePipelineNxtSource(token, run, published, db = sql, nam
 
 export async function savePipelineNxtNames(token, run, rows, db = sql) {
   return savePipelineNxtSource(token, run, rows, db, true);
+}
+
+export async function checkpointPipelineNxtRun(token, run, db = sql) {
+  const [saved] = await db`UPDATE pipeline_nxt_source SET run=${JSON.stringify(run)}::jsonb,updated_at=NOW()
+    WHERE id=1 AND lease=${token}::uuid AND lease_until>NOW() RETURNING id`;
+  return Boolean(saved);
 }
 
 export async function savedPipelineConstituentNames(ids, db = sql) {

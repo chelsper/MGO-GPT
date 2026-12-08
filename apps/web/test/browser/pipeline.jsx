@@ -38,9 +38,10 @@ export function pipelineFixture() {
         editor:{opportunityId:'nxt:901',version:'fixture-version',title:'Fictional newly discovered opportunity',
           constituentName:'Fictional Blake',issue:'',entry:forecastEntry}}});
     }
-    if (viewer || url !== '/api/reports/opportunity-pipeline/refresh' || options.method !== 'POST' || !['start','continue','full'].includes(body?.action)) throw new Error('Unsupported fictional pipeline request');
+    if (viewer || url !== '/api/reports/opportunity-pipeline/refresh' || options.method !== 'POST' || !['start','continue','full','query'].includes(body?.action)) throw new Error('Unsupported fictional pipeline request');
     await new Promise(resolve => setTimeout(resolve, 400));
-    if (body.action === 'start' || body.action === 'full') source = {status: 'running', accepted: true, canResume: true,
+    if (body.action === 'query') source = {status:'running',accepted:true,canResume:true,phase:'query',mode:'query',fetched:0,publishedAt:snapshot?.published_at};
+    else if (body.action === 'start' || body.action === 'full') source = {status: 'running', accepted: true, canResume: true,
       mode: snapshot && body.action !== 'full' ? 'incremental' : 'full', fetched: 0, publishedAt: snapshot?.published_at};
     else if (nameChecks && nameStage === 1) {
       source = {...source, status:'complete', canResume:false, namesRemaining:0, namesUpdated:1};
@@ -50,7 +51,8 @@ export function pipelineFixture() {
     } else {
       const checked = new Date().toISOString();
       source = {status: 'complete', accepted: true, canResume: false, mode: source.mode,
-        fetched: source.mode === 'incremental' ? 0 : 2, publishedAt: checked};
+        fetched: source.mode === 'incremental' ? 0 : 2, publishedAt: checked,
+        ...(source.mode === 'query' ? {publicationScope:'query',queryConstituentCount:2,globalCheckedAt:snapshot?.published_at} : {})};
       snapshot = source.mode === 'incremental' ? {...snapshot, published_at: checked} : {published_at: checked, rows: [
         {...raw, id: 'nxt:900', title: 'Fictional updated opportunity', estimated_amount: 2000, nxt_checked_at: checked,
           fundraiser_ids: ['200'], available: {ask_amount:true,expected_date:true}},
