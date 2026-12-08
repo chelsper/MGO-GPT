@@ -27,10 +27,14 @@ export function normalizePipelineNxtRow(remote, checkedAt) {
       (remote.fundraisers !== undefined && (!Array.isArray(remote.fundraisers) || remote.fundraisers.some(person => !numericId(person?.constituent_id))))) throw invalid();
   const nxtId = String(remote.id);
   const saved = { blackbaud_opportunity_id: nxtId };
+  const statusMissing = remote.status == null || (typeof remote.status === "string" && !remote.status.trim());
   let normalized;
-  try { normalized = normalizeLinkedOpportunity(remote, saved, String(remote.constituent_id)); }
+  // A missing stage is reviewable source data, not proof that an ask is active.
+  // Keep the stricter normalizer unchanged for individual opportunity edits.
+  try { normalized = normalizeLinkedOpportunity(statusMissing ? { ...remote, status: "Status not recorded" } : remote, saved, String(remote.constituent_id)); }
   catch { throw invalid(); }
   return { ...normalized, id: `nxt:${nxtId}`, blackbaud_opportunity_id: nxtId,
+    ...(statusMissing ? { status_missing: true, opportunity_status: "Needs review", current_stage: "Status not recorded" } : {}),
     blackbaud_constituent_id: String(remote.constituent_id),
     fundraiser_ids: remote.fundraisers === undefined ? null : [...new Set(remote.fundraisers.map(person => String(person.constituent_id)))],
     available: Object.fromEntries(["ask_amount", "expected_date", "funded_amount", "funded_date"].map(key => [key, remote[key] !== undefined])),

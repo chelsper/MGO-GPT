@@ -56,6 +56,28 @@ describe("incremental refresh planning", () => {
 });
 
 describe("bounded read-only NXT pipeline scan", () => {
+  it.each([undefined, null, "", "   "])("retains missing-status opportunities for review and completes the scan (%s)", async status => {
+    const get = vi.fn().mockResolvedValue(page([remote("10", { status }), remote("11")]));
+    const result = await advancePipelineNxtRun(fresh(), { get, names: async () => ({ "100": "Saved Donor" }), now });
+    expect(result.status).toBe("complete");
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[0]).toMatchObject({ status_missing: true, opportunity_status: "Needs review", current_stage: "Status not recorded",
+      estimated_amount: 50000, expected_date: "2027-02-01" });
+    expect(result.rows[1].status_missing).toBeUndefined();
+    expect(finishPipelineNxtRows(result, [])[0].status_missing).toBe(true);
+    expect(get).toHaveBeenCalledOnce();
+  });
+  it.each([{ status: 0 }, { status: {} }, { status: false }, { status: null, name: "" },
+    { status: null, ask_amount: { value: -1 } }, { status: null, expected_date: "invalid" },
+    { status: null, constituent_id: null }, { status: null, fundraisers: [{}] }])("still rejects malformed fields when status is absent", extra => {
+    expect(() => normalizePipelineNxtRow(remote("10", extra), new Date(now()).toISOString())).toThrow();
+  });
+  it("does not infer a confirmed outcome from amounts or inactivity without a status", () => {
+    for (const extra of [{ inactive: true }, { funded_amount: { value: 100 }, funded_date: "2026-11-01" }]) {
+      expect(normalizePipelineNxtRow(remote("10", { status: undefined, ...extra }), new Date(now()).toISOString()))
+        .toMatchObject({ status_missing: true, opportunity_status: "Needs review" });
+    }
+  });
   it("reads all pages, includes inactive opportunities, resolves names and completes only after names finish", async () => {
     const get = vi.fn().mockResolvedValueOnce({ ...page([remote()]), count: 2,
       next_link: "https://api.sky.blackbaud.com/opportunity/v1/opportunities?offset=1&limit=250" })
@@ -211,6 +233,14 @@ describe("pipeline source publication boundary", () => {
     expect(mocks.save.mock.calls[0][2]).toBeNull();
     expect(mocks.save.mock.calls[0][1].status).toBe("paused");
     expect(JSON.stringify(mocks.save.mock.calls)).not.toContain("secret bearer");
+  });
+  it("publishes a complete snapshot with missing-status rows retained and flagged", async () => {
+    mocks.claim.mockResolvedValue({ actor_id: 1, run: null, published_rows: [] });
+    mocks.get.mockResolvedValue(page([remote("10", { status: undefined }), remote("11")]));
+    await refreshPipelineNxtSource({ actor: { id: 1 }, origin: "https://app.test", action: "restart" });
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({ status: "complete", fetched: 2, mode: "full" });
+    expect(mocks.save.mock.calls[0][2]).toHaveLength(2);
+    expect(mocks.save.mock.calls[0][2][0]).toMatchObject({ status_missing: true, opportunity_status: "Needs review" });
   });
   it("does not call NXT if another request holds the lease or the connection changed", async () => {
     mocks.claim.mockResolvedValueOnce(null);

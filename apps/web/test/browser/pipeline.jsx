@@ -8,6 +8,7 @@ import styles from '@/app/reports/opportunity-pipeline/pipeline.module.css';
 
 export function pipelineFixture() {
   const viewer = new URLSearchParams(location.search).has('pipelineViewer');
+  const missingStatus = new URLSearchParams(location.search).has('pipelineMissingStatus');
   const year = new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 6 ? 1 : 0);
   const users = [{id: 1, name: 'Fictional Fundraiser', blackbaud_constituent_id: '200'}];
   const raw = {id: '1', user_id: 1, title: 'Fictional saved opportunity', prospect_name: 'Fictional Avery',
@@ -33,7 +34,8 @@ export function pipelineFixture() {
           fundraiser_ids: ['200'], available: {ask_amount:true,expected_date:true}},
         {...raw, id: 'nxt:901', title: 'Fictional newly discovered opportunity', blackbaud_opportunity_id: '901',
           blackbaud_constituent_id: '101', prospect_name: 'Fictional Blake', estimated_amount: 3000, nxt_checked_at: checked,
-          fundraiser_ids: [], available: {ask_amount:true,expected_date:true}},
+          fundraiser_ids: [], available: {ask_amount:true,expected_date:true},
+          ...(missingStatus ? {status_missing:true, opportunity_status:'Needs review', current_stage:'Status not recorded'} : {})},
       ]};
     }
     return Response.json(source);

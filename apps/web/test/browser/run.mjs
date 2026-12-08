@@ -134,6 +134,16 @@ try{
     await waitFor(`document.body.innerText.includes('Fictional saved opportunity')`);
     await check(`!${button('Refresh from NXT','document')}&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only viewer may not start NXT refresh');
     await finish('pipeline viewer remains read-only',width);
+    await call('Page.navigate',{url:origin+'/?pipeline=1&pipelineMissingStatus=1'});
+    await waitFor(`!!${button('Refresh from NXT','document')}`);
+    await click('Refresh from NXT','document');
+    await waitFor(`document.body.innerText.includes('Refresh complete: 2')`);
+    await check(`document.body.innerText.includes('Fictional updated opportunity')&&!document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('$2,000.00')`,'Missing status must not count as active');
+    await clickNode(`[...document.querySelectorAll('button')].find(el=>el.textContent.startsWith('Needs FY / review'))`);
+    await check(`document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('NXT has no status for this opportunity')&&document.body.innerText.includes('Status not recorded')`,'Missing status record must remain available for review');
+    await click('Show details for Fictional newly discovered opportunity','document');
+    await check(`!${button('Mark funded','document')}&&!${button('Edit opportunity','document')}`,'Review-needed discovery must not enable writes');
+    await finish('pipeline missing status completes and remains reviewable',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
@@ -483,7 +493,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,66,'Incomplete browser scenario suite');
+  assert.equal(results.length,69,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

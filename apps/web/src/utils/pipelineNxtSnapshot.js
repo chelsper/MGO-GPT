@@ -1,5 +1,7 @@
 import { buildPipelineReport, pipelineFiscalYear } from "./pipelineReport";
 
+const MISSING_STATUS = "NXT has no status for this opportunity. Review it in NXT; it is not included in fiscal-year totals.";
+
 export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
   if (!snapshot?.published_at) return report;
   const source = new Map(snapshot.rows.map(row => [row.blackbaud_opportunity_id, row]));
@@ -22,6 +24,8 @@ export function mergePipelineNxtSnapshot(report, snapshot, users = []) {
       return { ...saved, identityConflict: true, canEdit: false, canArchive: false,
         fiscalYear: null, amount: null, fundedAmount: null, sourceWarning: "The NXT constituent link needs review." };
     }
+    if (raw.status_missing) return { ...saved, fiscalYear: null, canEdit: false, canArchive: false,
+      sourceWarning: `${MISSING_STATUS} Previously saved details are retained.`, nxtCheckedAt: remote.nxtCheckedAt };
     const has = raw.available || {};
     const status = saved.status === "Archived" && remote.status === "Active" ? "Archived" : remote.status;
     const expectedDate = has.expected_date ? remote.expectedDate : saved.expectedDate;
@@ -48,6 +52,6 @@ function asReportRow(raw, roster) {
     return { id: user ? String(user.id) : `nxt:${id}`, name: user?.name || "Other NXT fundraiser" };
   });
   return { ...row, source: "nxt", sourceOnly: true, canEdit: false, canArchive: false, fundraisers, fundraisersUnknown: raw.fundraiser_ids === null,
-    fiscalYear: raw.not_seen ? null : pipelineFiscalYear(row.expectedDate || (row.status !== "Active" ? row.closedDate : null)),
-    sourceWarning: raw.not_seen ? "Not returned by the latest NXT refresh. Saved details are retained for review." : null };
+    fiscalYear: raw.not_seen || raw.status_missing ? null : pipelineFiscalYear(row.expectedDate || (row.status !== "Active" ? row.closedDate : null)),
+    sourceWarning: raw.not_seen ? "Not returned by the latest NXT refresh. Saved details are retained for review." : raw.status_missing ? MISSING_STATUS : null };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPipelineReport, pipelineTotals } from "./pipelineReport";
+import { buildPipelineReport, pipelineTotals, selectPipelineRows } from "./pipelineReport";
 import { mergePipelineNxtSnapshot } from "./pipelineNxtSnapshot";
 const checked = "2026-12-07T12:00:00Z";
 const raw = (id, extra = {}) => ({ id, title: "Saved ask", user_id: 1, prospect_name: "Saved Donor", blackbaud_constituent_id: "100",
@@ -12,6 +12,28 @@ const merge = (locals, remotes) => mergePipelineNxtSnapshot(buildPipelineReport(
   { published_at: checked, rows: remotes }, users);
 
 describe("NXT report overlay and discovery", () => {
+  it("holds new missing-status opportunities outside active and closed totals without dropping their dates or amounts", () => {
+    const report = merge([], [remote({ status_missing: true, opportunity_status: "Needs review", current_stage: "Status not recorded" })]);
+    expect(report.opportunities[0]).toMatchObject({ status: "Needs review", fiscalYear: null, amount: 200,
+      expectedDate: "2028-01-01", canEdit: false, canArchive: false, sourceWarning: expect.stringContaining("NXT has no status") });
+    for (const view of ["active", "archive"]) expect(selectPipelineRows(report.opportunities, { year: "all", view })).toEqual([]);
+    expect(selectPipelineRows(report.opportunities, { year: "all", view: "undated" })).toHaveLength(1);
+  });
+  it.each(["Active", "Funded", "Declined", "Archived"])("preserves a linked %s record's saved details while holding it for status review", status => {
+    const local = raw(1, { opportunity_status: status, current_stage: status, closed_amount: 100 });
+    const result = merge([local], [remote({ status_missing: true, opportunity_status: "Needs review", current_stage: "Status not recorded" })]);
+    expect(result.opportunities).toHaveLength(1);
+    expect(result.opportunities[0]).toMatchObject({ status, stage: status, amount: 100, expectedDate: "2027-01-01", fiscalYear: null,
+      canEdit: false, canArchive: false, sourceWarning: expect.stringContaining("Previously saved details are retained") });
+    expect(merge([local], [remote()]).opportunities[0]).toMatchObject({ fiscalYear: 2028, canEdit: true });
+  });
+  it("does not weaken pending-edit or identity-conflict safeguards for missing statuses", () => {
+    const missing = remote({ status_missing: true });
+    expect(merge([raw(1, { pipeline_change_id: "pending" })], [missing]).opportunities[0])
+      .toMatchObject({ pendingChange: true, fiscalYear: 2027, amount: 100 });
+    expect(merge([raw(1)], [{ ...missing, blackbaud_constituent_id: "999" }]).opportunities[0])
+      .toMatchObject({ identityConflict: true, amount: null, canEdit: false });
+  });
   it("updates linked values without duplicates and retains app editing identity", () => {
     const result = merge([raw(1), raw(2)], [remote()]);
     expect(result.opportunities).toHaveLength(1);
