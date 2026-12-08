@@ -4,6 +4,16 @@ import NxtRefresh from "./NxtRefresh";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const complete = { accepted: true, status: "complete", fetched: 5, publishedAt: "2026-12-07T12:00:00Z" };
 describe("NXT pipeline refresh control", () => {
+  it("holds refresh controls while an administrator edit awaits confirmation", () => {
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    render(<NxtRefresh source={{ status: "complete", pendingAdminChange: true,
+      message: "An administrator edit needs confirmation." }} canRefresh onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByText("More refresh options"));
+    expect(screen.getByRole("button", { name: "Refresh from NXT" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Refresh query prospects" })).toBeDisabled();
+    expect(screen.getByText("An administrator edit needs confirmation.")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("shows durable background continuation after reopening and can pause it without a scan", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ accepted: true, status: "running", canResume: true, backgroundEnabled: false }));
     vi.stubGlobal("fetch", fetch);

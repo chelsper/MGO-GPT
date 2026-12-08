@@ -34,7 +34,7 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
     finally { if (mounted.current) setPausing(false); }
   }
   async function refresh(action) {
-    if (active.current || disabled) return;
+    if (active.current || disabled || status?.pendingAdminChange) return;
     active.current = true;
     stop.current = false;
     pauseRequested.current = false;
@@ -75,7 +75,7 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
     }
   }
   const waiting = Date.parse(status?.retryAt || "") > clock;
-  const busy = status?.busyUntil ? Date.parse(status.busyUntil) > clock : status?.busy;
+  const busy = status?.pendingAdminChange || (status?.busyUntil ? Date.parse(status.busyUntil) > clock : status?.busy);
   const unfinished = ["running", "paused"].includes(status?.status);
   return <section className={styles.notice} aria-label="NXT refresh">
     <p>{status?.publishedAt ? status.publicationScope === "query"

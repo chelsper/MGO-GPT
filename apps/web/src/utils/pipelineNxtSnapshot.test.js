@@ -12,6 +12,20 @@ const merge = (locals, remotes) => mergePipelineNxtSnapshot(buildPipelineReport(
   { published_at: checked, rows: remotes }, users);
 
 describe("NXT report overlay and discovery", () => {
+  it("holds a newly linked app copy while an earlier native edit is awaiting confirmation", () => {
+    const result = merge([raw(1, { updated_at: checked })], [remote({ pipeline_change_id: "native-pending" })]);
+    expect(result.opportunities[0]).toMatchObject({ pendingChange: true, canEdit: false, canArchive: false, fiscalYear: null,
+      sourceWarning: expect.stringContaining("reconciliation") });
+    expect(selectPipelineRows(result.opportunities, { year: "all", view: "active" })).toEqual([]);
+  });
+  it("only enables native edits for active administrators and preserves missing-record holds", () => {
+    for (const viewer of [{role:'mgo',active:true},{role:'advancement_services',active:true},{role:'admin',active:false},null]) {
+      expect(mergePipelineNxtSnapshot(buildPipelineReport([]),{published_at:checked,rows:[remote()]},users,viewer).opportunities[0].canEdit).toBe(false);
+    }
+    const admin={role:'admin',active:true};
+    expect(mergePipelineNxtSnapshot(buildPipelineReport([]),{published_at:checked,rows:[remote()]},users,admin).opportunities[0].canEdit).toBe(true);
+    for(const flags of [{not_seen:true},{status_missing:true}]) expect(mergePipelineNxtSnapshot(buildPipelineReport([]),{published_at:checked,rows:[remote(flags)]},users,admin).opportunities[0].canEdit).toBe(false);
+  });
   it("uses a targeted absence check for linked app rows without claiming a new global check", () => {
     const report = buildPipelineReport([raw(1, { updated_at: "2026-12-05" })], users, new Date(checked), { id: 1, role: "admin" });
     const meta = { scope: "query", globalPublishedAt: "2026-12-01", queryCoverage: { "100": checked } };

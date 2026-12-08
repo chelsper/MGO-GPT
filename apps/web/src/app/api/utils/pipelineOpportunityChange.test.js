@@ -5,7 +5,7 @@ vi.mock("./pipelineOpportunityStore", async (original) => ({ ...(await original(
   completePipelineChange: mocks.complete, rejectPipelineChange: mocks.reject, getPipelineReceipt: mocks.receipt }));
 vi.mock("./sql", () => ({ default: vi.fn() }));
 import { getPipelineEditor, savePipelineChange, verifyPipelineChange } from "./pipelineOpportunityChange";
-import { buildPipelinePatch, pipelineVersion, remoteOpportunityValues } from "./pipelineOpportunityValues";
+import { buildPipelinePatch, pipelineVersion, remoteOpportunityValues, pipelineReceiptConfirmed } from "./pipelineOpportunityValues";
 import { fundingGiftValues, fundingGiftVersion } from "./pipelineFundingGifts";
 
 const copy = (id, user) => ({ id, user_id: user, blackbaud_opportunity_id: "900", blackbaud_constituent_id: "100", revision: "2026-09-01 10:00:00+00", checked_revision: null,
@@ -58,6 +58,26 @@ describe("pipeline role and edit validation", () => {
 });
 
 describe("durable NXT update and reconciliation", () => {
+  it("requires matching funding even when a gift-only receipt has no changed fields", () => {
+    const receipt = { patch: {}, before_remote: { funded_date: "2026-12-02" }, funding_gift: { appliedAmount: 250 } };
+    const current = { status: "Funded", funded_amount: 250, funded_date: "2026-12-02" };
+    expect(pipelineReceiptConfirmed(receipt, current)).toBe(true);
+    for (const change of [{ status: "Cultivation" }, { funded_amount: 300 }, { funded_date: "2026-12-03" }])
+      expect(pipelineReceiptConfirmed(receipt, { ...current, ...change })).toBe(false);
+  });
+  it("adds a gift to an already funded opportunity without resending unchanged NXT fields", async () => {
+    const funded = { ...remote, status: "Funded", funded_amount: { value: 250 }, funded_date: "2026-12-02" };
+    const rawGift = { id: "555", constituent_id: "100", amount: { value: 500 }, date: "2026-12-02", type: "PledgePayment" };
+    const request = input(); request.body = { ...request.body, confirmFunding: true,
+      version: pipelineVersion(copies, remoteOpportunityValues(funded, identity)),
+      fundingGift: { id: "555", version: fundingGiftVersion(fundingGiftValues(rawGift, "100")) },
+      fields: { status: "Funded", funded_amount: "250", funded_date: "2026-12-02" } };
+    mocks.provider.mockResolvedValueOnce(funded).mockResolvedValueOnce(rawGift).mockResolvedValueOnce(funded);
+    expect(await savePipelineChange(request)).toMatchObject({ state: "complete" });
+    expect(mocks.claim.mock.calls[0][0]).toMatchObject({ patch: {}, funding_gift: { id: "555", appliedAmount: 250 } });
+    expect(mocks.provider.mock.calls.every(call => call[1].method === "GET")).toBe(true);
+    expect(mocks.complete).toHaveBeenCalledOnce();
+  });
   it("persists the verified gift before funding and recovers it without a second NXT write", async () => {
     const rawGift = { id: "555", constituent_id: "100", amount: { value: 500 }, date: "2026-12-02", type: "PledgePayment" };
     const request = input(); request.body = { ...request.body, confirmFunding: true,

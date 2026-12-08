@@ -42,7 +42,7 @@ export async function GET() {
     if (rows.length > PIPELINE_ROW_LIMIT) return Response.json({ error: "This pipeline exceeds the supported report size. Ask an administrator to enable a larger paged report; no partial totals are shown." }, { status: 422, headers });
     const snapshot = await readPipelineNxtSource();
     const users = rows.length || snapshot.published_at ? await sql`SELECT id, name, blackbaud_constituent_id FROM users ORDER BY id` : [];
-    const report = mergePipelineNxtSnapshot(buildPipelineReport(rows, users, new Date(), user), snapshot, users);
+    const report = mergePipelineNxtSnapshot(buildPipelineReport(rows, users, new Date(), user), snapshot, users, user);
     if (report.opportunities.length > PIPELINE_ROW_LIMIT) return Response.json({ error: "The combined pipeline exceeds the supported report size. No partial totals are shown." }, { status: 422, headers });
     return Response.json({ ...report, nxtSource: pipelineNxtStatus(snapshot, user.id),
       canRefreshNxt: canManageWorkspaceRole(user.role), canManageForecast: canManageWorkspaceRole(user.role), title: access.title || "Opportunity Pipeline" }, { headers });

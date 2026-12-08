@@ -6,6 +6,8 @@ const fixture = vi.hoisted(() => ({ db: null }));
 vi.mock("./sql", () => ({ default: (...args) => fixture.db(...args) }));
 import { claimPipelineChange, completePipelineChange, copySnapshot, getPipelineReceipt, loadPipelineCopies } from "./pipelineOpportunityStore";
 import { readPipelineFundingSummary } from "./pipelineFundingSummary";
+import { ensurePipelineNxtSource } from "./pipelineNxtSourceStore";
+import { claimNativeChange, completeNativeChange } from "./pipelineNativeStore";
 const modulePath = process.env.CAMPAIGN_PGLITE_MODULE;
 describe.skipIf(!modulePath)("funding gift atomic PostgreSQL receipt", () => {
   let pg;
@@ -32,14 +34,34 @@ describe.skipIf(!modulePath)("funding gift atomic PostgreSQL receipt", () => {
       ALTER TABLE prospect_opportunity_gift_links ALTER COLUMN prospect_opportunity_id DROP NOT NULL;
       ALTER TABLE prospect_opportunity_gift_links ADD COLUMN blackbaud_constituent_id TEXT, ADD COLUMN workspace_user_id BIGINT;
       CREATE UNIQUE INDEX pending_nxt ON opportunity_change_receipts(nxt_id) WHERE state = 'pending';`);
+    await ensurePipelineNxtSource();
   }, 30000);
   afterAll(async () => { await pg?.close(); });
   beforeEach(async () => {
-    await pg.exec(`TRUNCATE users, constituents, prospects, prospect_opportunities, opportunity_change_receipts, prospect_opportunity_gift_links;
+    await pg.exec(`TRUNCATE users, constituents, prospects, prospect_opportunities, opportunity_change_receipts, prospect_opportunity_gift_links, pipeline_native_changes, pipeline_nxt_source;
+      INSERT INTO pipeline_nxt_source(id) VALUES(1);
       INSERT INTO users(id,blackbaud_summary_cache) VALUES(10,'{}'),(20,'{}');
       INSERT INTO prospects(id,user_id,blackbaud_constituent_id,status) VALUES(1,10,'100','Active'),(2,20,'100','Active');
       INSERT INTO prospect_opportunities(id,prospect_id,blackbaud_opportunity_id,shared_opportunity_key,title,current_stage,opportunity_status,estimated_amount,updated_at)
         VALUES(1,1,'900','shared','Original','Solicitation','Active',500,'2026-12-01'),(2,2,NULL,'shared','Original','Solicitation','Active',500,'2026-12-01');`);
+  });
+  it("keeps native funding gift history readable after the opportunity gains portfolio copies", async () => {
+    const source = { id: "nxt:900", blackbaud_opportunity_id: "900", blackbaud_constituent_id: "100", title: "Original" };
+    await pg.exec("DELETE FROM prospect_opportunities");
+    await fixture.db`UPDATE pipeline_nxt_source SET published_rows=${JSON.stringify([source])}::jsonb, published_at=NOW()`;
+    const change = { id: "b303c1f0-b129-4acb-9004-cd4825e685cf", nxt_id: "900", constituent_id: "100", actor_id: 10,
+      operation: "edit", patch: { status: "Funded", funded_amount: { value: 250 }, funded_date: "2026-12-02T00:00:00Z" },
+      before_remote: { status: "Cultivation" }, source_row: source, funding_gift: gift };
+    await claimNativeChange(change); await completeNativeChange(change, { ...source, ...next });
+    await pg.exec("INSERT INTO prospect_opportunities(id,prospect_id,blackbaud_opportunity_id,title,current_stage,opportunity_status,closed_amount,close_date) VALUES(1,1,'900','Fictional scholarship','Funded','Funded',250,'2026-12-02')");
+    const summary = await readPipelineFundingSummary("1", { db: fixture.db });
+    expect(summary.gifts).toMatchObject([{ id: "555", amount: 500, appliedAmount: 250, needsReview: false }]);
+    expect(summary.confirmation.state).toBe("unverified");
+    const nativeLinks = await fixture.db`SELECT DISTINCT nxt_id AS blackbaud_opportunity_id, constituent_id AS blackbaud_constituent_id,
+      funding_gift->>'id' AS blackbaud_gift_id FROM pipeline_native_changes
+      WHERE state='complete' AND funding_gift IS NOT NULL AND nxt_id=ANY(${["900"]}::text[])
+        AND funding_gift->>'constituentId'=constituent_id ORDER BY blackbaud_opportunity_id,blackbaud_constituent_id,blackbaud_gift_id LIMIT 20001`;
+    expect(nativeLinks).toEqual([{ blackbaud_opportunity_id: "900", blackbaud_constituent_id: "100", blackbaud_gift_id: "555" }]);
   });
   it("persists gift intent before funding, then links every workspace and completes atomically", async () => {
     const change = await receipt(); await claimPipelineChange(change);

@@ -32,6 +32,12 @@ export async function loadInstallmentContext(db = sql, now = new Date()) {
     WHERE prospect_opportunity_id = ANY(${rows.map(row => String(row.id))}::bigint[])
       OR blackbaud_opportunity_id = ANY(${nxtIds}::text[])
     ORDER BY id LIMIT 20001` : [];
+  const nativeLinks = nxtIds.length ? await db`SELECT DISTINCT nxt_id AS blackbaud_opportunity_id,
+    constituent_id AS blackbaud_constituent_id, funding_gift->>'id' AS blackbaud_gift_id
+    FROM pipeline_native_changes WHERE state = 'complete' AND funding_gift IS NOT NULL
+      AND nxt_id = ANY(${nxtIds}::text[]) AND funding_gift->>'constituentId' = constituent_id
+    ORDER BY blackbaud_opportunity_id, blackbaud_constituent_id, blackbaud_gift_id LIMIT 20001` : [];
+  links.push(...nativeLinks);
   if (links.length > 20000) throw revenueError("Gift links need a larger paged check. Expected opportunity totals are unavailable.", 422);
   const pledges = await readBudgetPledgeState(db);
   const unsafeIds = rows.filter(row => !/^[1-9]\d*$/.test(String(row.blackbaud_constituent_id || ""))).map(row => String(row.id));
@@ -51,6 +57,7 @@ function indexContext(context) {
   for (const link of context.links) {
     for (const row of new Set([byCopy.get(String(link.prospect_opportunity_id)), byNxt.get(String(link.blackbaud_opportunity_id))])) {
       if (!row) continue;
+      if (link.blackbaud_constituent_id && String(link.blackbaud_constituent_id) !== row.constituentId) continue;
       const giftId = String(link.blackbaud_gift_id); gifts.get(row.id).add(giftId);
       if (selected.has(row.nxtOpportunityId)) {
         if (!selectedGifts.has(giftId)) selectedGifts.set(giftId, new Set());

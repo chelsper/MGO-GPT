@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { blackbaudApiFetch } from "./blackbaud";
 import { normalizeLinkedOpportunity } from "./prospectOpportunityRefresh";
-import { buildPipelinePatch, pipelineError, pipelinePatchConfirmed, pipelineVersion, remoteOpportunityValues, requirePipelineEditor } from "./pipelineOpportunityValues";
+import { buildPipelinePatch, pipelineError, pipelineReceiptConfirmed, pipelineVersion, remoteOpportunityValues, requirePipelineEditor } from "./pipelineOpportunityValues";
 import { claimPipelineChange, completePipelineChange, copySnapshot, getPipelineReceipt, loadPipelineCopies, rejectPipelineChange } from "./pipelineOpportunityStore";
 import { verifyPipelineFundingGift } from "./pipelineFundingGifts";
 
@@ -39,7 +39,7 @@ async function verify(receipt, copies, actor, origin) {
   }
   const remote = await provider(identity, actor, origin);
   const values = remoteOpportunityValues(remote, identity);
-  if (!pipelinePatchConfirmed(receipt.patch, values)) return pending();
+  if (!pipelineReceiptConfirmed(receipt, values)) return pending();
   const saved = { ...copies[0], blackbaud_opportunity_id: receipt.nxt_id };
   const next = normalizeLinkedOpportunity(remote, saved, identity.constituentId);
   if (receipt.operation === "archive") {
@@ -70,12 +70,12 @@ export async function savePipelineChange({ id, actor, origin, body }) {
   const patch = buildPipelinePatch(body, before);
   if (body.version !== pipelineVersion(copies, before)) throw pipelineError("This opportunity changed in the app or NXT. Close and reopen the editor to review the latest values before saving.");
   const fundingGift = await verifyPipelineFundingGift(body.fundingGift, { identity, actor, origin, body, patch, before });
-  if (!Object.keys(patch).length) return { state: "unchanged", message: "No fields changed." };
+  if (!Object.keys(patch).length && !fundingGift) return { state: "unchanged", message: "No fields changed." };
   const receipt = { id: randomUUID(), opportunity_id: id, nxt_id: identity.nxtId, constituent_id: identity.constituentId,
     actor_id: actor.id, operation: body.operation, patch, before_remote: before, copies: copySnapshot(copies), funding_gift: fundingGift };
   await claimPipelineChange(receipt);
   try {
-    await provider(identity, actor, origin, "PATCH", patch);
+    if (Object.keys(patch).length) await provider(identity, actor, origin, "PATCH", patch);
   } catch (error) {
     // A timeout/5xx may follow a committed write. Never unlock or replay it.
     if ([400, 401, 403, 404, 422, 429].includes(Number(error?.httpStatus))) {

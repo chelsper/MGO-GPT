@@ -11,6 +11,7 @@ export function pipelineFixture() {
   const missingStatus = new URLSearchParams(location.search).has('pipelineMissingStatus');
   const nameChecks = new URLSearchParams(location.search).has('pipelineNameChecks');
   const forecastEditing = new URLSearchParams(location.search).has('pipelineForecast') && !viewer;
+  const nativeAdmin = new URLSearchParams(location.search).has('pipelineAdmin') && !viewer;
   const year = new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 6 ? 1 : 0);
   const users = [{id: 1, name: 'Fictional Fundraiser', blackbaud_constituent_id: '200'}];
   const raw = {id: '1', user_id: 1, title: 'Fictional saved opportunity', prospect_name: 'Fictional Avery',
@@ -25,6 +26,24 @@ export function pipelineFixture() {
     const body = options.body ? JSON.parse(options.body) : null;
     window.fixture.requests.push({url, method: options.method || 'GET', body});
     if (url === '/api/reports/configurations') return Response.json({configurations: []});
+    if (url.endsWith('/funding-summary')) return Response.json({summary:{opportunityId:decodeURIComponent(url.split('/').at(-2)),source:'saved_app_records',
+      confirmation:{state:window.fixture.nativeFunded?'confirmed':'not_funded',confirmedAt:window.fixture.nativeFunded?new Date().toISOString():null},
+      fundedAmount:window.fixture.nativeFunded?1000:null,fundedDate:window.fixture.nativeFunded?'2026-12-08':null,gifts:[]}});
+    if (nativeAdmin && decodeURIComponent(new URL(url,location.origin).pathname)==='/api/reports/opportunity-pipeline/nxt:901') {
+      const saved=snapshot.rows.find(row=>row.blackbaud_opportunity_id==='901');
+      const gift={id:'500',date:'2026-12-08',amount:1000,type:'One-time gift',fund:'Fictional fund',version:'gift-version'};
+      const search=new URL(url,location.origin).searchParams;
+      if(search.get('gifts')==='1') return Response.json(search.has('giftId')?{gift}:{gifts:[gift],hasMore:false});
+      if(options.method==='PATCH') {
+        window.fixture.nativeEdits=(window.fixture.nativeEdits||[]).concat(body);
+        snapshot={...snapshot,rows:snapshot.rows.map(row=>row!==saved?row:{...row,title:body.fields.name||row.title,
+          ...(body.fields.status==='Funded'?{current_stage:'Funded',opportunity_status:'Closed – Gift Secured',closed_amount:Number(body.fields.funded_amount),close_date:body.fields.funded_date}:{}),nxt_checked_at:new Date().toISOString()})};
+        window.fixture.nativeFunded=body.fields.status==='Funded'; return Response.json({state:'complete'});
+      }
+      if(options.method&&options.method!=='GET') throw new Error('Unexpected fictional edit');
+      return Response.json({state:'ready',version:'fixture-native-version',copyCount:0,fields:{name:saved.title,status:saved.current_stage,purpose:'Fictional project',
+        ask_amount:3000,ask_date:null,expected_date:saved.expected_date,funded_amount:null,funded_date:null,inactive:false}});
+    }
     if (url.startsWith('/api/reports/fy-revenue-goals/opportunity-installments?')) {
       if (!forecastEditing || new URL(url, location.origin).searchParams.get('opportunityId') !== 'nxt:901') throw new Error('Unauthorized fictional planning request');
       if (options.method === 'POST') {
@@ -75,7 +94,7 @@ export function pipelineFixture() {
   };
   function Fixture() {
     const [report, setReport] = useState({...original, nxtSource:source, canRefreshNxt:!viewer,canManageForecast:forecastEditing});
-    const reload = () => setReport({...mergePipelineNxtSnapshot(original, snapshot, users), nxtSource:source, canRefreshNxt:!viewer,canManageForecast:forecastEditing});
+    const reload = () => setReport({...mergePipelineNxtSnapshot(original, snapshot, users, nativeAdmin?{id:1,role:'admin',active:true}:null), nxtSource:source, canRefreshNxt:!viewer,canManageForecast:forecastEditing});
     return <main className={styles.page}><p>Fictional QA data. No NXT connection.</p><PipelineReport report={report} reload={reload} /></main>;
   }
   return <QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MemoryRouter><Fixture /></MemoryRouter></QueryClientProvider>;
