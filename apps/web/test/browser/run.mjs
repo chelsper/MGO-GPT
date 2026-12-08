@@ -129,6 +129,30 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1'});
+    const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
+    const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
+    const comparison=`document.querySelector('[aria-label="FY26-based estimates"]')`;
+    await waitFor(`!!${comparison} && ${unrestricted}.innerText.includes('$1,230,000.00')`);
+    await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or salary allocation');
+    await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
+    await clickNode(`${comparison}.querySelector('a[href="#same-period-heading"]')`);
+    await waitFor(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`);
+    const source=`document.querySelector('[aria-label="Gift tax comparison source"]')`;
+    await clickNode(button('Edit comparison source',source));
+    await check(`${source}.querySelector('select').value==='System Record ID'`,'Saved comparison mapping missing');
+    await clickNode(`${source}.querySelector('input[type="checkbox"]')`);
+    await clickNode(revenueNav('overview'));
+    await check(`${button('Refresh all dashboard sources','document')}.disabled`,'Hidden comparison draft does not block refresh-all');
+    await clickNode(revenueNav('funding'));
+    await check(`!${source}.querySelector('input[type="checkbox"]').checked`,'Comparison draft was reset on navigation');
+    await clickNode(button('Cancel source changes',source));
+    await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Opening comparison fetched live data or wrote changes');
+    await shot('revenue-same-period-'+width);
+    await finish('revenue-same-period-projections-and-draft-guard',width);
+  }
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1'});
     const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
     const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
@@ -411,7 +435,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,57,'Incomplete browser scenario suite');
+  assert.equal(results.length,60,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

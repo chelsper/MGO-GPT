@@ -66,7 +66,7 @@ export function aggregateRevenueCsv(content, source, expectedRows) {
 }
 
 export async function revenueTransport(origin, queryId = FY_REVENUE_QUERY_ID) {
-  if (![FY_REVENUE_QUERY_ID, "31075", "31076"].includes(queryId)) throw revenueError("Unknown revenue query.");
+  if (![FY_REVENUE_QUERY_ID, "31075", "31076", "31162", "31163"].includes(queryId)) throw revenueError("Unknown revenue query.");
   const user = await getReportRefreshUser();
   // getReportRefreshUser filters active accounts in SQL but omits active from its result.
   if (!user?.id || user.active === false || !canManageWorkspaceRole(user.role))

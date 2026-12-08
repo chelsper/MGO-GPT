@@ -308,6 +308,8 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
 });
 
 const allButton = () => screen.getByRole("button", { name: "Refresh all dashboard sources" });
+const zeroComparison = { canManage: true, revision: "comparison-one", source: { queryName: "Fictional comparison", columns: {}, confirmed: true },
+  snapshot: { period: { startsOn: "2025-07-01", endsOn: "2026-06-30" }, coverageStartsOn: "2025-07-01", days: [], refreshedAt: "2026-10-19T12:00:00Z" } };
 it("keeps a savings draft across views without refetching or exposing edits in Funding Details", async () => {
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
   show("Manage Entries");
@@ -348,22 +350,22 @@ it("preserves installment adjustments across views and keeps changes in Manage E
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
-it("refreshes all three sources and updates the panels and roll-up without changing manual entries", async () => {
+it("refreshes all five sources and updates the panels and roll-up without changing manual entries", async () => {
   const posts = [];
   fetch.mockImplementation(async (url, options) => {
-    const state = url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : initialRevenue;
+    const state = url.includes("/same-period/") ? zeroComparison : url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : initialRevenue;
     if (!options.method) return json(state);
     posts.push({ url, body: JSON.parse(options.body) });
-    const snapshot = url === CASH_API ? { ...state.snapshot, receivedCents: 60000000 }
+    const snapshot = url.includes("/same-period/") ? state.snapshot : url === CASH_API ? { ...state.snapshot, receivedCents: 60000000 }
       : url === PLEDGE_API ? { ...state.snapshot, outstandingCents: 20000000, fundTotals: pledgeFunds(20000000) }
         : { ...state.snapshot, receivedCents: 200000000, projectedCents: 180000000 };
     return json({ ...state, revision: "updated", snapshot });
   });
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
   fireEvent.click(allButton());
-  await screen.findByText("All three dashboard sources updated.");
-  expect(posts.map(post => post.url)).toEqual([API, CASH_API, PLEDGE_API]);
-  expect(posts.map(post => post.body.revision)).toEqual(["revenue-one", "cash-one", "pledge-one"]);
+  await screen.findByText("All dashboard sources updated.");
+  expect(posts.map(post => post.url)).toEqual([API, CASH_API, PLEDGE_API, `${API}/same-period/tax`, `${API}/same-period/cash`]);
+  expect(posts.map(post => post.body.revision)).toEqual(["revenue-one", "cash-one", "pledge-one", "comparison-one", "comparison-one"]);
   expect(goal().getByText("$3,630,000.00")).toBeVisible();
   expect(goal().getByText("$3,830,000.00")).toBeVisible();
   show("Funding Details");
@@ -377,6 +379,7 @@ it("locks source actions during refresh and prevents double clicks", async () =>
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
   fetch.mockImplementation(async (url, options) => {
     if (options.method && url === API) return new Promise(resolve => { finish = () => resolve(json(initialRevenue)); });
+    if (url.includes("/same-period/")) return json(zeroComparison);
     return json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : initialRevenue);
   });
   fireEvent.click(allButton());
@@ -388,8 +391,8 @@ it("locks source actions during refresh and prevents double clicks", async () =>
   expect(screen.getByRole("button", { name: "Manage source" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Refreshing dashboard sources..." }));
   finish();
-  await screen.findByText("All three dashboard sources updated.");
-  expect(fetch.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(3);
+  await screen.findByText("All dashboard sources updated.");
+  expect(fetch.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(5);
 });
 
 it("preserves unsaved cash settings rather than discarding them on refresh all", async () => {
@@ -409,9 +412,9 @@ it("shows partial failure and keeps the previous cash result while other sources
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
   fetch.mockImplementation(async (url, options) => url === CASH_API && options.method
     ? json({ error: "Cash query unavailable. Previous totals are unchanged." }, 503)
-    : json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : initialRevenue));
+    : json(url.includes("/same-period/") ? zeroComparison : url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : initialRevenue));
   fireEvent.click(allButton());
-  await screen.findByText("2 of 3 sources updated. Review the details below.");
+  await screen.findByText("4 of 5 sources updated. Review the details below.");
   expect(screen.getByText(/Cash query unavailable/)).toBeVisible();
   expect(screen.getByText(/Sources may have different refresh dates/)).toBeVisible();
   expect(goal().getByText("$3,530,000.00")).toBeVisible();
@@ -420,6 +423,7 @@ it("shows partial failure and keeps the previous cash result while other sources
 it("waits for pledge continuations and does not run the panel's automatic loop at the same time", async () => {
   const operations = [];
   fetch.mockImplementation(async (url, options) => {
+    if (url.includes("/same-period/")) return json(zeroComparison);
     if (url !== PLEDGE_API || !options.method) return json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : initialRevenue);
     const body = JSON.parse(options.body); operations.push(body.operation);
     return json(body.operation === "refresh" ? { ...initialPledges, revision: "job-started", job: { status: "running", source: initialPledges.source, completed: 0, total: 5 } } : { ...initialPledges, revision: "job-done" });
@@ -427,8 +431,8 @@ it("waits for pledge continuations and does not run the panel's automatic loop a
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
   fireEvent.click(allButton());
   await screen.findByText(/Checking pledge balances: 0 of 5/);
-  expect(screen.queryByText("All three dashboard sources updated.")).not.toBeInTheDocument();
-  await screen.findByText("All three dashboard sources updated.");
+  expect(screen.queryByText("All dashboard sources updated.")).not.toBeInTheDocument();
+  await screen.findByText("All dashboard sources updated.");
   expect(operations).toEqual(["refresh", "continue"]);
 });
 

@@ -1,0 +1,36 @@
+import { expect, it } from "vitest";
+import { projectedRevenueGoal } from "./fySamePeriodGoal";
+const period = { startsOn: "2026-07-01", endsOn: "2027-06-30" };
+const config = { ...period, cents: 650000, salaryGoal: { includeReinvestment: true } };
+const goal = { activeFiscalYear: true, totalCents: 100000, salary: { targetCents: 85000, countedCents: 50000, remainingCents: 35000, receivedCents: 10000, expectedSavingsCents: 5000, fundName: "Impact" },
+  savings: { available: true, operating: { expectedCents: 1000 } } };
+const pledges = { period, refreshedAt: "saved", outstandingCents: 40000, countableCents: 40000, fundTotals: [{ fundName: "Impact", countableCents: 20000 }, { fundName: "Other", countableCents: 20000 }] };
+const opportunities = { period, activeFiscalYear: true, pledgeRefreshedAt: "saved", totalCents: 3000 };
+const comparison = { period, ready: true, tax: { cents: 15000 }, cash: { cents: 30000, impactCents: 20000 } };
+it("adds historical estimates to projections only and releases expected Impact installments before historical cash", () => {
+  const original = structuredClone(goal), result = projectedRevenueGoal(config, goal, pledges, opportunities, comparison);
+  expect(result).toMatchObject({ salaryExpectedCents: 15000, salarySavingsExpectedCents: 5000, salarySamePeriodCents: 15000,
+    expectedCents: 25000, samePeriodCashCents: 30000, samePeriodTaxCents: 0, totalCents: 159000, remainingCents: 491000 });
+  expect(goal).toEqual(original);
+});
+it("uses historical Impact cash only for salary need not met by expected installments", () => {
+  const result = projectedRevenueGoal(config, goal, { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000 }] }, opportunities, comparison);
+  expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 30000, samePeriodCashCents: 15000, totalCents: 159000 });
+});
+it("keeps the entire gift tax with salaries even above the salary goal", () => {
+  const result = projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, tax: { cents: 40000 } });
+  expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 40000, salarySavingsExpectedCents: 0, samePeriodCashCents: 30000, totalCents: 174000 });
+});
+it("adds both estimates to unrestricted when no salary allocation applies", () => {
+  expect(projectedRevenueGoal({ ...config, salaryGoal: null }, { ...goal, salary: null }, pledges, opportunities, comparison)).toMatchObject({
+    samePeriodTaxCents: 15000, samePeriodCashCents: 30000, totalCents: 189000 });
+});
+it("does not publish partial projections or substitute zero for missing history", () => {
+  expect(projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, ready: false })).toMatchObject({ totalCents: null, salaryExpectedCents: null });
+  expect(projectedRevenueGoal(config, goal, pledges, { ...opportunities, pledgeRefreshedAt: "old" }, comparison).totalCents).toBeNull();
+  expect(projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, period: { startsOn: "2027-07-01" } }).totalCents).toBeNull();
+});
+it("handles signed estimates without allocating a refund as received cash", () => {
+  const result = projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, tax: { cents: -1000 }, cash: { cents: -5000, impactCents: -5000 } });
+  expect(result).toMatchObject({ salaryExpectedCents: 15000, salarySamePeriodCents: -1000, samePeriodCashCents: -5000, totalCents: 124000 });
+});

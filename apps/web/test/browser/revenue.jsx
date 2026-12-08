@@ -6,6 +6,11 @@ import {BUDGET_CASH_GROUPS, defaultBudgetFundNames} from '@/utils/fyBudgetCash';
 import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
 
 export function revenueFixture() {
+  const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
+  if (comparisonMode) {
+    const RealDate = Date;
+    window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : ['2026-12-07T15:00:00Z'])); } static now() { return new RealDate('2026-12-07T15:00:00Z').getTime(); } };
+  }
   // No live configuration or donor records are used by this browser fixture.
   const year = new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 6 ? 1 : 0);
   const period = {label: `FY${String(year).slice(-2)}`, startsOn: `${year - 1}-07-01`, endsOn: `${year}-06-30`};
@@ -37,6 +42,18 @@ export function revenueFixture() {
     [`${base}/opportunity-installments`]: {canManage: true, forecast: {revision: 'forecast-one', period, activeFiscalYear: true, totalCents: 5000000,
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
+  if (comparisonMode) {
+    const snapshot = {period: {startsOn:'2025-07-01',endsOn:'2026-06-30'},coverageStartsOn:'2025-07-01',refreshedAt};
+    const states = {
+      tax: {canManage:true,revision:'tax-one',source:{queryId:'31162',queryName:'Fictional tax comparison',projection:'set_aside',confirmed:true,
+        columns:{giftId:'System Record ID',amount:'Gift Amount',giftDate:'Gift Date',giftType:'Gift Type'}},snapshot:{...snapshot,days:[{date:'2025-12-08',cents:100000000}]}},
+      cash: {canManage:true,revision:'cash-comparison-one',source:{queryId:'31163',queryName:'Fictional cash comparison',mode:'gift',confirmed:true,
+        columns:{giftId:'System Record ID',amount:'Gift Amount',giftDate:'Gift Date',giftType:'Gift Type',fundId:'Fund System Record ID',fundName:'Fund Description'}},
+        snapshot:{...snapshot,days:[{date:'2025-12-08',cents:30000000,funds:[{name:'Future. Made. Impact Fund',cents:10000000},{name:'Other',cents:20000000}]}]}},
+    };
+    responses[base].samePeriod = states;
+    responses[`${base}/same-period/tax`] = states.tax; responses[`${base}/same-period/cash`] = states.cash;
+  }
   if (new URLSearchParams(window.location.search).has('revenueViewer')) {
     for (const value of Object.values(responses)) value.canManage = false;
   }

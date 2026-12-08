@@ -7,6 +7,7 @@ vi.mock("@/app/api/utils/ensureAppSchema", () => ({ default: m.schema }));
 vi.mock("@/app/api/utils/reportAccess", () => ({ getReportAccessForUser: m.access }));
 vi.mock("@/app/api/utils/fyRevenueGoals", async original => ({ ...await original(), readRevenueState: m.read, refreshRevenue: m.refresh, revenueTransport: m.transport }));
 vi.mock("@/app/api/utils/fyRevenueSavings", () => ({ readDashboardSavings: m.savings }));
+vi.mock("@/app/api/utils/fySamePeriod", () => ({ readSamePeriodStates: vi.fn(async () => ({ tax: { snapshot: null }, cash: { snapshot: null } })) }));
 import { GET, POST } from "./route";
 import { UNRESTRICTED_GOAL_CONFIG } from "@/app/api/utils/fyUnrestrictedGoal";
 const url = "https://app.example/api/reports/fy-revenue-goals";
