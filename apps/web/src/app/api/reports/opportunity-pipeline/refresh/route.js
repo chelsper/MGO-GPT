@@ -27,7 +27,7 @@ export async function POST(request) {
     if (text.length > 256) return reply({ error: "Invalid refresh request." }, 400);
     let body;
     try { body = JSON.parse(text); } catch { return reply({ error: "Invalid refresh request." }, 400); }
-    if (!body || !["start", "continue", "restart", "full"].includes(body.action) || Object.keys(body).some(key => key !== "action")) {
+    if (!body || !["start", "continue", "restart", "full", "query"].includes(body.action) || Object.keys(body).some(key => key !== "action")) {
       return reply({ error: "Invalid refresh request." }, 400);
     }
     return reply(await refreshPipelineNxtSource({ actor, origin, action: body.action }));

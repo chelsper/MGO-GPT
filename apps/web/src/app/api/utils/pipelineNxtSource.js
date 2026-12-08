@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { blackbaudApiFetch, getValidBlackbaudConnection } from "./blackbaud";
 import { normalizeLinkedOpportunity } from "./prospectOpportunityRefresh";
-import { claimPipelineNxtSource, readPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames } from "./pipelineNxtSourceStore";
+import { claimPipelineNxtSource, readPipelineNxtSource, savePipelineNxtSource, savePipelineNxtNames, savedPipelineConstituentNames, checkpointPipelineNxtRun } from "./pipelineNxtSourceStore";
+import { advancePipelineScope, pipelineScopeTransport, PIPELINE_SCOPE_BATCH } from "./pipelineQueryScope";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
 import { freshPipelineName, preparePipelineNames, usablePipelineName } from "./pipelineNxtNames";
 
@@ -15,6 +16,8 @@ export function pipelineNxtStatus(state, actorId) {
   const run = state?.run;
   return { publishedAt: state?.published_at || null, count: state?.published_rows?.length || 0,
     mode: run?.mode || "full", fullCheckedAt: state?.published_meta?.fullCheckedAt || null,
+    publicationScope: state?.published_meta?.scope || "all", globalCheckedAt: state?.published_meta?.watermark || null,
+    queryId: run?.queryId || null, queryConstituentCount: run?.queryConstituentCount ?? null, nextTurnAt: run?.query?.nextPollAt || null,
     status: run?.status || "idle", phase: run?.phase || null, fetched: run?.rows?.length || run?.fetched || 0,
     namesRemaining: run?.phase === "names" ? run.nameIds.length - run.nameIndex : 0,
     missingNames: run?.missingNames || 0, message: run?.message || null, retryAt: run?.retryAt || null,
@@ -61,7 +64,7 @@ export function validatePipelinePage(payload, run) {
   return { nextOffset, complete: nextOffset === payload.count };
 }
 
-export async function advancePipelineNxtRun(run, { get, names, now = () => Date.now() }) {
+export async function advancePipelineNxtRun(run, { get, names, query, checkpoint, now = () => Date.now() }) {
   const started = now();
   let calls = 0;
   run.status = "running";
@@ -75,10 +78,18 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
   // checkpointed between turns; only a complete opportunity scan replaces the
   // visible source. New runs then enrich names separately; old runs remain resumable.
   try {
+    if (run.phase === "query") {
+      await advancePipelineScope(run, { query, checkpoint, now });
+      return run;
+    }
     while (calls < 8 && now() - started < 16_000) {
       if (run.phase === "list") {
+        const scoped = run.mode === "query" ? run.queryConstituentIds.slice(run.queryBatch * PIPELINE_SCOPE_BATCH, (run.queryBatch + 1) * PIPELINE_SCOPE_BATCH) : null;
+        if (scoped && !scoped.length) {
+          run.phase = "names"; preparePipelineNames(run, now()); break;
+        }
         calls++;
-        const filters = run.mode === "incremental" ? { [run.stream === "added" ? "date_added" : "last_modified"]: run.since } : {};
+        const filters = scoped ? { constituent_id: scoped.join(",") } : run.mode === "incremental" ? { [run.stream === "added" ? "date_added" : "last_modified"]: run.since } : {};
         const payload = await get(LIST_PATH, { limit: PAGE_SIZE, offset: run.offset, include_inactive: true, ...filters });
         const page = validatePipelinePage(payload, run);
         const checkedAt = new Date(now()).toISOString();
@@ -86,6 +97,7 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
         const pageIds = new Set();
         for (const row of rows) {
           const id = row.blackbaud_opportunity_id;
+          if (scoped && !scoped.includes(row.blackbaud_constituent_id)) throw invalid();
           if (streamIds.has(id) || pageIds.has(id)) throw invalid();
           pageIds.add(id);
         }
@@ -101,6 +113,9 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
         run.offset = page.nextOffset;
         run.total = payload.count;
         if (page.complete) {
+          if (scoped && (run.queryBatch + 1) * PIPELINE_SCOPE_BATCH < run.queryConstituentIds.length) {
+            run.queryBatch++; run.offset = 0; run.total = null; continue;
+          }
           if (run.mode === "incremental" && run.stream === "modified") {
             run.stream = "added"; run.offset = 0; run.total = null;
             run.streamIds = []; streamIds = new Set();
@@ -158,7 +173,9 @@ export async function advancePipelineNxtRun(run, { get, names, now = () => Date.
     run.message = run.opportunitiesReady && !error?.restartRequired
       ? rateLimited ? "Opportunity updates are saved. NXT has paused donor-name checks; resume after the pause."
         : "Opportunity updates are saved. Donor-name checks paused; resume to finish them."
-      : error?.restartRequired ? invalid().message : rateLimited
+      : error?.restartRequired ? run.mode === "query"
+        ? "The targeted refresh could not be verified. Your saved pipeline is unchanged. Check the query and start a new targeted refresh."
+        : invalid().message : rateLimited
       ? "NXT has paused requests. Your saved report is unchanged; resume after the pause."
       : "NXT could not finish the refresh. Your saved report is unchanged. Check your NXT connection, then resume.";
   }
@@ -174,7 +191,7 @@ export function finishPipelineNxtRows(run, previousRows) {
   // Absence from a list is not proof of deletion or closure.
   rows.push(...previousRows.filter(row => !seen.has(row.blackbaud_opportunity_id))
     .map(row => {
-      const retained = run.mode === "incremental" ? row : { ...row, not_seen: true };
+      const retained = ["incremental", "query"].includes(run.mode) ? row : { ...row, not_seen: true };
       const id = row.blackbaud_constituent_id;
       // A changed or unavailable name applies to every saved opportunity for
       // that exact constituent; financial fields and their check dates do not.
@@ -208,6 +225,7 @@ export async function refreshPipelineNxtSource({ actor, origin, action }) {
       get: (path, searchParams) => blackbaudApiFetch(path, { userId: actor.id, authUserId: actor.id, origin,
         method: "GET", maxRetries: 0, timeoutMs: 8000, searchParams }),
       names: savedPipelineConstituentNames,
+      ...(run.mode === "query" ? { query: pipelineScopeTransport(actor, origin), checkpoint: value => checkpointPipelineNxtRun(token, value) } : {}),
     });
   } catch (error) {
     run.status = "paused"; run.restartRequired = Boolean(error?.restartRequired);
@@ -225,6 +243,7 @@ export async function refreshPipelineNxtSource({ actor, origin, action }) {
   }
   const storedRun = published && run.status === "complete" ? { status: "complete", phase: "complete", startedAt: run.startedAt,
     mode: run.mode || "full", fetched: run.rows.length, missingNames: run.missingNames,
+    ...(run.mode === "query" ? { queryId: run.queryId, queryConstituentCount: run.queryConstituentCount } : {}),
     opportunitiesPublished: true, namesReused: run.namesReused || 0, namesUpdated: run.namesUpdated || 0,
     publicationMeta: run.publicationMeta } : run;
   const save = namesOnly && published ? savePipelineNxtNames : savePipelineNxtSource;

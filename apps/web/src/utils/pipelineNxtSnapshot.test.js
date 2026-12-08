@@ -12,6 +12,18 @@ const merge = (locals, remotes) => mergePipelineNxtSnapshot(buildPipelineReport(
   { published_at: checked, rows: remotes }, users);
 
 describe("NXT report overlay and discovery", () => {
+  it("does not put unrelated app opportunities into review when the first source is query-scoped", () => {
+    const report = buildPipelineReport([raw(1)], users, new Date(checked), { id: 1, role: "admin" });
+    const result = mergePipelineNxtSnapshot(report, { published_at: checked, rows: [], published_meta: { scope: "query", globalPublishedAt: null } }, users);
+    expect(result.opportunities).toEqual(report.opportunities);
+  });
+  it.each(["2026-12-01", "2026-12-07T12:01:00Z"])("keeps prior absence decisions unchanged for old or recently edited app rows (%s)", updated_at => {
+    const report = buildPipelineReport([raw(1, { updated_at })], users, new Date(checked), { id: 1, role: "admin" });
+    const prior = mergePipelineNxtSnapshot(report, { published_at: checked, rows: [] }, users);
+    const later = mergePipelineNxtSnapshot(report, { published_at: "2026-12-09T12:00:00Z", rows: [],
+      published_meta: { scope: "query", globalPublishedAt: checked } }, users);
+    expect(later.opportunities).toEqual(prior.opportunities);
+  });
   it("holds new missing-status opportunities outside active and closed totals without dropping their dates or amounts", () => {
     const report = merge([], [remote({ status_missing: true, opportunity_status: "Needs review", current_stage: "Status not recorded" })]);
     expect(report.opportunities[0]).toMatchObject({ status: "Needs review", fiscalYear: null, amount: 200,

@@ -4,6 +4,38 @@ import NxtRefresh from "./NxtRefresh";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 const complete = { accepted: true, status: "complete", fetched: 5, publishedAt: "2026-12-07T12:00:00Z" };
 describe("NXT pipeline refresh control", () => {
+  it("offers a query-only check without claiming the whole pipeline was rechecked", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ ...complete, mode: "query", queryConstituentCount: 2,
+      publicationScope: "query", globalCheckedAt: "2026-12-01T12:00:00Z" })); vi.stubGlobal("fetch", fetch);
+    render(<NxtRefresh source={{ status: "idle" }} canRefresh onChanged={vi.fn()} />);
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("More refresh options")); fireEvent.click(screen.getByRole("button", { name: "Refresh query prospects" }));
+    expect(await screen.findByText(/5 opportunities checked for 2 query prospects/)).toBeInTheDocument();
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: "query" });
+    expect(screen.getByText(/Last pipeline-wide check:/)).toBeInTheDocument();
+    expect(screen.getByText(/Other saved opportunities were not rechecked/)).toBeInTheDocument();
+  });
+  it("disables targeted refresh during edits and asks before replacing an unfinished scan", () => {
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch); vi.spyOn(window, "confirm").mockReturnValue(false);
+    const view = render(<NxtRefresh source={{ status: "running" }} disabled canRefresh onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByText("More refresh options"));
+    expect(screen.getByRole("button", { name: "Refresh query prospects" })).toBeDisabled();
+    view.rerender(<NxtRefresh source={{ status: "running" }} canRefresh onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh query prospects" }));
+    expect(window.confirm).toHaveBeenCalledOnce(); expect(fetch).not.toHaveBeenCalled();
+  });
+  it("honors the query polling delay and keeps pause available", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockResolvedValue(Response.json({ accepted: true, status: "running", mode: "query", phase: "query",
+      nextTurnAt: new Date(Date.now() + 3000).toISOString(), canResume: true })); vi.stubGlobal("fetch", fetch);
+    render(<NxtRefresh source={{ status: "idle" }} canRefresh onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByText("More refresh options")); fireEvent.click(screen.getByRole("button", { name: "Refresh query prospects" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2999); }); expect(fetch).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status")).toHaveTextContent("Preparing your query's prospect list");
+    fireEvent.click(screen.getByRole("button", { name: "Pause after this batch" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); }); expect(fetch).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Resume NXT refresh" })).toBeEnabled();
+  });
   it("never contacts NXT on page open, and hides mutation controls for viewers", () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
     render(<NxtRefresh source={{ status: "idle" }} canRefresh={false} onChanged={vi.fn()} />);

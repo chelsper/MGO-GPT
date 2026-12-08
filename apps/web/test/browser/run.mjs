@@ -182,6 +182,18 @@ try{
     await check(`document.querySelector('dialog[open] fieldset label:nth-of-type(2) input').value==='0.00'&&document.querySelector('dialog[open] fieldset label:nth-of-type(3) input').value==='4000.00'`,'Saved scenario amounts did not reopen correctly');
     await click('Cancel','document');
     await finish('pipeline discovered opportunity app-only FY Revenue planning',width);
+    await clickNode(`[...document.querySelectorAll('summary')].find(el=>el.textContent==='More refresh options')`);
+    await click('Refresh query prospects','document');
+    await waitFor(`document.body.innerText.includes("Preparing your query's prospect list")`);
+    await check(`document.body.innerText.includes('$5,000.00')`,'Query preparation hid the saved report');
+    await waitFor(`document.body.innerText.includes('2 opportunities checked for 2 query prospects')`);
+    await check(`document.body.innerText.includes('Other saved opportunities were not rechecked')&&document.body.innerText.includes('Last pipeline-wide check:')`,'Targeted check misrepresented pipeline-wide freshness');
+    await check(`JSON.stringify(window.fixture.requests.filter(r=>r.url.endsWith('/refresh')).map(r=>r.body.action).slice(-2))==='["query","continue"]'`,'Targeted action did not remain explicit');
+    await click('Set FY Revenue amount for Fictional newly discovered opportunity','document');
+    await waitFor(`document.querySelector('dialog[open] input[inputmode="decimal"]')?.value==='2500.00'`);
+    await check(`document.querySelector('dialog[open] fieldset label:nth-of-type(3) input').value==='4000.00'`,'Targeted refresh changed app-only forecasts');
+    await click('Cancel','document');
+    await shot(`pipeline-query-${width}`);await finish('pipeline targeted query refresh preserves FY planning and broader freshness',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
@@ -629,7 +641,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,87,'Incomplete browser scenario suite');
+  assert.equal(results.length,90,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
