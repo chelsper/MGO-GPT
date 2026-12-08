@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ metadata: vi.fn(), create: vi.fn(), poll: vi.fn(), download: vi.fn() }));
 vi.mock("./blackbaud", () => ({ blackbaudApiFetch: mocks.metadata, createBlackbaudQueryJob: mocks.create,
   getBlackbaudQueryJob: mocks.poll, downloadBlackbaudQueryResultWithMetadata: mocks.download }));
-import { advancePipelineScope, inspectPipelineScope, parsePipelineScope, pipelineScopeResultUrl, pipelineScopeTransport } from "./pipelineQueryScope";
+import { advancePipelineScope, inspectPipelineScope, parsePipelineScope, pipelineScopeResultUrl, pipelineScopeTransport, savedPipelineQueryScope, mergePipelineQueryCoverage } from "./pipelineQueryScope";
 
 const definition = () => ({ id: -695249, type: "Constituent", type_id: 18, can_execute: true, result_layout: "SingleRow", select_fields: [],
   child_selects: [{ select_fields: [{ query_field: { id: 349, available_field_name: "System Record ID", selected_field_name: "System Record ID",
@@ -16,6 +16,26 @@ beforeEach(() => {
   mocks.poll.mockResolvedValue(completed); mocks.download.mockResolvedValue(csv("System Record ID,Opportunity Import ID\n100,not-an-api-id\n101,ignored\n"));
 });
 describe("verified query prospect scope", () => {
+  it("retains older per-person evidence without renewing it during an empty query", () => {
+    const earlier = "2026-12-01T00:00:00Z", later = "2026-12-08T00:00:00Z", prior = { "100": earlier };
+    expect(mergePipelineQueryCoverage(prior)).toEqual(prior);
+    expect(mergePipelineQueryCoverage(prior, ["101"], later)).toEqual({ "100": earlier, "101": later });
+    expect(mergePipelineQueryCoverage({ "100": later }, ["100"], earlier)).toEqual({ "100": later });
+    expect(prior).toEqual({ "100": earlier });
+  });
+  it.each([[], "bad", { "001": "2026-01-01" }, { "100": null }, { "100": "bad" }])("rejects malformed saved coverage (%j)", value => {
+    expect(() => mergePipelineQueryCoverage(value)).toThrow();
+  });
+  it("accepts only a bounded, verified prior cohort for this query", () => {
+    const scope = { queryId: "-695249", constituentIds: ["100"], checkedAt: new Date(now()).toISOString() };
+    expect(savedPipelineQueryScope({})).toBeNull();
+    expect(savedPipelineQueryScope({ queryScope: scope })).toEqual(scope);
+    for (const change of [{ queryId: "-1" }, { constituentIds: ["100", "100"] }, { constituentIds: [100] },
+      { constituentIds: ["001"] }, { constituentIds: null }, { checkedAt: "invalid" },
+      { constituentIds: Array.from({ length: 5001 }, (_, i) => String(i + 1)) }]) {
+      expect(() => savedPipelineQueryScope({ queryScope: { ...scope, ...change } })).toThrow();
+    }
+  });
   it("requires the constituent system ID by field provenance, not a misleading label", () => {
     expect(inspectPipelineScope(definition())).toMatchObject({ header: "System Record ID", fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) });
     for (const change of [{ id: 425 }, { available_field_name: "Constituent ID" }, { node_path: [{ id: "999" }] },
@@ -63,6 +83,18 @@ describe("verified query prospect scope", () => {
 });
 describe("resumable bounded query reads", () => {
   const options = () => ({ query: pipelineScopeTransport({ id: 7 }, "https://app.test"), checkpoint: vi.fn().mockResolvedValue(true), now });
+  it.each([{ current: ["101", "102"] }, { current: [] }])("also checks people who left the query, without equating query absence with deletion ($current)", ({ current }) => {
+    const run = fresh(); Object.assign(run.query, inspectPipelineScope(definition()), { stage: "verify" });
+    run.queryConstituentIds = current;
+    run.priorQueryScope = { queryId: "-695249", constituentIds: ["100", "101"], checkedAt: new Date(now() - 1000).toISOString() };
+    return advancePipelineScope(run, options()).then(() => {
+      expect(run.queryConstituentIds).toEqual(current);
+      expect(run.queryConstituentCount).toBe(current.length);
+      expect(new Set(run.queryScanConstituentIds)).toEqual(new Set([...current, "100", "101"]));
+      expect(run.phase).toBe("list");
+      expect(run.queryRecheckedCount).toBe(current.length ? 1 : 2);
+    });
+  });
   it("fences one submission, spaces polls, verifies the result, and persists no names, amounts or signed URLs", async () => {
     const run = fresh(), deps = options();
     await advancePipelineScope(run, deps);

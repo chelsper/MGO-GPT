@@ -76,11 +76,11 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
     </div>}
     {canRefresh && !running && <details>
       <summary>More refresh options</summary>
-      <p>Use your Pipeline Query to check all opportunities for the people on that list. Other saved opportunities stay unchanged. This does not replace a pipeline-wide check.</p>
+      <p>Use Pipeline Query -695249 to check each person's opportunities in NXT. People from the previous query are checked too, including anyone no longer on the list. Missing opportunities move to Needs FY / review, outside active totals. Other saved opportunities stay unchanged.</p>
       <button className={styles.button} disabled={disabled || busy || waiting} onClick={() => {
         if (!unfinished || window.confirm("Start a new query-prospect refresh instead of the unfinished scan? Your saved report stays available.")) refresh("query");
       }}>Refresh query prospects</button>
-      <p>A full check takes longer. Use it if an older opportunity still looks out of date.</p>
+      <p>Deleted an opportunity in NXT? Use Check all opportunities to reconcile the entire pipeline. The regular new-and-changed refresh cannot detect every deletion.</p>
       <button className={styles.button} disabled={disabled || busy || waiting} onClick={() => {
         if (window.confirm("Check all opportunities in NXT? This takes longer; the saved report stays visible.")) refresh("full");
       }}>Check all opportunities</button>
@@ -88,7 +88,7 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
     {disabled && canRefresh && <p>Finish or cancel your open edit before refreshing from NXT.</p>}
     {(running || unfinished || status?.status === "complete") && <p role="status">
       {status?.status === "complete" ? status.mode === "query"
-        ? `Refresh complete: ${status.fetched} opportunities checked for ${status.queryConstituentCount} query prospects. Other saved opportunities are unchanged.`
+        ? `Refresh complete: ${status.fetched} opportunities checked for ${status.queryConstituentCount} query prospects${status.queryRecheckedCount ? ` and ${status.queryRecheckedCount} ${status.queryRecheckedCount === 1 ? "person" : "people"} from the previous query` : ""}. Other saved opportunities are unchanged.`
         : status.mode === "incremental"
         ? status.fetched === 0 ? "Refresh complete: no new or changed opportunities found. Your saved report is unchanged."
           : `Refresh complete: ${status.fetched} new or changed opportunities checked. Other saved opportunities are unchanged.`
@@ -99,6 +99,7 @@ export default function NxtRefresh({ source, canRefresh, disabled, onChanged, on
           ? `Opportunity updates are ready. ${status.namesRemaining} donor names ${running ? "left to check." : "left to check; resume when ready."}`
           : `${status?.fetched || 0} ${status?.mode === "incremental" ? "new or changed " : ""}opportunities read${status?.phase === "names" ? `; ${status.namesRemaining} constituent names remaining` : ""}. ${running ? "Refreshing..." : "Refresh paused; progress is saved."}`}
       {status?.missingNames > 0 ? ` Names are unavailable for ${status.missingNames} constituents.` : ""}
+      {status?.missingOpportunities > 0 ? ` ${status.missingOpportunities} saved opportunities were not returned by NXT and are held in Needs FY / review, outside active totals.` : ""}
     </p>}
     {status?.message && <p role="status">{status.message}</p>}
     {waiting && <p>Try again after {new Date(status.retryAt).toLocaleTimeString("en-US")}.</p>}

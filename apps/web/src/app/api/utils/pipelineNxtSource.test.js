@@ -9,6 +9,8 @@ vi.mock("./sql", () => ({ default: vi.fn() }));
 import { advancePipelineNxtRun, finishPipelineNxtRows, normalizePipelineNxtRow, pipelineNxtStatus, refreshPipelineNxtSource, validatePipelinePage } from "./pipelineNxtSource";
 import { createPipelineNxtRun, pipelinePublicationMeta } from "./pipelineNxtRefreshPlan";
 import { freshPipelineName, PIPELINE_NAME_MAX_AGE } from "./pipelineNxtNames";
+import { buildPipelineReport } from "@/utils/pipelineReport";
+import { mergePipelineNxtSnapshot } from "@/utils/pipelineNxtSnapshot";
 
 const remote = (id = "10", extra = {}) => ({ id, constituent_id: "100", name: "Fictional scholarship opportunity", status: "Cultivation",
   fundraisers: [{ constituent_id: "200" }], ask_amount: { value: 50000 }, expected_date: "2027-02-01", ...extra });
@@ -24,7 +26,7 @@ describe("incremental refresh planning", () => {
   it("uses the previous successful start with a one-day overlap, not the completion time", () => {
     const run = plan();
     expect(run).toMatchObject({ mode: "incremental", stream: "modified", since: "2026-12-05T12:00:00.000Z", fullCheckedAt: metadata.fullCheckedAt });
-    expect(pipelinePublicationMeta(run)).toEqual({ ...metadata, watermark: "2026-12-07T12:00:00.000Z" });
+    expect(pipelinePublicationMeta(run)).toEqual({ ...metadata, watermark: "2026-12-07T12:00:00.000Z", absenceCheckedAt: metadata.fullCheckedAt });
   });
   it.each([
     {}, baseline({ published_meta: null }), baseline({ published_at: null }),
@@ -371,16 +373,73 @@ describe("long-lived donor names and separate name enrichment", () => {
 describe("query-assisted opportunity scope", () => {
   const targeted = ids => ({ ...plan(baseline(), { action: "query" }), phase: "list", queryConstituentIds: ids,
     queryBatch: 0, queryConstituentCount: ids.length });
+  it("keeps the last query cohort through normal/full checks but never reuses another source's cohort", () => {
+    const queryScope = { queryId: "-695249", constituentIds: ["100"], checkedAt: new Date(now() - 1000).toISOString() };
+    const state = baseline({ published_meta: { ...metadata, queryScope } });
+    for (const action of ["start", "full", "query"]) {
+      const run = plan(state, { action });
+      expect(run.priorQueryScope).toEqual(queryScope);
+      if (action !== "query") expect(pipelinePublicationMeta(run).queryScope).toEqual(queryScope);
+    }
+    for (const options of [{ actorId: 2 }, { connectionKey: "another" }]) {
+      const run = plan(state, { action: "query", ...options });
+      expect(run.priorQueryScope).toBeUndefined();
+      expect(pipelinePublicationMeta(run)).toMatchObject({ globalPublishedAt: null, watermark: null });
+    }
+  });
+  it("saves the latest query cohort separately from the larger reconciliation scope", () => {
+    const run = targeted(["100"]); run.queryScanConstituentIds = ["100", "101"];
+    expect(pipelinePublicationMeta(run)).toMatchObject({ queryScope: { queryId: "-695249", constituentIds: ["100"] },
+      queryCoverage: { "100": run.startedAt, "101": run.startedAt }, watermark: metadata.watermark, fullCheckedAt: metadata.fullCheckedAt });
+  });
+  it("does not date missing evidence after an app edit made during a long-paused scan", async () => {
+    const run = targeted(["100"]);
+    const startedAt = run.startedAt;
+    const get = vi.fn().mockResolvedValueOnce({ count: 1, value: [remote()] });
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now: () => now() + 3 * 60 * 60_000 });
+    const absent = normalizePipelineNxtRow(remote("9"), "2026-01-01");
+    expect(finishPipelineNxtRows(run, [absent])[1].not_seen_checked_at).toBe(startedAt);
+    expect(pipelinePublicationMeta(run).queryCoverage["100"]).toBe(startedAt);
+  });
+  it("keeps linked-only absence evidence across repeated empty queries and intervening incremental checks", async () => {
+    const local = buildPipelineReport([{ id: 1, user_id: 1, blackbaud_opportunity_id: "10", blackbaud_constituent_id: "100",
+      title: "Fictional app ask", opportunity_status: "Active", estimated_amount: 100,
+      expected_date: "2027-02-01", updated_at: "2026-12-06" }]);
+    const first = targeted([]); first.queryScanConstituentIds = ["100"];
+    await advancePipelineNxtRun(first, { get: async () => page([]), names: vi.fn(), now });
+    let meta = pipelinePublicationMeta(first);
+    for (const action of ["query", "start", "query"]) {
+      const state = baseline({ published_meta: meta, published_at: new Date(now()).toISOString() });
+      expect(mergePipelineNxtSnapshot(local, { ...state, rows: [] }).opportunities[0].fiscalYear).toBeNull();
+      const next = plan(state, { action });
+      if (action === "query") Object.assign(next, { phase: "list", queryConstituentIds: [], queryScanConstituentIds: [], queryBatch: 0 });
+      const get = vi.fn().mockResolvedValue(page([]));
+      await advancePipelineNxtRun(next, { get, names: vi.fn(), now });
+      if (action === "query") expect(get).not.toHaveBeenCalled();
+      meta = pipelinePublicationMeta(next);
+      expect(meta.queryCoverage["100"]).toBe(first.startedAt);
+    }
+    expect(mergePipelineNxtSnapshot(local, { published_at: new Date(now()).toISOString(), published_meta: meta, rows: [] })
+      .opportunities[0].fiscalYear).toBeNull();
+    const full = plan(baseline({ published_meta: meta }), { action: "full" });
+    expect(pipelinePublicationMeta(full)).not.toHaveProperty("queryCoverage");
+  });
+  it.each([undefined, null, "100", ["100", "100"], ["001"]].map(ids => ({ ids })))("never falls back to an unfiltered scan for an invalid query scope ($ids)", async ({ ids }) => {
+    const run = targeted([]); run.queryConstituentIds = ids;
+    const get = vi.fn();
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(get).not.toHaveBeenCalled(); expect(run).toMatchObject({ status: "paused", restartRequired: true });
+  });
   it("does not advance the global checkpoint after a targeted refresh", () => {
     const run = plan(baseline(), { action: "query" });
     expect(run).toMatchObject({ mode: "query", phase: "query", queryId: "-695249", query: { stage: "metadata" } });
     expect(pipelinePublicationMeta(run)).toEqual({ ...metadata, scope: "query", queryId: "-695249", queryCheckedAt: run.startedAt,
-      globalPublishedAt: baseline().published_at });
+      globalPublishedAt: metadata.fullCheckedAt, absenceCheckedAt: metadata.fullCheckedAt });
     const next = plan(baseline({ published_meta: pipelinePublicationMeta(run) }));
     expect(next.since).toBe("2026-12-05T12:00:00.000Z");
     expect(pipelinePublicationMeta(plan(baseline(), { action: "query", actorId: 2 }))).toMatchObject({ watermark: null, fullCheckedAt: null });
     const again = plan(baseline({ published_meta: pipelinePublicationMeta(run), published_at: "2026-12-07T12:00:00Z" }), { action: "query" });
-    expect(pipelinePublicationMeta(again).globalPublishedAt).toBe(baseline().published_at);
+    expect(pipelinePublicationMeta(again).globalPublishedAt).toBe(metadata.fullCheckedAt);
   });
   it("uses bounded native filters and reads all opportunities, not the query's three slots", async () => {
     const ids = Array.from({ length: 51 }, (_, i) => String(i + 100));
@@ -421,12 +480,47 @@ describe("query-assisted opportunity scope", () => {
     const prior = normalizePipelineNxtRow(remote("9"), "2026-01-01");
     expect(finishPipelineNxtRows(run, [prior])).toEqual([prior]);
   });
-  it("retains out-of-scope and missing source opportunities byte-for-byte", async () => {
+  it("holds missing in-scope opportunities for review, preserving out-of-scope rows byte-for-byte", async () => {
     const run = targeted(["100"]); run.names = { "100": "Saved Name" }; run.nameCheckedAt = { "100": new Date(now()).toISOString() };
     await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: vi.fn(), now });
     const prior = [normalizePipelineNxtRow(remote("9"), "2026-01-01"), normalizePipelineNxtRow(remote("8", { constituent_id: "777" }), "2026-01-01")];
-    expect(finishPipelineNxtRows(run, prior).slice(1)).toEqual(prior);
+    expect(finishPipelineNxtRows(run, prior).slice(1)).toEqual([
+      { ...prior[0], not_seen: true, not_seen_checked_at: new Date(now()).toISOString() }, prior[1]]);
     expect(run.status).toBe("complete");
+  });
+  it("reconciles someone whose final opportunity was deleted even when the new query is empty", async () => {
+    const run = targeted([]); run.queryScanConstituentIds = ["100"];
+    const prior = normalizePipelineNxtRow(remote(), "2026-01-01");
+    const get = vi.fn().mockResolvedValue(page([]));
+    await advancePipelineNxtRun(run, { get, names: vi.fn(), now });
+    expect(get).toHaveBeenCalledWith("/opportunity/v1/opportunities", { constituent_id: "100", limit: 250, offset: 0, include_inactive: true });
+    expect(finishPipelineNxtRows(run, [prior])).toEqual([{ ...prior, not_seen: true, not_seen_checked_at: new Date(now()).toISOString() }]);
+  });
+  it("does not hide opportunities merely because their donor left the query", async () => {
+    const run = targeted([]); run.queryScanConstituentIds = ["100"];
+    run.names = { "100": "Saved Name" }; run.nameCheckedAt = { "100": new Date(now()).toISOString() };
+    await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: vi.fn(), now });
+    expect(finishPipelineNxtRows(run, [normalizePipelineNxtRow(remote(), "2026-01-01")])[0].not_seen).toBeUndefined();
+  });
+  it.each([403, 404, 429, 500])("does not turn a failed list request (%s) into missing opportunities", async httpStatus => {
+    const run = targeted(["100"]), prior = normalizePipelineNxtRow(remote(), "2026-01-01");
+    await advancePipelineNxtRun(run, { get: async () => { throw { httpStatus }; }, names: vi.fn(), now });
+    expect(run.status).toBe("paused"); expect(run.opportunitiesReady).toBeUndefined();
+    expect(finishPipelineNxtRows(run, [prior])).toEqual([prior]);
+  });
+  it("never applies absence decisions from only a partial scan of the reconciliation cohort", async () => {
+    const run = targeted([]); run.queryScanConstituentIds = Array.from({ length: 401 }, (_, i) => String(i + 100));
+    const prior = normalizePipelineNxtRow(remote(), "2026-01-01");
+    await advancePipelineNxtRun(run, { get: async () => page([]), names: vi.fn(), now });
+    expect(run).toMatchObject({ status: "running", queryBatch: 8 });
+    expect(finishPipelineNxtRows(run, [prior])).toEqual([prior]);
+  });
+  it("restores a previously missing opportunity when NXT returns it again", async () => {
+    const run = targeted(["100"]); run.names = { "100": "Saved Name" }; run.nameCheckedAt = { "100": new Date(now()).toISOString() };
+    const prior = { ...normalizePipelineNxtRow(remote(), "2026-01-01"), not_seen: true, not_seen_checked_at: "2026-12-01" };
+    await advancePipelineNxtRun(run, { get: async () => page([remote()]), names: vi.fn(), now });
+    const [restored] = finishPipelineNxtRows(run, [prior]);
+    expect(restored.not_seen).toBeUndefined(); expect(restored.not_seen_checked_at).toBeUndefined();
   });
   it("exposes scope counts and timing without constituent IDs or signed URLs", () => {
     const run = targeted(["100"]); run.query.nextPollAt = "2026-12-07T12:00:03Z";

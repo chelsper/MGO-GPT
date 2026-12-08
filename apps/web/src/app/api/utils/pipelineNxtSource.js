@@ -18,6 +18,8 @@ export function pipelineNxtStatus(state, actorId) {
     mode: run?.mode || "full", fullCheckedAt: state?.published_meta?.fullCheckedAt || null,
     publicationScope: state?.published_meta?.scope || "all", globalCheckedAt: state?.published_meta?.watermark || null,
     queryId: run?.queryId || null, queryConstituentCount: run?.queryConstituentCount ?? null, nextTurnAt: run?.query?.nextPollAt || null,
+    queryRecheckedCount: run?.queryRecheckedCount || 0,
+    missingOpportunities: run?.missingOpportunities ?? state?.published_rows?.filter(row => row.not_seen).length ?? 0,
     status: run?.status || "idle", phase: run?.phase || null, fetched: run?.rows?.length || run?.fetched || 0,
     namesRemaining: run?.phase === "names" ? run.nameIds.length - run.nameIndex : 0,
     missingNames: run?.missingNames || 0, message: run?.message || null, retryAt: run?.retryAt || null,
@@ -82,9 +84,15 @@ export async function advancePipelineNxtRun(run, { get, names, query, checkpoint
       await advancePipelineScope(run, { query, checkpoint, now });
       return run;
     }
+    // Absence evidence must predate concurrent app writes, even when a scan
+    // pauses for hours before its final page or name check completes.
+    if (run.phase === "list") run.opportunityScanStartedAt ||= run.startedAt || new Date(now()).toISOString();
+    const scopeIds = run.mode === "query" ? run.queryScanConstituentIds || run.queryConstituentIds : null;
+    if (run.mode === "query" && (!Array.isArray(scopeIds) || scopeIds.length > 10000 ||
+        scopeIds.some(id => typeof id !== "string" || !numericId(id)) || new Set(scopeIds).size !== scopeIds.length)) throw invalid();
     while (calls < 8 && now() - started < 16_000) {
       if (run.phase === "list") {
-        const scoped = run.mode === "query" ? run.queryConstituentIds.slice(run.queryBatch * PIPELINE_SCOPE_BATCH, (run.queryBatch + 1) * PIPELINE_SCOPE_BATCH) : null;
+        const scoped = scopeIds ? scopeIds.slice(run.queryBatch * PIPELINE_SCOPE_BATCH, (run.queryBatch + 1) * PIPELINE_SCOPE_BATCH) : null;
         if (scoped && !scoped.length) {
           run.phase = "names"; preparePipelineNames(run, now()); break;
         }
@@ -113,7 +121,7 @@ export async function advancePipelineNxtRun(run, { get, names, query, checkpoint
         run.offset = page.nextOffset;
         run.total = payload.count;
         if (page.complete) {
-          if (scoped && (run.queryBatch + 1) * PIPELINE_SCOPE_BATCH < run.queryConstituentIds.length) {
+          if (scoped && (run.queryBatch + 1) * PIPELINE_SCOPE_BATCH < scopeIds.length) {
             run.queryBatch++; run.offset = 0; run.total = null; continue;
           }
           if (run.mode === "incremental" && run.stream === "modified") {
@@ -188,10 +196,14 @@ export function finishPipelineNxtRows(run, previousRows) {
     nxt_name_checked_at: run.nameCheckedAt?.[row.blackbaud_constituent_id] || null }));
   const seen = new Set(rows.map(row => row.blackbaud_opportunity_id));
   const refreshedNames = new Set(run.nameRefreshedIds || []);
+  const checkedScope = run.mode === "query" && (run.opportunitiesReady || run.status === "complete")
+    ? new Set(run.queryScanConstituentIds || run.queryConstituentIds || []) : new Set();
   // Absence from a list is not proof of deletion or closure.
   rows.push(...previousRows.filter(row => !seen.has(row.blackbaud_opportunity_id))
     .map(row => {
-      const retained = ["incremental", "query"].includes(run.mode) ? row : { ...row, not_seen: true };
+      const absent = run.mode === "query" ? checkedScope.has(row.blackbaud_constituent_id) : run.mode !== "incremental";
+      const retained = absent ? { ...row, not_seen: true,
+        ...(run.opportunityScanStartedAt || run.startedAt ? { not_seen_checked_at: run.opportunityScanStartedAt || run.startedAt } : {}) } : row;
       const id = row.blackbaud_constituent_id;
       // A changed or unavailable name applies to every saved opportunity for
       // that exact constituent; financial fields and their check dates do not.
@@ -238,12 +250,19 @@ export async function refreshPipelineNxtSource({ actor, origin, action }) {
     catch { run.status = "paused"; run.restartRequired = true; run.message = invalid().message; }
   }
   if (published) {
-    run.opportunitiesPublished = true;
-    run.publicationMeta ||= pipelinePublicationMeta(run);
+    try {
+      run.publicationMeta ||= pipelinePublicationMeta(run);
+      run.missingOpportunities = published.filter(row => row.not_seen).length;
+      run.opportunitiesPublished = true;
+    } catch {
+      published = null; run.status = "paused"; run.restartRequired = true;
+      run.message = "The saved refresh history needs a full check. Your previous report is unchanged. Use Check all opportunities.";
+    }
   }
   const storedRun = published && run.status === "complete" ? { status: "complete", phase: "complete", startedAt: run.startedAt,
     mode: run.mode || "full", fetched: run.rows.length, missingNames: run.missingNames,
-    ...(run.mode === "query" ? { queryId: run.queryId, queryConstituentCount: run.queryConstituentCount } : {}),
+    ...(run.mode === "query" ? { queryId: run.queryId, queryConstituentCount: run.queryConstituentCount,
+      queryRecheckedCount: run.queryRecheckedCount || 0 } : {}), missingOpportunities: run.missingOpportunities || 0,
     opportunitiesPublished: true, namesReused: run.namesReused || 0, namesUpdated: run.namesUpdated || 0,
     publicationMeta: run.publicationMeta } : run;
   const save = namesOnly && published ? savePipelineNxtNames : savePipelineNxtSource;

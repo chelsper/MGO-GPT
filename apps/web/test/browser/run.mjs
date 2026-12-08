@@ -194,6 +194,17 @@ try{
     await check(`document.querySelector('dialog[open] fieldset label:nth-of-type(3) input').value==='4000.00'`,'Targeted refresh changed app-only forecasts');
     await click('Cancel','document');
     await shot(`pipeline-query-${width}`);await finish('pipeline targeted query refresh preserves FY planning and broader freshness',width);
+    await evaluate(`window.fixture.removedNxtOpportunity=true`);
+    await clickNode(`[...document.querySelectorAll('summary')].find(el=>el.textContent==='More refresh options')`);
+    await click('Refresh query prospects','document');
+    await waitFor(`document.body.innerText.includes('1 opportunities checked for 1 query prospects and 1 person from the previous query')`);
+    await check(`!document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('$2,000.00')`,'Reconciled missing opportunity remained in active totals');
+    await check(`document.body.innerText.includes('outside active totals')&&window.fixture.installmentWrite.amount==='2500'&&window.fixture.installmentWrite.highEndAmount==='4000'`,'Missing opportunity review lost saved forecast amounts');
+    await clickNode(`[...document.querySelectorAll('button')].find(el=>el.textContent.startsWith('Needs FY / review'))`);
+    await check(`document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('Not returned by the latest NXT refresh')`,'Reconciled opportunity history was lost');
+    await click('Show details for Fictional newly discovered opportunity','document');
+    await check(`!${button('Mark funded','document')}&&!${button('Edit opportunity','document')}`,'Missing opportunity enabled NXT writes');
+    await shot(`pipeline-absence-${width}`);await finish('pipeline missing query member leaves active totals and retains review history',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for(const width of [1280,390,320]){
@@ -641,7 +652,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,90,'Incomplete browser scenario suite');
+  assert.equal(results.length,93,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

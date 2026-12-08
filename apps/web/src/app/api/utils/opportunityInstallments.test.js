@@ -168,6 +168,19 @@ it.each([{ status_missing: true }, { not_seen: true }, { opportunity_status: "Ar
   await expect(saveDiscovery(f)).rejects.toThrow();
   expect((await saveDiscovery(f, { include: false, confirmed: false })).entries).toEqual([]);
 });
+it("retains saved forecasts and audit history when reconciliation stops counting a missing opportunity", async () => {
+  const f = fixture(), found = discovery(f);
+  await saveDiscovery(f, { conservativeAmount: "2000", highEndAmount: "3000" });
+  const stored = structuredClone(f.states[OPPORTUNITY_INSTALLMENTS_KEY]), writes = f.writes.length;
+  found.not_seen = true; found.not_seen_checked_at = now.toISOString();
+  f.source.published_meta = { scope: "query", queryCoverage: { "101": now.toISOString() } };
+  const result = await f.read("nxt:901");
+  expect(result).toMatchObject({ totalCents: 0, conservativeTotalCents: 0, highEndTotalCents: 0 });
+  expect(result.entries[0]).toMatchObject({ cents: 250000, conservativeCents: 200000, highEndCents: 300000,
+    issue: expect.stringContaining("Not returned by the latest NXT refresh") });
+  expect(f.states[OPPORTUNITY_INSTALLMENTS_KEY]).toEqual(stored);
+  expect(f.writes).toHaveLength(writes);
+});
 it("checks linked-pledge overlap for NXT discoveries even when there are no app portfolio rows", async () => {
   const f = fixture(); f.rows.splice(0); discovery(f);
   f.links.push({ prospect_opportunity_id: 999, blackbaud_opportunity_id: "901", blackbaud_gift_id: "777" });

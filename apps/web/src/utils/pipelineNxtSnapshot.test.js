@@ -12,6 +12,38 @@ const merge = (locals, remotes) => mergePipelineNxtSnapshot(buildPipelineReport(
   { published_at: checked, rows: remotes }, users);
 
 describe("NXT report overlay and discovery", () => {
+  it("uses a targeted absence check for linked app rows without claiming a new global check", () => {
+    const report = buildPipelineReport([raw(1, { updated_at: "2026-12-05" })], users, new Date(checked), { id: 1, role: "admin" });
+    const meta = { scope: "query", globalPublishedAt: "2026-12-01", queryCoverage: { "100": checked } };
+    for (const rows of [[], [remote({ not_seen: true, not_seen_checked_at: checked })]]) {
+      const result = mergePipelineNxtSnapshot(report, { published_at: checked, rows, published_meta: meta }, users);
+      expect(result.opportunities[0]).toMatchObject({ fiscalYear: null, amount: 100, canEdit: false, canArchive: false });
+      expect(selectPipelineRows(result.opportunities, { year: "all", view: "active" })).toEqual([]);
+    }
+    const untouched = mergePipelineNxtSnapshot(report, { published_at: checked, rows: [], published_meta: { ...meta, queryCoverage: { "101": checked } } }, users);
+    expect(untouched.opportunities).toEqual(report.opportunities);
+  });
+  it.each([{ rows: [] }, { rows: [remote({ not_seen: true })] }])("does not renew old absence evidence during an incremental publication", ({ rows }) => {
+    const report = buildPipelineReport([raw(1, { updated_at: "2026-12-06" })], users, new Date(checked), { id: 1, role: "admin" });
+    const result = mergePipelineNxtSnapshot(report, { published_at: checked, rows,
+      published_meta: { fullCheckedAt: "2026-12-01", watermark: checked } }, users);
+    expect(result.opportunities).toEqual(report.opportunities);
+  });
+  it("preserves query-specific absence evidence after a later incremental publication", () => {
+    const report = buildPipelineReport([raw(1, { updated_at: "2026-12-06" })], users, new Date(checked), { id: 1, role: "admin" });
+    const result = mergePipelineNxtSnapshot(report, { published_at: "2026-12-08", rows: [],
+      published_meta: { fullCheckedAt: "2026-12-01", absenceCheckedAt: "2026-12-01",
+        queryCoverage: { "100": checked } } }, users);
+    expect(result.opportunities[0]).toMatchObject({ fiscalYear: null, canEdit: false });
+  });
+  it("preserves recent writes and pending edits during a targeted absence check", () => {
+    for (const extra of [{ updated_at: "2026-12-07T11:55:00Z" }, { pipeline_change_id: "pending" }]) {
+      const report = buildPipelineReport([raw(1, extra)], users, new Date(checked), { id: 1, role: "admin" });
+      const result = mergePipelineNxtSnapshot(report, { published_at: checked, rows: [remote({ not_seen: true, not_seen_checked_at: checked })],
+        published_meta: { scope: "query", globalPublishedAt: "2026-12-01" } }, users);
+      expect(result.opportunities).toEqual(report.opportunities);
+    }
+  });
   it("does not put unrelated app opportunities into review when the first source is query-scoped", () => {
     const report = buildPipelineReport([raw(1)], users, new Date(checked), { id: 1, role: "admin" });
     const result = mergePipelineNxtSnapshot(report, { published_at: checked, rows: [], published_meta: { scope: "query", globalPublishedAt: null } }, users);
