@@ -121,7 +121,7 @@ it("does not advance or resubmit on an acknowledged but unverified closure", asy
   chooseReason("Other");
   fireEvent.change(reason(), {target:{value:"Not needed"}});
   fireEvent.click(screen.getByRole("button", {name:"Save no action needed (app only)"}));
-  expect(await screen.findByRole("alert")).toHaveTextContent(/saved status changed/);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/We could not finish this change/);
   expect(screen.getByRole("button", {name:"Save no action needed (app only)"})).toBeDisabled();
   expect(requests).toHaveLength(1);
 });

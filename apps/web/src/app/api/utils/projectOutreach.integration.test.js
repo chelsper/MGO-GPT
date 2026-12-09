@@ -185,6 +185,10 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     expect(event.result).not.toHaveProperty("contactReviewed");
     const saved = await store.read(caller, state, "2026-11-20");
     expect(saved.tasks[0].events[0].result.outcomeConfirmed).toBe(true);
+    expect(saved.tasks[0].events[0].confirmedAt).toBeNull();
+    await execute("UPDATE project_outreach_events SET state='confirmed',action_id='909',updated_at='2026-12-09T19:34:00Z'");
+    const confirmed = (await store.read(caller, state, "2026-11-20")).tasks[0].events[0];
+    expect(new Date(confirmed.confirmedAt).toISOString()).toBe("2026-12-09T19:34:00.000Z");
   });
   beforeAll(async () => {
     if (usePglite) {

@@ -54,7 +54,7 @@ it("checks without writing and requires explicit confirmation before linking",as
   expect(requests[2]).toMatchObject({actionId:"909",confirm:true,version:1,snapshotAt:state.snapshotAt,fingerprint:checked.fingerprint});
   expect(requests[2]).not.toHaveProperty("notes");
   fireEvent.change(screen.getByLabelText("Status"),{target:{value:"complete"}});
-  expect(screen.getByText(/^Existing NXT action linked: 909\./)).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Already in NXT.");
 });
 it("offers the next card only after the exact saved link is confirmed",async()=>{
   state.tasks.push({...state.tasks[0],events:[],id:"33333333-3333-4333-8333-333333333333",constituentId:"456",name:"Fictional Blake"});
@@ -162,7 +162,7 @@ it("explains empty or limited results without asking for record IDs",async()=>{
 it("allows an explicit retry after a list failure, without manual IDs or automatic retries",async()=>{
   recentReply=()=>Response.json({error:"NXT connection unavailable"},{status:503});
   await open();fireEvent.click(screen.getByRole("button",{name:"Show my recent NXT actions"}));
-  await screen.findByText("NXT connection unavailable");expect(requests).toHaveLength(1);
+  await screen.findByText("We could not load your recent NXT actions. Please try again. Nothing was changed.");expect(requests).toHaveLength(1);
   expect(screen.queryByLabelText(/system record ID/)).not.toBeInTheDocument();
   recentReply=null; await check();expect(requests).toHaveLength(3);
 });
@@ -186,7 +186,7 @@ it.each([{constituentId:"456"},{actions:null},{actions:[recent.actions[0],recent
   {actions:Array.from({length:4},(_,index)=>({...recent.actions[0],id:String(900+index)}))}])("rejects an invalid recent-action response %j",async patch=>{
   recentReply=()=>Response.json({...recent,...patch});await open();
   fireEvent.click(screen.getByRole("button",{name:"Show my recent NXT actions"}));
-  await screen.findByText(/recent-action list was incomplete/);
+  await screen.findByText(/We could not load your recent NXT actions/);
   expect(screen.queryByRole("button",{name:/Review action: Fictional recorded call/})).not.toBeInTheDocument();
 });
 it("keeps a manager's read-only MGO preview unable to fetch or link NXT actions",async()=>{
@@ -201,7 +201,7 @@ it("keeps a manager's read-only MGO preview unable to fetch or link NXT actions"
 it("refuses a selected action that became unavailable instead of linking stale details",async()=>{
   reply=body=>body.operation==="recentActions"?Response.json(recent):Response.json({error:"Action is already linked. Reload saved outreach."},{status:409});
   await open();await loadRecent();fireEvent.click(screen.getByRole("button",{name:/Review action: Fictional recorded call/}));
-  await screen.findByText("Action is already linked. Reload saved outreach.");
+  await screen.findByText(/We could not check this NXT action/);
   expect(screen.queryByRole("region",{name:"Verified action details"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:/Review action: Fictional recorded call/})).not.toBeInTheDocument();
   expect(requests.map(b=>b.operation)).toEqual(["recentActions","checkExisting"]);

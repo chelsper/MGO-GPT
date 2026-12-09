@@ -26,7 +26,7 @@ export default function ProjectOutreachReadiness({ report, snapshot, saved, busy
       </ul>
       {saved.canRecord && <section aria-label="Saved NXT setup" className={styles.nxtReadiness}>
         <h3>{saved.canManage ? "Caller NXT setup" : "Your NXT setup"}</h3>
-        <p>This is not a live NXT check. Active fundraiser identity and permissions are verified when you submit an action. Missing NXT setup does not prevent <strong>Save outcome only</strong>.</p>
+        <p>This is not a live NXT check. Active fundraiser identity and permissions are verified when you submit an action. Missing NXT setup does not prevent <strong>Save draft (not sent to NXT)</strong>.</p>
         {readiness?.state !== "saved" ? <p>Saved connection status is unavailable. Local outreach still works; use Reload saved outreach to check again.</p> : <>
           <p className={styles.help}>Saved setup read {new Date(readiness.checkedAt).toLocaleString()}. Connections can change after this check.</p>
           {!readiness.callers.length && <p>No eligible callers in this saved check. Review project access.</p>}

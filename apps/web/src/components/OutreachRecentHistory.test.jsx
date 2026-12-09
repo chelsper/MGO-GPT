@@ -21,11 +21,11 @@ it("shows only the latest three interaction dates, not when backdated entries we
   expect(rows).toHaveLength(3);
   expect(rows[0]).toHaveTextContent("Dec 3, 2026 / Reached");
   expect(rows[1]).toHaveTextContent("Dec 2, 2026 / No answer");
-  expect(rows[2]).toHaveTextContent("Saved in app only");
+  expect(rows[2]).toHaveTextContent("Draft saved - not sent to NXT");
   expect(screen.getByText("4 saved activities in this project")).toBeVisible();
   expect(screen.getByText(/Next follow-up: Dec 10, 2026/)).toBeVisible();
-  expect(screen.getByText(/Existing NXT action linked/)).toBeVisible();
-  expect(screen.getByText(/NXT confirmation needs checking/)).toBeVisible();
+  expect(screen.getByText(/Already in NXT/)).toBeVisible();
+  expect(screen.getByText(/NXT save not yet confirmed/)).toBeVisible();
   expect(screen.queryByText(/Full fictional notes/)).not.toBeInTheDocument();
   expect(events[0].id).toBe("old");
 });
@@ -47,7 +47,7 @@ it.each([{stage:"complete"},{removed:{reason:"Reassigned"}},{stage:"complete",no
   });
 it("shows unknown dates and states conservatively, including older unresolved events outside the latest three", () => {
   render(<History task={task([entry("one","2026-12-03"),entry("two","2026-12-02"),entry("three","2026-12-01"),entry("older","bad","unknown","unknown")])} today="2026-12-03" />);
-  expect(screen.getByText(/Check the saved NXT status below/)).toBeVisible();
+  expect(screen.getByText(/An earlier NXT save still needs checking/)).toBeVisible();
   cleanup();
   render(<History task={task([entry("older","bad","unknown","unknown")])} today="2026-12-03" />);
   expect(screen.getByText("Date not available")).toBeVisible();
@@ -59,7 +59,7 @@ it("does not claim simulated results were written to NXT", () => {
   expect(screen.getByText(/Practice submission simulated/)).toBeVisible();
   expect(screen.getByText(/Saved in practice only/)).toBeVisible();
   expect(screen.getByText(/Example action linked/)).toBeVisible();
-  expect(screen.queryByText(/Confirmed in NXT|Existing NXT action linked/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Saved to NXT|Already in NXT/)).not.toBeInTheDocument();
 });
 it("opens and focuses only this person's full history without recording or fetching", () => {
   const scroll = vi.fn();

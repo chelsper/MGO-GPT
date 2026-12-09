@@ -157,7 +157,7 @@ describe("project outreach pilot UI", () => {
     fireEvent.change(screen.getByLabelText("Next step"),{target:{value:"complete"}});
     fireEvent.change(screen.getByLabelText("Notes"),{target:{value:"Fictional conversation with the assigned person."}});
     fireEvent.click(screen.getByLabelText(/I confirm this records/));
-    fireEvent.click(screen.getByRole("button",{name:"Save & next (local only)"}));
+    fireEvent.click(screen.getByRole("button",{name:"Save draft (not sent to NXT)"}));
     await waitFor(()=>expect(requests.map(r=>r.operation)).toEqual(["record"]));
   });
   it("shows a compact useful pledge reminder in the list and guided call, without a live lookup", async () => {
@@ -188,7 +188,7 @@ describe("project outreach pilot UI", () => {
     state.nxtReadiness={state:"saved",checkedAt:"2026-11-21T15:00:00Z",callers:[{id:8,name:"Fictional Caller",connection:"not_connected",fundraiserMapped:false}]};
     await mount();
     completeForm();
-    fireEvent.click(screen.getByRole("button",{name:"Save outcome only"}));
+    fireEvent.click(screen.getByRole("button",{name:"Save draft (not sent to NXT)"}));
     await waitFor(() => expect(requests.map(r => r.operation)).toEqual(["record"]));
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
   });
@@ -221,8 +221,8 @@ describe("project outreach pilot UI", () => {
   it("saves locally without an NXT request and closes the completed form", async () => {
     await mount();
     completeForm();
-    fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved in app only. Your outcome is saved. No NXT action has been submitted for it."));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Draft saved - not sent to NXT. Your notes are saved here. Choose Save to NXT when you are ready."));
     expect(requests.map((r) => r.operation)).toEqual(["record"]);
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
   });
@@ -230,12 +230,12 @@ describe("project outreach pilot UI", () => {
     await mount();
     completeForm();
     const submit = screen.getByRole("button", {
-      name: "Save & submit NXT action",
+      name: "Save to NXT",
     });
     fireEvent.click(submit);
     fireEvent.click(submit);
     await screen.findByText(
-      "Confirmed in NXT. The NXT action is confirmed. Nothing was sent to the constituent.",
+      "Saved to NXT. Your action is saved in NXT. You do not need to enter it again.",
     );
     expect(requests.map((r) => r.operation)).toEqual(["record", "submit"]);
     expect(requests[1]).toMatchObject({
@@ -248,7 +248,7 @@ describe("project outreach pilot UI", () => {
     completeForm();
     reply = () =>
       Response.json({ error: "Reload saved status" }, { status: 409 });
-    fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
     await screen.findByRole("alert");
     expect(screen.getByLabelText("Notes")).toHaveValue(
       "Fictional conversation.",
@@ -259,7 +259,7 @@ describe("project outreach pilot UI", () => {
     await waitFor(() =>
       expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
     await screen.findByRole("alert");
     expect(requests[1].result.eventId).toBe(requests[0].result.eventId);
   });
@@ -285,16 +285,16 @@ describe("project outreach pilot UI", () => {
       );
     };
     fireEvent.click(
-      screen.getByRole("button", { name: "Save & submit NXT action" }),
+      screen.getByRole("button", { name: "Save to NXT" }),
     );
     await screen.findByRole("alert");
     fireEvent.click(
       screen.getByRole("button", { name: "Reload saved status" }),
     );
-    await screen.findByRole("button", { name: "Verify existing action only" });
+    await screen.findByRole("button", { name: "Check NXT again" });
     expect(
       screen.queryByRole("button", {
-        name: "Submit this saved outcome to NXT",
+        name: "Save this draft to NXT",
       }),
     ).not.toBeInTheDocument();
     expect(requests).toHaveLength(2);
@@ -358,7 +358,7 @@ describe("project outreach pilot UI", () => {
     expect(
       screen.getByRole("button", { name: "Record outcome" }),
     ).toBeDisabled();
-    expect(screen.getByText(/^Confirmed in NXT: 909\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Saved to NXT\./)).toBeInTheDocument();
   });
   it("rejects a stale server snapshot and offers reload instead of editing stale data", async () => {
     state.snapshotAt = "different";
@@ -387,12 +387,12 @@ describe("project outreach pilot UI", () => {
     expect(save).toBeEnabled();
   });
   it.each([
-    ["draft", undefined, "Saved in app only", "Submit this saved outcome to NXT"],
-    ["confirmed", undefined, "Confirmed in NXT", null],
-    ["confirmed", "nxt_existing", "Existing NXT action linked", null],
-    ["processing", undefined, "Needs NXT verification", "Verify existing action only"],
-    ["review", "nxt_existing", "Needs NXT verification", "Verify existing action only"],
-    ["unrecognized", undefined, "Needs NXT verification", "Verify existing action only"],
+    ["draft", undefined, "Draft saved - not sent to NXT", "Save this draft to NXT"],
+    ["confirmed", undefined, "Saved to NXT", null],
+    ["confirmed", "nxt_existing", "Already in NXT", null],
+    ["processing", undefined, "NXT save not yet confirmed", "Check NXT again"],
+    ["review", "nxt_existing", "NXT save not yet confirmed", "Check NXT again"],
+    ["unrecognized", undefined, "NXT save not yet confirmed", "Check NXT again"],
   ])("uses clear history wording for %s / %s without altering recovery controls", async (eventState, source, label, action) => {
     state.tasks[0].events = [{id:ids.event,actorId:8,actorName:"Fictional Caller",
       result:{...result,source},state:eventState,actionId:eventState === "confirmed" ? "909" : null}];
@@ -400,7 +400,7 @@ describe("project outreach pilot UI", () => {
     const history = within(screen.getByRole("heading", {name:"Fictional Avery",exact:true}).closest("article"));
     fireEvent.click(history.getByText("1 recorded outcome(s)"));
     expect(history.getByText(new RegExp(`^${label}[.:]`))).toBeInTheDocument();
-    for (const name of ["Submit this saved outcome to NXT", "Verify existing action only"]) {
+    for (const name of ["Save this draft to NXT", "Check NXT again"]) {
       if (name === action) expect(history.getByRole("button", {name})).toBeEnabled();
       else expect(history.queryByRole("button", {name})).not.toBeInTheDocument();
     }
@@ -411,9 +411,9 @@ describe("project outreach pilot UI", () => {
     await mount();
     const history = within(screen.getByRole("heading", {name:"Fictional Avery",exact:true}).closest("article"));
     fireEvent.click(history.getByText("1 recorded outcome(s)"));
-    expect(history.getByText(/Only the staff member who recorded it can/)).toBeInTheDocument();
-    expect(history.queryByRole("button", {name:"Submit this saved outcome to NXT"})).not.toBeInTheDocument();
-    expect(history.queryByRole("button", {name:"Verify existing action only"})).not.toBeInTheDocument();
+    expect(history.getByText(/Ask the staff member who recorded it to/)).toBeInTheDocument();
+    expect(history.queryByRole("button", {name:"Save this draft to NXT"})).not.toBeInTheDocument();
+    expect(history.queryByRole("button", {name:"Check NXT again"})).not.toBeInTheDocument();
     expect(requests).toEqual([]);
   });
   it("keeps specific provider recovery guidance alongside the canonical saved status", async () => {
@@ -422,15 +422,15 @@ describe("project outreach pilot UI", () => {
     reply = () => Response.json({state:"draft",message});
     await mount();
     fireEvent.click(screen.getByText("1 recorded outcome(s)"));
-    fireEvent.click(screen.getByRole("button", {name:"Submit this saved outcome to NXT"}));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(`Saved in app only. ${message}`));
+    fireEvent.click(screen.getByRole("button", {name:"Save this draft to NXT"}));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(`Draft saved - not sent to NXT. ${message}`));
     expect(requests.map(request => request.operation)).toEqual(["submit"]);
-    expect(screen.queryByText(/^Confirmed in NXT[.:]/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Saved to NXT[.:]/)).not.toBeInTheDocument();
   });
   it("does not claim a successful local save when the reload has no matching outcome", async () => {
     reply = body => Response.json({id:body.result.eventId});
     await mount(); completeForm();
-    fireEvent.click(screen.getByRole("button", {name:"Save outcome only"}));
+    fireEvent.click(screen.getByRole("button", {name:"Save draft (not sent to NXT)"}));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved outcome not yet verified. Reload saved outreach before continuing; do not record a replacement."));
     expect(requests.map(request => request.operation)).toEqual(["record"]);
     expect(state.tasks[0].events).toEqual([]);

@@ -26,17 +26,17 @@ it("shows fictional full briefings with no live profile, call, copy or managemen
 });
 it("simulates submission in the real form and resets all temporary history", async () => {
   await start(); fireEvent.click(card().getByRole("button", { name: "Record outreach", exact: true }));
-  expect(screen.getByRole("button", { name: "Go to open activity" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Go to my notes" })).toBeVisible();
   fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
   fireEvent.change(screen.getByLabelText("Next step"), { target: { value: "complete" } });
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Fictional practice call" } });
-  const submit = screen.getByRole("button", { name: "Save & simulate NXT submission" });
+  const submit = screen.getByRole("button", { name: "Save practice action" });
   expect(submit).toBeDisabled();
   fireEvent.click(screen.getByLabelText(/I confirm this records/)); fireEvent.click(submit); fireEvent.click(submit);
-  await card().findByRole("region", { name: "Saved assignment confirmation" });
-  expect(card().getByText(/No app history or NXT records changed/)).toBeVisible();
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(within(confirmation).getByText("No real NXT action is created in practice.")).toBeVisible();
   fireEvent.click(card().getByText("1 recorded outcome(s)"));
-  expect(card().getByText(/Practice simulation confirmed/)).toBeVisible();
+  expect(card().getByText(/Practice result saved. No real NXT action was created/)).toBeVisible();
   const restored = new Event("pageshow"); Object.defineProperty(restored, "persisted", { value: true });
   fireEvent(window, restored);
   await screen.findByRole("article", { name: "Practice Avery" });

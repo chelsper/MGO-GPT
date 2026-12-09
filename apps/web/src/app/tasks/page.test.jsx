@@ -99,12 +99,12 @@ it("previews the actual call context and disabled outcome fields without calls, 
   expect(within(preview).getByText("555-0101")).toBeVisible();
   const form = within(preview).getByRole("form", { name: "Preview outcome for Fictional Avery" });
   for (const input of form.querySelectorAll("input,select,textarea")) expect(input).toBeDisabled();
-  expect(within(form).getByRole("button", {name:"Save & submit NXT action"})).toBeDisabled();
-  expect(within(form).getByRole("button", {name:"Save outcome only"})).toBeDisabled();
+  expect(within(form).getByRole("button", {name:"Save to NXT"})).toBeDisabled();
+  expect(within(form).getByRole("button", {name:"Save draft (not sent to NXT)"})).toBeDisabled();
   expect(within(preview).queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
   expect(within(preview).queryByRole("button", { name: /^Copy / })).not.toBeInTheDocument();
-  fireEvent.click(within(form).getByRole("button", { name: "Save & submit NXT action" }));
-  fireEvent.click(within(form).getByRole("button", { name: "Save outcome only" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Save to NXT" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Save draft (not sent to NXT)" }));
   fireEvent.submit(form);
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
@@ -136,7 +136,7 @@ it("keeps pending NXT history read-only inside and outside the call preview", as
   const preview = screen.getByRole("article", { name: "Fictional Avery" });
   fireEvent.click(within(preview).getByText("1 recorded outcome(s)"));
   expect(within(preview).getByText("Saved conversation, not a new action.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Submit this saved outcome to NXT" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Save this draft to NXT" })).not.toBeInTheDocument();
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("hides an open preview if a saved-status reload loses access", async () => {

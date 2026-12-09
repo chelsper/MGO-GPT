@@ -70,7 +70,10 @@ window.fetch=async(url,options={})=>{
   }
   if(['submit','verify'].includes(body.operation)){
     const event=state.tasks.flatMap(t=>t.events).find(e=>e.id===body.eventId);
-    event.state=scenario==='uncertain'&&body.operation==='submit'?'review':'confirmed';event.actionId='909';
+    if(scenario==='confirmation_failure'&&body.operation==='verify')return Response.json({error:'durable receipt ERROR 409 system record ID'},{status:409});
+    event.state=['uncertain','confirmation_failure'].includes(scenario)&&body.operation==='submit'?'review':'confirmed';event.actionId='909';
+    event.confirmedAt=event.state==='confirmed'?'2026-12-03T19:34:00Z':null;
+    if(scenario==='lost_response'&&body.operation==='submit')throw new Error('Internal transport response lost');
     return Response.json({state:event.state});
   }
   if(['closeWithoutAction','reopen'].includes(body.operation)){

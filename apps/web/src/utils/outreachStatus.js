@@ -1,23 +1,23 @@
 export const OUTREACH_EVENT_STATUSES = Object.freeze({
   draft: Object.freeze({
     key: "draft",
-    label: "Saved in app only",
-    description: "Your outcome is saved. No NXT action has been submitted for it.",
+    label: "Draft saved - not sent to NXT",
+    description: "Your notes are saved here. Choose Save to NXT when you are ready.",
   }),
   confirmed: Object.freeze({
     key: "confirmed",
-    label: "Confirmed in NXT",
-    description: "The NXT action is confirmed. Nothing was sent to the constituent.",
+    label: "Saved to NXT",
+    description: "Your action is saved in NXT. You do not need to enter it again.",
   }),
   linked: Object.freeze({
     key: "linked",
-    label: "Existing NXT action linked",
-    description: "No new NXT action was created. Nothing was sent to the constituent.",
+    label: "Already in NXT",
+    description: "Your existing NXT action is connected to this assignment. No duplicate was created.",
   }),
   verification: Object.freeze({
     key: "verification",
-    label: "Needs NXT verification",
-    description: "An action may already exist in NXT. Verify the existing action; do not submit a replacement.",
+    label: "NXT save not yet confirmed",
+    description: "Your notes are saved here, but we have not confirmed the NXT action. Please do not enter it again.",
   }),
 });
 
@@ -35,4 +35,18 @@ export function outreachEventNotice(event, detail) {
     return message.startsWith(`${status.label}.`) ? message : `${status.label}. ${message}`;
   }
   return `${status.label}. ${status.description}`;
+}
+
+export function outreachConfirmationTime(event) {
+  const date = new Date(event?.confirmedAt);
+  if (event?.state !== "confirmed" || !event.confirmedAt || !Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric",
+    hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" }).format(date);
+}
+
+// An older unfinished save must not disappear behind a newer successful action.
+export function outreachPendingEvent(events = []) {
+  const available = events.filter(event => event?.id);
+  return available.find(event => !["draft", "confirmed"].includes(event.state)) ||
+    available.find(event => event.state === "draft") || null;
 }

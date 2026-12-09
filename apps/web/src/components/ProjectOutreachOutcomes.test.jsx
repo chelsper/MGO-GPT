@@ -22,7 +22,7 @@ async function open() {
   return screen.getByRole("form", {name:"Record outcome for Fictional Avery"});
 }
 const select = name => fireEvent.click(screen.getByRole("radio", {name, exact:true}));
-const save = () => screen.getByRole("button", {name:"Save outcome only",exact:true});
+const save = () => screen.getByRole("button", {name:"Save draft (not sent to NXT)",exact:true});
 
 it.each(["Reached", "Left voicemail", "No answer", "Follow-up needed", "Declined", "Contact issue"])("selects %s without recording or picking a retry date", async name => {
   await open();
@@ -175,7 +175,7 @@ it("requires an outcome, notes, date and contact confirmation before either save
   fireEvent.click(screen.getByRole("button", {name:"Next week",exact:true}));
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
   expect(save()).toBeDisabled();
-  expect(screen.getByRole("button", {name:"Save & submit NXT action"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save to NXT"})).toBeDisabled();
   expect(requests).toEqual([]);
 });
 it("records the unchanged outcome code only after an explicit save and disables shortcuts while busy", async () => {
@@ -184,7 +184,7 @@ it("records the unchanged outcome code only after an explicit save and disables 
   fireEvent.click(screen.getByRole("button", {name:"Next week",exact:true}));
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Fictional correction; no call made"}});
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
-  expect(screen.getByText(/Task\/Other/)).toBeInTheDocument();
+  expect(screen.getByText(/Save to NXT records this activity here and in NXT under your name/)).toBeInTheDocument();
   expect(requests).toEqual([]);
   let finish;
   reply = () => new Promise(resolve => { finish = resolve; });

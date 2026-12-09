@@ -23,7 +23,7 @@ it("states the saved-only limitation and directs callers to their own settings",
   show();
   expect(screen.getByText(/This is not a live NXT check/)).toBeInTheDocument();
   expect(screen.getByText(/No saved NXT connection/)).toBeInTheDocument();
-  expect(screen.getByText("Save outcome only")).toBeInTheDocument();
+  expect(screen.getByText("Save draft (not sent to NXT)")).toBeInTheDocument();
   expect(screen.getByRole("link",{name:"My NXT settings"})).toHaveAttribute("href","/settings");
   expect(screen.queryByRole("link",{name:"Admin account setup"})).not.toBeInTheDocument();
 });
