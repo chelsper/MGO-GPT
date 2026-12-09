@@ -47,14 +47,14 @@ export async function renderRevenueGoalPdf(report) {
     const label = wrap(item.label, font, 10, 326);
     const notes = item.note ? wrap(item.note, regular, 8, 326) : [];
     const value = wrap(item.text ?? (Number.isSafeInteger(item.cents) ? revenueMoney(item.cents) : "Awaiting source"), font, 10, 178);
-    const height = Math.max(label.length * 14 + notes.length * 11, value.length * 14) + 14;
+    const height = Math.max(label.length * 14 + notes.length * 11, value.length * 14) + 10;
     if (height > 610) throw new Error("A report entry is too long for one PDF row.");
     if (y - height < bottom) newPage();
     label.forEach((text, i) => page.drawText(text, { x: left, y: y - i * 14, size: 10, font, color: ink }));
     notes.forEach((text, i) => page.drawText(text, { x: left, y: y - label.length * 14 - i * 11, size: 8, font: regular, color: muted }));
     value.forEach((text, i) => page.drawText(text, { x: right - font.widthOfTextAtSize(text, 10), y: y - i * 14, size: 10, font, color: item.emphasis ? green : ink }));
     y -= height;
-    page.drawLine({ start: { x: left, y: y + 14 }, end: { x: right, y: y + 14 }, thickness: 0.3, color: rule });
+    page.drawLine({ start: { x: left, y: y + 10 }, end: { x: right, y: y + 10 }, thickness: 0.3, color: rule });
   }
   newPage();
   paragraph(`Exported ${revenueExportStamp(report.generatedAt)} | Internal planning report`, { size: 8 });

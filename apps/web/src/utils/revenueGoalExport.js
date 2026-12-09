@@ -5,7 +5,7 @@ import { samePeriodEstimates } from "./fySamePeriod";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
-import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
+import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage } from "./revenueGoalDisplay";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 
 export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
@@ -20,20 +20,24 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   const goal = unrestrictedRevenueGoal(config, data.snapshot, cashData?.snapshot, now, cashData?.source?.fundNames, data.savings ?? null);
   const expected = projectedRevenueGoal(config, goal, pledgeData?.snapshot, opportunityForecast, comparison);
   const salary = salaryGoalDisplay(goal, expected);
+  const coverage = revenuePledgedCoverage(config, goal, expected);
   const blocks = [];
   const add = (title, rows = [], notes = [], newPage = false) => blocks.push({ title, rows, notes, newPage });
-  const overviewRows = (target, counted, remaining, projected, above) => [
+  const overviewRows = (target, counted, covered, projected) => [
     { label: "Annual goal", cents: target },
+    { label: "Counted + pledged", cents: covered?.totalCents ?? null, emphasis: true },
+    { label: "Remaining after pledges", cents: covered?.remainingCents ?? null },
     { label: "Counted toward goal", cents: counted },
-    { label: "Remaining to goal", cents: remaining },
+    { label: "Pledged toward this goal", cents: covered?.pledgedCents ?? null },
     { label: "Projected year-end total", cents: projected },
-    ...(above > 0 ? [{ label: "Above goal (already counted)", cents: above }] : []),
+    ...(covered?.aboveGoalCents > 0 ? [{ label: "Above goal including pledges", cents: covered.aboveGoalCents }] : []),
   ];
-  add("Unrestricted revenue goal", overviewRows(config.cents, goal.totalCents, goal.remainingCents, expected.totalCents, goal.aboveGoalCents), [
+  add("Unrestricted revenue goal", overviewRows(config.cents, goal.totalCents, coverage.unrestricted, expected.totalCents), [
     "Counted includes current funding, prior-year funds approved by Finance, and realized operating savings. It is not all cash received this year.",
+    "Pledged means adjusted unpaid installments due this fiscal year, after salary allocation. Pledges are included once in the headline and once in the year-end projection; they are not received cash.",
   ]);
   if (goal.salary) add("Salary funding goal", overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
-    salary.ready ? goal.salary.remainingCents : null, salary.projected, salary.ready ? goal.salary.aboveGoalCents : null), [
+    coverage.salary, salary.projected), [
     "Impact Fund cash and the configured re-investment allocation support salaries first. Savings are costs avoided, not gifts or payroll payments.",
   ]);
   add("Unrestricted year-end scenarios", [

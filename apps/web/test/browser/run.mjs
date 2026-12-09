@@ -408,15 +408,17 @@ try{
     const overview=`document.querySelector('[aria-label="Fiscal year goals"]')`;
     await waitFor(`!!${unrestricted} && ${unrestricted}.innerText.includes('$960,000.00')`);
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$720,000.00')`,'Revenue headline/projection allocations changed');
+    await check(`${unrestricted}.querySelector('dl dd').textContent==='$6,500,000.00'`,'Annual goal changed unexpectedly');
+    await check(`[...${unrestricted}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent==='$910,000.00'&&[...${salary}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent==='$700,000.00'`,'Headline does not include allocated pledges');
     await check(`${overview}.compareDocumentPosition(document.querySelector('[aria-label="Refresh dashboard sources"]')) & Node.DOCUMENT_POSITION_FOLLOWING`,'Goals are below maintenance controls');
     await check(`${overview}.querySelectorAll('details[open]').length===0`,'Goal breakdowns start expanded');
     const sources=`${unrestricted}.querySelector('[aria-label="Sources counted toward goal"]')`;
-    await check(`JSON.stringify([...${sources}.querySelectorAll('dt')].map(el=>el.textContent))===JSON.stringify(['This-Year Cash','Prior-Year Funds','Operating Savings','Remaining'])`,'Source legend is incomplete or still uses receipt status');
-    await check(`JSON.stringify([...${sources}.querySelectorAll('dd > span')].map(el=>el.textContent))===JSON.stringify(['$500,000.00','$300,000.00','$10,000.00','$5,690,000.00'])`,'Prior-year receipts were mixed into this-year cash or counted twice');
+    await check(`JSON.stringify([...${sources}.querySelectorAll('dt')].map(el=>el.textContent))===JSON.stringify(['This-Year Cash','Prior-Year Funds','Operating Savings','Pledged','Remaining'])`,'Source legend is incomplete or still uses receipt status');
+    await check(`JSON.stringify([...${sources}.querySelectorAll('dd > span')].map(el=>el.textContent))===JSON.stringify(['$500,000.00','$300,000.00','$10,000.00','$100,000.00','$5,590,000.00'])`,'Pledged or prior-year amounts were counted incorrectly');
     await check(`${unrestricted}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('Prior-Year Funds: $300,000.00')`,'Accessible progress description differs from the legend');
     await check(`(()=>{const amounts=[...${overview}.querySelectorAll('dd')].filter(el=>el.checkVisibility());return amounts.every(el=>{const node=el.firstChild;if(node?.nodeType!==Node.TEXT_NODE&&!el.querySelector('span'))return true;const range=document.createRange();range.selectNodeContents(node.nodeType===Node.TEXT_NODE?node:el.querySelector('span'));return range.getClientRects().length===1;});})()`,'A goal amount wraps across lines');
     await check(`(()=>{const a=${unrestricted}.getBoundingClientRect(),b=${salary}.getBoundingClientRect();return ${width>900?'Math.abs(a.top-b.top)<1&&b.left>=a.right':'b.top>=a.bottom&&Math.abs(a.left-b.left)<1'}})()`,'Goal cards are not correctly arranged');
-    for(const label of ['Counted toward goal','Remaining to goal','Projected year-end total']){
+    for(const label of ['Counted + pledged','Remaining after pledges','Projected year-end total']){
       await check(`${unrestricted}.innerText.includes(${JSON.stringify(label)})&&${salary}.innerText.includes(${JSON.stringify(label)})`,'Inconsistent goal labels');
     }
     await evaluate(`${overview}.scrollIntoView({block:'start'})`);
@@ -470,6 +472,19 @@ try{
     await clickNode(revenueNav('overview'));
     await check(`${salary}.querySelector('details').open`,'View changes collapsed goal details');
     await finish('revenue-navigation-drafts-and-history',width);
+    await clickNode(revenueNav('manage'));
+    await click('Add contribution',manual);
+    await evaluate(`(()=>{const input=${manual}.querySelector('form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Keep my unfinished note');input.dispatchEvent(new Event('input',{bubbles:true}));window.fixture.updateSavedGoals();window.dispatchEvent(new Event('focus'));})()`);
+    await check(`${manual}.querySelector('form input').value==='Keep my unfinished note'&&window.fixture.requests.length===${initialReads}`,'Saved reload discarded a draft or read while editing');
+    await click('Cancel',manual);
+    await waitFor(`document.body.innerText.includes('Saved totals are up to date.')`);
+    await clickNode(revenueNav('overview'));
+    const metric=(scope,label)=>`[...${scope}.querySelectorAll('dt')].find(el=>el.textContent===${JSON.stringify(label)}).nextElementSibling.textContent`;
+    await check(`${metric(unrestricted,'Annual goal')}==='$7,000,000.00'&&${metric(unrestricted,'Counted + pledged')}==='$1,130,000.00'&&${metric(unrestricted,'Remaining after pledges')}==='$5,870,000.00'`,'Saved target/manual changes did not update the overview');
+    await check(`${metric(salary,'Annual goal')}==='$600,000.00'&&${metric(salary,'Counted + pledged')}==='$580,000.00'&&${metric(unrestricted,'Projected year-end total')}==='$1,230,000.00'`,'Salary allocation or pipeline forecast remained stale after reload');
+    await check(`window.fixture.requests.length===${initialReads+4}&&window.fixture.requests.every(r=>r.method==='GET')`,'Saved changes triggered live refreshes or duplicate reads');
+    await shot('revenue-saved-updates-'+width);
+    await finish('revenue-saved-sync-and-draft-protection',width);
   }
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await call('Page.navigate',{url:origin+'/?revenue=1#manual-savings'});
@@ -708,7 +723,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,102,'Incomplete browser scenario suite');
+  assert.equal(results.length,105,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

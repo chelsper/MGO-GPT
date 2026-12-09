@@ -18,6 +18,7 @@ import RevenueAttention from "./RevenueAttention";
 import RevenuePlanningInsights from "./RevenuePlanningInsights";
 import GoalSettings from "./GoalSettings";
 import RevenueExcelExport from "./RevenueExcelExport";
+import useSavedRevenueSync from "./useSavedRevenueSync";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -42,6 +43,7 @@ export default function FYRevenueGoalsPage() {
   const [savingsBlocked, setSavingsBlocked] = useState(false);
   const [goalsBlocked, setGoalsBlocked] = useState(false);
   const [opportunityForecast, setOpportunityForecast] = useState(null), [opportunityBlocked, setOpportunityBlocked] = useState(true);
+  const [opportunityRefreshResult, setOpportunityRefreshResult] = useState(null);
   const [cashEditing, setCashEditing] = useState(false), [pledgeEditing, setPledgeEditing] = useState(false);
   const [pledgeAdjusting, setPledgeAdjusting] = useState(false), [opportunityEditing, setOpportunityEditing] = useState(false);
   const { view, navigate, followSection } = useRevenueView(data?.canManage, Boolean(data));
@@ -65,7 +67,7 @@ export default function FYRevenueGoalsPage() {
   function comparisonBlocking(kind, blocked) { setComparisonBlocked(previous => previous[kind] === blocked ? previous : { ...previous, [kind]: blocked }); }
   const comparison = samePeriodEstimates(samePeriodData, today, cashData?.source?.fundNames?.impact || data?.goal?.salaryGoal?.fundName);
   async function command(operation, source) {
-    if (busy || allWorking.current) return;
+    if (busy || allWorking.current || savedSync.busy) return;
     setBusy(true); setError("");
     const controller = new AbortController(); active.current = controller;
     const savingsAtStart = data?.savings;
@@ -78,6 +80,7 @@ export default function FYRevenueGoalsPage() {
       if (operation === "reload") {
         const result = await request({ signal: controller.signal });
         acceptData(result); // Keep any unsaved mapping draft so recovery does not discard edits.
+        if (!data) setSamePeriodData(result.samePeriod);
         return;
       }
       const result = await request({ method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
@@ -98,12 +101,26 @@ export default function FYRevenueGoalsPage() {
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
   const snapshot = data?.snapshot;
-  const editing = setup ?? !data?.source;
+  const editing = Boolean(data?.canManage && (setup ?? !data?.source));
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
   const comparisonWorking = Object.values(comparisonBlocked).some(Boolean);
   const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || goalsBlocked || opportunityBlocked || comparisonWorking;
+  const savedSync = useSavedRevenueSync({ enabled: Boolean(data), blocked: refreshBlocked || allBusy,
+    onData: ([revenue, cash, pledges, opportunities]) => {
+      setError(""); setData(revenue); setDraft(revenue.source || initial); setSamePeriodData(revenue.samePeriod);
+      setCashData(cash); setCashRefreshResult(cash); setPledgeData(pledges); setPledgeRefreshResult(pledges);
+      setOpportunityForecast(opportunities.forecast); setOpportunityRefreshResult(opportunities);
+    },
+    onAccessLost: () => {
+      setError("Please sign in again or ask your administrator to check report access.");
+      setData(null); setCashData(null); setPledgeData(null); setSamePeriodData(undefined); setOpportunityForecast(null);
+      setComparisonBlocked({});
+      setCashBlocked(true); setPledgeBlocked(true); setOpportunityBlocked(true);
+      setCashRefreshResult(null); setPledgeRefreshResult(null); setOpportunityRefreshResult(null);
+    },
+  });
   async function refreshAll() {
-    if (allWorking.current || refreshBlocked || !data?.canManage) return;
+    if (allWorking.current || refreshBlocked || savedSync.busy || !data?.canManage) return;
     allWorking.current = true; setAllBusy(true); setAllResults(null); setError("");
     const controller = new AbortController(); allActive.current = controller;
     try {
@@ -136,15 +153,19 @@ export default function FYRevenueGoalsPage() {
   return <main className={styles.page} onClick={followSection}><div className={styles.content}>
     <SharedReportHeader compact activeReportKey={FY_REVENUE_KEY} reportSection="dashboards"
       title={FY_REVENUE_TITLE} description="See what is counted, pledged, and projected toward the unrestricted revenue and salary goals."
-      dashboardSwitchDisabled={busy || allBusy} action={data?.canManage && <button disabled={busy || allBusy} aria-expanded={editing && view === "funding"} aria-controls="revenue-source" onClick={() => { setSetup(view === "funding" ? !editing : true); navigate("revenue-source"); }}>Manage source</button>} />
+      dashboardSwitchDisabled={busy || allBusy || savedSync.busy} action={data?.canManage && <button disabled={busy || allBusy || savedSync.busy} aria-expanded={editing && view === "funding"} aria-controls="revenue-source" onClick={() => { setSetup(view === "funding" ? !editing : true); navigate("revenue-source"); }}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>
       <nav className={styles.viewNav} aria-label="FY Revenue Goals views">
         {REVENUE_VIEWS.filter(item => item.key !== "manage" || data.canManage).map(item => <a key={item.key}
           href={`#revenue-${item.key}`} aria-current={view === item.key ? "page" : undefined}>{item.label}</a>)}
       </nav>
-      <RevenuePdfExport sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} disabled={allBusy || refreshBlocked} />
-      <RevenueExcelExport disabled={allBusy || refreshBlocked} />
+      <RevenuePdfExport sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} disabled={allBusy || refreshBlocked || savedSync.busy} />
+      <RevenueExcelExport disabled={allBusy || refreshBlocked || savedSync.busy} />
+      <div className={styles.savedSync}>
+        {!error && <button disabled={allBusy || refreshBlocked || savedSync.busy} onClick={savedSync.reload}>{savedSync.busy ? "Checking saved changes..." : "Reload saved totals"}</button>}
+        <p className={styles.help} role="status">{savedSync.pending && refreshBlocked ? "Saved changes will reload after you finish or cancel your edit." : savedSync.message || "Saved goals and entries reload when you return to this tab. To pull new NXT gifts and payments, use Refresh all dashboard sources."}</p>
+      </div>
       <div hidden={view !== "overview"}>
       <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
       <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>
@@ -162,7 +183,7 @@ export default function FYRevenueGoalsPage() {
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
         <div className={styles.cashHeader}><div><h2>Keep dashboard totals current</h2>
           <p>Refresh re-investment, budget-relieving cash, pledge installments, and both FY26 comparison sources together. Manual cash entries stay unchanged. Nothing is written to NXT.</p></div>
-          <button className={styles.primary} disabled={allBusy || refreshBlocked} onClick={refreshAll}>
+          <button className={styles.primary} disabled={allBusy || refreshBlocked || savedSync.busy} onClick={refreshAll}>
             {allBusy ? "Refreshing dashboard sources..." : "Refresh all dashboard sources"}</button></div>
         {refreshBlocked && !allBusy && <p className={styles.help}>Finish current work and close source settings or edit forms before refreshing all sources.</p>}
         {allBusy && <p role="status">{allProgress} Keep this page open until the checks finish. Saved totals stay visible.</p>}
@@ -179,7 +200,7 @@ export default function FYRevenueGoalsPage() {
         ? "Add or update contributions and savings, adjust pledge amounts, and review opportunity forecasts and change history."
         : "See what makes up each goal, including received funding and projected amounts."}
         {!managing && data.canManage && <> To make changes, open <a href="#revenue-manage">Manage Entries</a>.</>}</p>
-      <fieldset className={styles.refreshLock} disabled={allBusy}>
+      <fieldset className={styles.refreshLock} disabled={allBusy || savedSync.busy}>
       <div hidden={managing}>
       <div className={styles.status}><p>{snapshot ? `Re-investment last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Ready to connect your first revenue source."}</p>
         {data.canManage && data.source && <button disabled={busy || unsaved} onClick={() => command("refresh", data.source)}>{busy ? "Working..." : "Refresh re-investment totals"}</button>}</div>
@@ -227,7 +248,7 @@ export default function FYRevenueGoalsPage() {
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}
         onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
       <BudgetPledgePanel goalConfig={data.goal} managementMode={managing} sourceMode={!managing} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} onSourceEditingChange={setPledgeEditing} onEntryEditingChange={setPledgeAdjusting} />
-      <OpportunityInstallmentsPanel managementMode={managing} pledgeRevision={pledgeData?.revision} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} onEditingChange={setOpportunityEditing} />
+      <OpportunityInstallmentsPanel managementMode={managing} pledgeRevision={pledgeData?.revision} refreshResult={opportunityRefreshResult} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} onEditingChange={setOpportunityEditing} />
       </fieldset>
       </div>
     </>}

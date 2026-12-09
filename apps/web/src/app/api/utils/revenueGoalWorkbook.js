@@ -5,6 +5,7 @@ import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
+import { goalPledgedCoverage } from "@/utils/revenueGoalDisplay";
 
 const money = value => Number.isSafeInteger(value) ? value / 100 : null;
 const primitive = value => value == null ? null : typeof value === "number" ? value : String(value);
@@ -57,22 +58,32 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     for (const [key, label, basis] of [
       ["counted", "Counted", "Received funding, prior-year funds and realized savings; after salary allocation"],
       ["pledged", "Pledged", "Adjusted unpaid FY installments; see Pledged and Allocations"],
+      ["covered", "Counted + pledged", "Subtotal of Counted and Pledged, not received cash; do not add again"],
+      ["remainingPledged", "Remaining after pledges", "Annual goal less Counted + pledged, minimum zero"],
       ["projected", "Projected", "Opportunity forecasts, expected savings and prior-year-based estimates; see supporting tabs"],
       ["total", "Year-end total", "Counted + Pledged + Projected"],
-      ["remaining", "Remaining to goal", "Annual goal less year-end total, minimum zero"],
-    ]) summaryRows.push([group.label, label, ...REVENUE_SCENARIOS.map(scenario => money(group.scenarios[scenario][key])), basis]);
+      ["remaining", "Remaining after projection", "Annual goal less year-end total, minimum zero"],
+    ]) summaryRows.push([group.label, label, ...REVENUE_SCENARIOS.map(scenario => {
+      const item = group.scenarios[scenario];
+      const coverage = goalPledgedCoverage(group.targetCents, item.counted,
+        goal.salary && !Number.isSafeInteger(expected.scenarios[scenario].salaryExpectedCents) ? null : item.pledged);
+      return money(key === "covered" ? coverage?.totalCents : key === "remainingPledged" ? coverage?.remainingCents : item[key]);
+    }), basis]);
   }
   const summary = sheet("Summary", FY_REVENUE_TITLE, ["Goal", "Category", ...REVENUE_SCENARIOS.map(key => SCENARIO_LABELS[key]), "Where it comes from"], summaryRows, [2, 3, 4],
     "Saved report snapshot, not a new NXT refresh. Blank amounts mean awaiting a source, not zero. Scenarios are alternatives, not additional funding.");
-  for (let offset = 0; offset < summaryRows.length; offset += 6) {
+  for (let offset = 0; offset < summaryRows.length; offset += 8) {
     for (const column of [4, 5, 6]) {
-      const totalRow = offset + 11, goalRow = offset + 7, remainingRow = offset + 12;
+      const totalRow = offset + 13, goalRow = offset + 7, remainingRow = offset + 14;
       const letter = summary.getColumn(column).letter;
       const total = summary.getCell(totalRow, column).value, remaining = summary.getCell(remainingRow, column).value;
-      if (typeof total === "number") summary.getCell(totalRow, column).value = { formula: `SUM(${letter}${goalRow + 1}:${letter}${goalRow + 3})`, result: total };
+      const covered = summary.getCell(goalRow + 3, column).value, afterPledges = summary.getCell(goalRow + 4, column).value;
+      if (typeof covered === "number") summary.getCell(goalRow + 3, column).value = { formula: `SUM(${letter}${goalRow + 1}:${letter}${goalRow + 2})`, result: covered };
+      if (typeof afterPledges === "number") summary.getCell(goalRow + 4, column).value = { formula: `MAX(0,${letter}${goalRow}-${letter}${goalRow + 3})`, result: afterPledges };
+      if (typeof total === "number") summary.getCell(totalRow, column).value = { formula: `SUM(${letter}${goalRow + 1}:${letter}${goalRow + 2},${letter}${goalRow + 5})`, result: total };
       if (typeof remaining === "number") summary.getCell(remainingRow, column).value = { formula: `MAX(0,${letter}${goalRow}-${letter}${totalRow})`, result: remaining };
     }
-    summary.getRow(offset + 11).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FF183F35" } };
+    for (const row of [offset + 10, offset + 13]) summary.getRow(row).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FF183F35" } };
   }
   sheet("Prior-Year Funds", EXISTING_CASH_LABEL, ["Item", "Receipt status", "Conservative", "Expected", "High-end", "Receipt date", "Expected date", "Source / approval note"],
     (config.manual?.entries || config.fixedContributions || []).filter(item => !item.archived).map(item => [item.label,

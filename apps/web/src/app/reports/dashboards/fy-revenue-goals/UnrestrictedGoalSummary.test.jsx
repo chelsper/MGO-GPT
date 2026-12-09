@@ -3,24 +3,25 @@ import { afterEach, expect, it, vi } from "vitest";
 import UnrestrictedGoalSummary from "./UnrestrictedGoalSummary";
 import { UNRESTRICTED_GOAL_CONFIG as config } from "@/app/api/utils/fyUnrestrictedGoal";
 const now = new Date("2026-10-19T15:00:00Z");
+const noPledges = { period: config, outstandingCents: 0, countableCents: 0, fundTotals: [] };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const snapshots = { reinvestmentSnapshot: { receivedCents: 425000000, projectedCents: 382500000, refreshedAt: "2026-10-19T12:00:00Z" }, cashSnapshot: { receivedCents: 32500000, groups: [{ key: "impact", receivedCents: 0 }], refreshedAt: "2026-10-18T12:00:00Z" } };
 it("shows the full cash roll-up, remaining amount, five components and their saved dates", () => {
-  render(<UnrestrictedGoalSummary config={config} {...snapshots} now={now} />);
+  render(<UnrestrictedGoalSummary config={config} {...snapshots} pledgeSnapshot={noPledges} now={now} />);
   fireEvent.click(screen.getByText("View unrestricted breakdown"));
   fireEvent.click(screen.getByText("View salary breakdown"));
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("$3,355,000.00")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Remaining to goal").nextElementSibling).toHaveTextContent("$3,145,000.00");
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,355,000.00");
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,145,000.00");
   expect(screen.getByText("$6,500,000.00")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getAllByText("$425,000.00")).toHaveLength(3);
+  expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
   expect(screen.getByText("$425,000.00 allocated to salaries instead.")).toBeVisible();
   expect(screen.queryByText("$3,825,000.00")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
   expect(screen.getByText("$230,000.00")).toBeVisible();
   expect(screen.getByText("$500,000.00")).toBeVisible();
   expect(screen.getAllByText(/Saved 10\/1[89]\/2026/)).toHaveLength(2);
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("51.6% of goal; $3,355,000.00 counted toward $6,500,000.00."));
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("This-Year Cash: $325,000.00; Prior-Year Funds: $3,030,000.00; Operating Savings: $0.00; Remaining: $3,145,000.00"));
+  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("51.6% of goal; $3,355,000.00 counted + pledged toward $6,500,000.00."));
+  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("This-Year Cash: $325,000.00; Prior-Year Funds: $3,030,000.00; Operating Savings: $0.00; Pledged: $0.00; Remaining: $3,145,000.00"));
   expect(screen.getAllByText("Counted toward goal")).toHaveLength(2);
   expect(screen.queryByText("CASH BASIS")).not.toBeInTheDocument();
   expect(screen.queryByText("Cash received to date")).not.toBeInTheDocument();
@@ -30,15 +31,15 @@ it("does not show a misleading full total or progress when a query is missing", 
   render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={snapshots.reinvestmentSnapshot} now={now} />);
   fireEvent.click(screen.getByText("View unrestricted breakdown"));
   expect(screen.getByRole("status")).toHaveTextContent("Waiting for saved budget-relieving cash totals");
-  expect(screen.getAllByText("Awaiting source totals")).toHaveLength(2);
+  expect(screen.getAllByText("Awaiting source totals")).toHaveLength(1);
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
 });
 it("clamps the visual progress bar but reports the actual surplus and percentage", () => {
-  render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 400000000, groups: [{ key: "impact", receivedCents: 0 }] }} now={now} />);
-  expect(screen.getByText("$530,000.00 above goal")).toBeVisible();
+  render(<UnrestrictedGoalSummary config={config} pledgeSnapshot={noPledges} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 400000000, groups: [{ key: "impact", receivedCents: 0 }] }} now={now} />);
+  expect(screen.getByText("$530,000.00 above goal including pledges")).toBeVisible();
   const summary = within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
-  expect(summary.getByText("Remaining to goal").nextElementSibling).toHaveTextContent("$0.00");
+  expect(summary.getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$0.00");
   expect(summary.getByRole("link", { name: "Gift re-investment (10%)" }).closest("dt").nextElementSibling).toHaveTextContent("$0.00");
   const legend = within(document.querySelector('[aria-label="Sources counted toward goal"]'));
   expect(legend.getByText("Remaining").nextElementSibling.querySelector("span")).toHaveTextContent("$0.00");
@@ -65,13 +66,13 @@ it("keeps FY27 labeled and requires a new configuration rather than carrying cas
   expect(screen.queryByText("$3,355,000.00")).not.toBeInTheDocument();
 });
 it("caps salary progress visually while retaining the full set-aside above its target", () => {
-  render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={{ receivedCents: 900000000 }}
+  render(<UnrestrictedGoalSummary config={config} pledgeSnapshot={noPledges} reinvestmentSnapshot={{ receivedCents: 900000000 }}
     cashSnapshot={{ receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }} now={now} />);
   const salary = within(screen.getByRole("region", { name: "Salary funding goal" }));
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("105.9%"));
   expect(salary.getByText(/\$50,000.00 above the salary goal/)).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("$3,130,000.00")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,130,000.00");
 });
 
 it("puts unrestricted first with matching goal metrics and closed, accessible breakdowns", () => {
@@ -81,7 +82,7 @@ it("puts unrestricted first with matching goal metrics and closed, accessible br
   expect([...overview.children].map(card => card.getAttribute("aria-labelledby"))).toEqual(["unrestricted-goal-heading", "salary-goal-heading"]);
   for (const card of overview.children) {
     const scope = within(card);
-    for (const label of ["Annual goal", "Counted toward goal", "Remaining to goal", "Projected year-end total"]) expect(scope.getByText(label)).toBeVisible();
+    for (const label of ["Annual goal", "Counted + pledged", "Remaining after pledges", "Projected year-end total"]) expect(scope.getByText(label)).toBeVisible();
     expect(card.querySelector("details")).not.toHaveAttribute("open");
     fireEvent.click(card.querySelector("summary"));
     expect(card.querySelector("details")).toHaveAttribute("open");

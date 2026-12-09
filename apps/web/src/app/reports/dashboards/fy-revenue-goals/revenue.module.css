@@ -50,6 +50,12 @@
 }
 .segmentedTrack [data-status=remaining], .progressSwatch[data-status=remaining] { background: var(--progress-remaining); }
 .segmentedTrack [data-status=net] { background: #60756b; }
+.segmentedTrack [data-status=pledged], .progressSwatch[data-status=pledged] { background: repeating-linear-gradient(135deg, #986425 0 4px, #dfc398 4px 7px); }
+.coverageBasis { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 22px; }
+.coverageBasis dt { color: var(--muted); font-size: 13px; }
+.coverageBasis dd { margin: 4px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.savedSync { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 20px; }
+.savedSync .help { flex: 1; min-width: min(100%, 240px); margin: 0; }
 .progressCaption { display: flex; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin: 12px 0 20px; }
 .progressCaption strong { color: var(--ink); }
 .progressLegend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 20px; margin: 0 0 16px; }
