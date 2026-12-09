@@ -237,8 +237,10 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for (const width of [320,390,1440]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    // A repeated URL can still expose the previous document while navigation starts.
+    await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&contingency=1'});
-    await waitFor(`document.querySelector('[aria-label="Funding scenarios"]')?.innerText.includes('$1,230,000.00')`);
+    await waitFor(`window.fixture&&!window.fixture.leavingDocument&&document.querySelector('[aria-label="Funding scenarios"]')?.innerText.includes('$1,230,000.00')`);
     const baseline = await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`);
     const fallback=`document.querySelector('[aria-label="Contingency funding comparison"]')`;
     await check(`!${fallback}.querySelector('input').checked&&!${fallback}.querySelector('table')`,'Contingency must be off by default');
@@ -258,7 +260,7 @@ try{
     await click('Save contingency funding'); await waitFor(`document.querySelector('#contingency-funding').innerText.includes('Contingency funding saved')`);
     await clickNode(revenueNav('overview')); await clickNode(`${fallback}.querySelector('input')`);
     await check(`${fallback}.innerText.includes('$1,231,000.00')`,'Fallback total failed to add exactly once');
-    await check(`document.querySelector('[aria-label="Fiscal year goals"]').textContent===${JSON.stringify(baseline)}`,'Contingency changed main goal totals');
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`),baseline,'Contingency changed main goal totals');
     await evaluate(`${fallback}.scrollIntoView({block:'start'})`); await shot('revenue-contingency-comparison-'+width);
     await clickNode(`${fallback}.querySelector('a[href="#contingency-funding"]')`);
     await waitFor(`document.activeElement.id==='contingency-funding'`); await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Contingency detail link opened the wrong view');
