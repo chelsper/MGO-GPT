@@ -13,7 +13,7 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,355,000.00");
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,145,000.00");
   expect(screen.getByText("$6,500,000.00")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
+  expect(within(screen.getByRole("region", { name: "Salary funding obligation" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
   expect(screen.getByText("$425,000.00 allocated to salaries instead.")).toBeVisible();
   expect(screen.queryByText("$3,825,000.00")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
@@ -68,7 +68,7 @@ it("keeps FY27 labeled and requires a new configuration rather than carrying cas
 it("caps salary progress visually while retaining the full set-aside above its target", () => {
   render(<UnrestrictedGoalSummary config={config} pledgeSnapshot={noPledges} reinvestmentSnapshot={{ receivedCents: 900000000 }}
     cashSnapshot={{ receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }} now={now} />);
-  const salary = within(screen.getByRole("region", { name: "Salary funding goal" }));
+  const salary = within(screen.getByRole("region", { name: "Salary funding obligation" }));
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("105.9%"));
   expect(salary.getByText(/\$50,000.00 above the salary goal/)).toBeVisible();

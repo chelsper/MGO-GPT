@@ -147,7 +147,7 @@ it("updates salary and cash allocation together without labeling savings cash re
   fetch.mockResolvedValueOnce(json({ savings: savings([{ key: "salary-one", label: "Fictional vacancy savings", category: "salary", status: "realized", cents: 20000000, date: "2026-10-18" }], "salary-revision") }));
   fireEvent.click(screen.getByRole("button", { name: "Save savings" }));
   show("Overview");
-  const salary = within(screen.getByRole("region", { name: "Salary funding goal" }));
+  const salary = within(screen.getByRole("region", { name: "Salary funding obligation" }));
   await waitFor(() => expect(salary.getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$850,000.00"));
   expect(salary.getByText("Impact Fund cash allocated to salaries").closest("dt").nextElementSibling).toHaveTextContent("$550,000.00");
   expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,580,000.00");
@@ -223,7 +223,7 @@ it("automatically updates the roll-up after either source refresh, without reloa
   show("Funding Details");
   fireEvent.click(screen.getByRole("button", { name: "Refresh re-investment totals", exact: true }));
   show("Overview");
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "23.5% of salary goal; $200,000.00 counted, $0.00 pledged, and $0.00 expected salary savings toward $850,000.00. Pledged amounts are not received cash; expected savings are not yet realized."));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding obligation" })).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "23.5% of salary goal; $200,000.00 counted, $0.00 pledged, and $0.00 expected salary savings toward $850,000.00. Pledged amounts are not received cash; expected savings are not yet realized."));
   expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,630,000.00");
   expect(fetch.mock.calls[4][0]).toBe(API); expect(fetch).toHaveBeenCalledTimes(5);
 });
@@ -257,7 +257,7 @@ it("shows separate salary progress and routes Impact Fund cash and installments 
     fundTotals:[{fundName:"Future. Made. Impact Fund",countableCents:30000000},...pledgeFunds(10000000)] } };
   fetch.mockImplementation(async url=>json(url===CASH_API?impactCash:url===PLEDGE_API?impactPledges:initialRevenue));
   render(<Page/>);
-  const salary = within(await screen.findByRole("region", {name:"Salary funding goal"}));
+  const salary = within(await screen.findByRole("region", {name:"Salary funding obligation"}));
   await waitFor(()=>expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "100% of salary goal; $700,000.00 counted, $150,000.00 pledged, and $0.00 expected salary savings toward $850,000.00. Pledged amounts are not received cash; expected savings are not yet realized."));
   expect(goal().getByText("$3,530,000.00")).toBeVisible();
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,780,000.00");
@@ -399,7 +399,7 @@ it("saving both annual goals immediately reallocates cash and pledges across bot
   expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$4,030,000.00");
   expect(goal().getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$2,970,000.00");
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$4,030,000.00");
-  const salary = within(screen.getByRole("region", { name: "Salary funding goal" }));
+  const salary = within(screen.getByRole("region", { name: "Salary funding obligation" }));
   expect(salary.getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$600,000.00");
   expect(salary.getByText("Pledged toward this goal").nextElementSibling).toHaveTextContent("$0.00");
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
@@ -432,7 +432,7 @@ it("restores comparison estimates with saved totals after lost-access recovery",
   const saved = async url => json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : revenue);
   fetch.mockImplementation(saved);
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
-  const before = within(screen.getByRole("region", { name: "Salary funding goal" })).getByText("Projected year-end total").nextElementSibling.textContent;
+  const before = within(screen.getByRole("region", { name: "Salary funding obligation" })).getByText("Projected year-end total").nextElementSibling.textContent;
   expect(before).toBe("$200,000.00");
   fetch.mockResolvedValueOnce(json({}, 401));
   fireEvent.click(screen.getByRole("button", { name: "Reload saved totals" }));
@@ -440,7 +440,7 @@ it("restores comparison estimates with saved totals after lost-access recovery",
   fireEvent.click(screen.getByRole("button", { name: "Reload saved totals" }));
   await waitFor(() => expect(allButton()).toBeEnabled());
   expect(screen.getByRole("region", { name: "FY26-based estimates" })).toBeVisible();
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByText("Projected year-end total").nextElementSibling.textContent).toBe(before));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding obligation" })).getByText("Projected year-end total").nextElementSibling.textContent).toBe(before));
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("lets a read-only viewer reload saved configuration when no source existed on opening", async () => {

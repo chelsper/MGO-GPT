@@ -5,7 +5,7 @@ import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
-import { goalPledgedCoverage, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
+import { goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 
 const money = value => Number.isSafeInteger(value) ? value / 100 : null;
 const primitive = value => value == null ? null : typeof value === "number" ? value : String(value);
@@ -107,9 +107,18 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     ...(cashData?.snapshot?.funds || cashData?.snapshot?.groups || []).map(item => [item.name || item.label || item.key, money(item.receivedCents), "Query 31075; before salary allocation"]),
   ], [1], "Source figures are supporting detail, not extra funding. Cash sources retain fund totals, not donor-level gift rows.");
   sheet("Comparison Estimates", "Prior-year-based estimates for the remaining fiscal year", ["Category", "Historical receipts", "Conservative", "Expected", "High-end", "From", "Through"],
-    ["tax", "cash"].map(kind => { const item = comparison?.[kind]; return [kind === "tax" ? "Gift tax (10%)" : "Budget-relieving cash",
+    ["tax", "cash"].map(kind => { const item = expected.overlap.comparison?.[kind]; return [kind === "tax" ? "Gift tax (10%)" : "Budget-relieving cash",
       money(item?.receivedCents), money(conservativeComparisonCents(item?.cents)), money(item?.cents), money(item?.cents), item?.window?.startsOn, item?.window?.endsOn]; }), [1, 2, 3, 4],
-    "Conservative is 80% of Expected. High-end retains Expected. Pledge payments excluded. Review possible overlap with opportunities and manual entries.");
+    "Historical receipts are gross. Scenarios use net cash after reviewed overlaps; see Forecast Overlaps. Conservative is 80% of net Expected; High-end retains net Expected. Gift tax is unchanged.");
+  sheet("Forecast Overlaps", "Reviewed historical cash overlaps", ["Opportunity / item", "Historical date", "Fund", "Reviewed amount", "Deduction now", "Status / explanation"], [
+    ["Historical cash estimate before adjustments", null, null, null, money(expected.overlap.grossCents), "Before salary allocation"],
+    ["Less reviewed overlap", null, null, null, money(expected.overlap.deductionCents === null ? null : -expected.overlap.deductionCents), expected.overlap.error || "Reviewed portions replaced by opportunity scenarios"],
+    ["Net historical cash estimate", null, null, null, money(expected.overlap.netCents), "Allocated between goals; not extra funding"],
+    ...expected.overlap.rows.map(item => [item.label, item.date, item.fundName, money(item.cents), money(expected.overlap.ready ? item.appliedCents : null), `${item.status}. ${item.reason || ""}`]),
+  ], [3, 4], "The first three rows reconcile the estimate. Detail deductions below are positive amounts removed, not additional funding. Expired or uncounted opportunities have no deduction. NXT is unchanged.");
+  if (goal.salary) sheet("Salary Obligation", "Salary funding obligation", ["Source / obligation", "Amount", "Explanation"],
+    salaryObligationRows(config, goal, expected).map(row => [row.label, money(row.cents), row.note || "Current funding rules preserved"]), [1],
+    "Any uncovered obligation requires operating-budget support outside this report. Savings are not cash repayments. Future pledges and estimates are not yet available funding; transfers to Finance are not tracked.");
   const allocations = [];
   for (const key of REVENUE_SCENARIOS) {
     const item = expected.scenarios[key];

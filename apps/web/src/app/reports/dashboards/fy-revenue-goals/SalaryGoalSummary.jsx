@@ -1,6 +1,6 @@
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { SalaryProjectionReview } from "./ProjectionReview";
-import { salaryGoalDisplay, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
+import { salaryGoalDisplay, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 import styles from "./revenue.module.css";
 
 export default function SalaryGoalSummary({ config, goal, expected, comparison }) {
@@ -18,7 +18,7 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
   const percent = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(progress);
   return <section className={`${styles.goalSummary} ${styles.salarySummary}`} aria-labelledby="salary-goal-heading">
     <header className={styles.goalHeader}><div><p className={styles.eyebrow}>{config.label} · ADDITIONAL GOAL</p>
-      <h2 id="salary-goal-heading">Salary funding goal</h2>
+      <h2 id="salary-goal-heading">Salary funding obligation</h2>
       <p>Impact Fund cash{config.salaryGoal.includeReinvestment && ", the 10% gift re-investment"}{hasSavings && ", and realized salary savings"} support this goal first.</p>
     </div></header>
     <dl className={styles.goalTarget}><div><dt>Annual goal</dt><dd>{revenueMoney(salary.targetCents)}</dd></div></dl>
@@ -27,6 +27,14 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
       <div><dt>Remaining after pledges</dt><dd>{coverage ? revenueMoney(coverage.remainingCents) : <span className={styles.goalPending}>Awaiting allocation</span>}</dd></div>
       <div><dt>Projected year-end total</dt><dd>{projected !== null ? revenueMoney(projected) : <span className={styles.goalPending}>Awaiting projection</span>}</dd></div>
     </dl>
+    <section className={`${styles.projectionGroup} ${styles.obligationCoverage}`} aria-label="Salary obligation coverage">
+      <h3>Funding the salary obligation</h3>
+      <p className={styles.help}>Any uncovered salary obligation must come from the operating budget, outside this report.</p>
+      <dl>{salaryObligationRows(config, goal, expected).slice(1).map(row => <div key={row.label}>
+        <dt>{{ "Impact Fund cash allocated to salaries": "Impact Fund cash applied", "Gift re-investment allocated to salaries": "Gift re-investment applied", "Realized salary savings": "Realized salary savings applied" }[row.label] || row.label}{row.note && <small>{row.note}</small>}</dt><dd>{row.emphasis ? <strong>{revenueMoney(row.cents)}</strong> : revenueMoney(row.cents)}</dd>
+      </div>)}</dl>
+      <p className={styles.help}>Savings reduce the funding need but are not cash repayments. This report does not track transfers to Finance.</p>
+    </section>
     <dl className={styles.coverageBasis}><div><dt>Counted toward goal</dt><dd>{revenueMoney(ready ? counted : null)}</dd></div>
       <div><dt>Pledged toward this goal</dt><dd>{revenueMoney(coverage?.pledgedCents)}</dd></div></dl>
     {bar && <div className={styles.segmentedProgress}>

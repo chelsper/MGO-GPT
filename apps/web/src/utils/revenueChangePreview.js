@@ -5,6 +5,7 @@ import { manualContributionTotals, manualScenarioTotal } from "./manualRevenueCo
 import { manualSavingsTotals } from "./manualRevenueSavings";
 import { allocatedInstallment, countableInstallment } from "./pledgeGoalAllocation";
 import { normalizeBudgetFundName } from "./fyBudgetCash";
+import { editForecastOverlap, applyForecastOverlaps } from "./revenueForecastOverlaps";
 
 const requireValue = (valid, message) => { if (!valid) throw Object.assign(new Error(message), { previewSafe: true }); };
 const safe = value => {
@@ -97,6 +98,8 @@ export function previewGoalTotals(sources) {
     remainingCents: covered?.remainingCents ?? null, aboveGoalCents: covered?.aboveGoalCents ?? null,
     barCents: coverageWithExpectedSavings(targetCents, covered, expectedSavings)?.totalCents ?? null,
     projectedCents, conservativeCents, highEndCents,
+    operatingSupportCents: Number.isSafeInteger(projectedCents) && Number.isSafeInteger(targetCents)
+      ? safe(BigInt(targetCents) > BigInt(projectedCents) ? BigInt(targetCents) - BigInt(projectedCents) : 0n) : null,
   });
   return {
     unrestricted: totals(config.cents, goal.totalCents, coverage.unrestricted, expected.operatingSavingsExpectedCents, expected.totalCents,
@@ -130,6 +133,14 @@ export function revenueChangePreview(sources, change) {
         requireValue(!manualContributionTotals(entries).overflow && ["expected", "conservative", "highEnd"].every(key => manualScenarioTotal(entries, key) !== null), "These entries exceed the supported reporting range.");
         next.config = { ...sources.config, fixedContributions: entries.filter(item => !item.archived) };
       }
+    } else if (change.kind === "overlap") {
+      sameRevision(sources.config.manual, change.revision);
+      const entries = sources.config.overlaps?.entries ?? [];
+      const after = editForecastOverlap(entries, change.operation, change.draft, sources.comparison, sources.opportunityForecast);
+      next.config = { ...sources.config, overlaps: { entries: change.draft.key
+        ? entries.map(row => row.key === change.draft.key ? after : row) : [...entries, after] } };
+      const checked = applyForecastOverlaps(next.config, sources.comparison, sources.opportunityForecast);
+      if (change.operation === "save") requireValue(checked.ready, checked.error);
     } else if (change.kind === "savings") {
       sameRevision(sources.savings, change.revision);
       requireValue(change.operation === "archive" || ["realized", "expected"].includes(change.draft.status), "Choose the savings status to see the preview.");
@@ -146,6 +157,6 @@ export function revenueChangePreview(sources, change) {
     } else requireValue(false, "This change does not have a goal preview.");
     return { current: previewGoalTotals(sources), proposed: previewGoalTotals(next), warning };
   } catch (error) {
-    return { error: error.previewSafe ? error.message : "The preview is unavailable. Reload saved details; saved totals have not changed." };
+    return { error: error.previewSafe || error.revenueSafe ? error.message : "The preview is unavailable. Reload saved details; saved totals have not changed." };
   }
 }

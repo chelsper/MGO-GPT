@@ -5,7 +5,7 @@ import { samePeriodEstimates } from "./fySamePeriod";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
-import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
+import { salaryGoalDisplay, salaryObligationRows, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 
 export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
@@ -40,6 +40,10 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     coverage.salary, salary.projected), [
     "Impact Fund cash and the configured re-investment allocation support salaries first. Savings are costs avoided, not gifts or payroll payments.",
   ]);
+  if (goal.salary) add("Salary funding obligation", salaryObligationRows(config, goal, expected), [
+    "Current funding rules are unchanged. Cash, re-investment and realized salary savings remain separate sources. Savings are not cash repayments.",
+    "Any uncovered obligation must come from the operating budget, outside this report. Future pledges and estimates are not available cash; this report does not track transfers to Finance.",
+  ]);
   const addProgressBreakdown = () => add("Progress bars including expected savings", [
     ["Unrestricted", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
     ...(goal.salary ? [["Salary", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : []),
@@ -70,7 +74,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
       { label: "Projected total", cents: projected, emphasis: true },
       { label: "Remaining after projection", cents: remaining },
       ...(above > 0 ? [{ label: "Projected above goal", cents: above }] : []),
-    ], ["Expected funding and estimates are not received cash. Prior-year estimates may overlap with manual entries or opportunities; no overlap has been automatically deducted."]);
+    ], ["Expected funding and estimates are not received cash. Only saved, reviewed historical overlaps are deducted; other possible overlaps with manual entries or opportunities still need review."]);
   }
   bridge("Unrestricted funding breakdown", unrestrictedProjectionRows(config, goal, expected), goal.totalCents,
     expected.totalCents, expected.remainingCents, expected.aboveGoalCents);
@@ -80,6 +84,11 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     salary.projected === null ? null : Math.max(0, salary.projected - goal.salary.targetCents));
 
   add("Funding detail", [], ["The source amounts below explain the totals. They are not additional amounts to add again."], true);
+  add("Historical cash overlap adjustments", [
+    { label: "Historical cash estimate before adjustments", cents: expected.overlap.grossCents },
+    { label: "Less reviewed overlap", cents: expected.overlap.deductionCents === null ? null : expected.overlap.deductionCents === 0 ? 0 : -expected.overlap.deductionCents },
+    { label: "Net historical cash estimate", cents: expected.overlap.netCents, emphasis: true },
+  ], [expected.overlap.error || "Net cash is allocated between goals after adjustments. The removed historical portion is replaced by the selected opportunity in each scenario. Gift-tax estimates are unchanged. Detailed adjustments appear in the Excel export."]);
   const manual = (config.fixedContributions || []).filter(item => !item.archived);
   add(EXISTING_CASH_LABEL, manual.map(item => ({ label: item.label, cents: item.cents,
     note: RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)] })),

@@ -1,11 +1,14 @@
 import { unrestrictedExpectedGoal } from "./fyBudgetPledges";
 import { opportunityProjectionScenarios } from "./opportunityScenarios";
 import { manualScenarioTotal } from "./manualRevenueContributions";
+import { applyForecastOverlaps } from "./revenueForecastOverlaps";
 
 const safe = value => Number.isSafeInteger(Number(value)) ? Number(value) : null;
 export const conservativeComparisonCents = value => Number.isSafeInteger(value)
   ? Number((BigInt(Math.abs(value)) * 4n + 2n) / 5n) * (value < 0 ? -1 : 1) : null;
 export function projectedRevenueGoal(config, goal, pledges, opportunities, comparison) {
+  const overlap = applyForecastOverlaps(config, comparison, opportunities);
+  comparison = overlap.comparison;
   const projected = calculateProjectedRevenueGoal(config, goal, pledges, opportunities, comparison);
   const opportunityCases = opportunityProjectionScenarios(projected, opportunities);
   const expectedManual = manualScenarioTotal(config.fixedContributions);
@@ -26,7 +29,7 @@ export function projectedRevenueGoal(config, goal, pledges, opportunities, compa
     scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null } : next;
   }
   return { ...projected, conservativeTotalCents: scenarios.conservative.totalCents,
-    highEndTotalCents: scenarios.highEnd.totalCents, scenarios, countedScenarios };
+    highEndTotalCents: scenarios.highEnd.totalCents, scenarios, countedScenarios, overlap };
 }
 
 function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, comparison) {

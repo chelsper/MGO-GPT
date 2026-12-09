@@ -36,6 +36,7 @@ export default function RevenueChangePreview({ change, unavailable }) {
               <small className={styles.previewDelta}>{difference(before[field], after[field])}</small>
             </dd></div>)}</dl>;
           return <article key={key} aria-label={`${title} preview`}><h4>{title}</h4>{table(rows)}
+            {key === "salary" && table([["operatingSupportCents", "May need operating-budget support"]])}
             <details><summary>Conservative and high-end totals</summary>{table([["conservativeCents", "Conservative year-end"], ["highEndCents", "High-end year-end"]])}</details>
           </article>;
         })}
