@@ -3,6 +3,7 @@ import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { BUDGET_PLEDGE_QUERY_ID, BUDGET_PLEDGE_QUERY_NAME, PLEDGE_COLUMNS, installmentDateLabel, suggestPledgeColumns } from "@/utils/fyBudgetPledges";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import styles from "./revenue.module.css";
+import RevenueChangePreview from "./RevenueChangePreview";
 
 const API = "/api/reports/fy-revenue-goals/budget-pledges";
 const newSource = () => ({ queryId: BUDGET_PLEDGE_QUERY_ID, queryName: BUDGET_PLEDGE_QUERY_NAME, columns: suggestPledgeColumns([]), confirmed: false });
@@ -31,7 +32,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
       .catch(e => { if (e.name !== "AbortError") setError(e.message); });
     return () => active.current?.abort();
   }, []);
-  async function command(operation, { input, page = 1, term = appliedSearch } = {}) {
+  async function command(operation, { input, page = 1, term = appliedSearch, revision = data?.revision } = {}) {
     if (working.current) return;
     working.current = true; setBusy(true); setError(""); setSavedNotice("");
     if (operation === "refresh") setAutomatic(true);
@@ -40,7 +41,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
       const result = operation === "reload"
         ? await request(`${API}?${new URLSearchParams({ page: String(page), search: term })}`, { signal: controller.signal })
         : await request(API, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ operation, ...(operation === "fields" ? {} : { revision: data.revision, ...(input ? { input } : {}) }) }) });
+          body: JSON.stringify({ operation, ...(operation === "fields" ? {} : { revision, ...(input ? { input } : {}) }) }) });
       if (operation === "fields") {
         setFields(result.fields);
         setDraft(previous => ({ ...previous, queryName: result.queryName, confirmed: false,
@@ -108,8 +109,8 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
       {snapshot && <details id="revenue-pledge-adjustments" className={styles.details}><summary>View names, amounts, funds, and due dates</summary>
         <form className={styles.pledgeSearch} onSubmit={e => { e.preventDefault(); command("reload", { term: search }); }}>
           <label>Find a donor, fund, or pledge ID<input type="search" maxLength={150} value={search} onChange={e => setSearch(e.target.value)} /></label>
-          <button disabled={busy || automatic}>Search installments</button>
-          {appliedSearch && <button disabled={busy || automatic} type="button" onClick={() => { setSearch(""); command("reload", { term: "" }); }}>Clear search</button>}
+          <button disabled={busy || automatic || editingEntry}>Search installments</button>
+          {appliedSearch && <button disabled={busy || automatic || editingEntry} type="button" onClick={() => { setSearch(""); command("reload", { term: "" }); }}>Clear search</button>}
         </form>
         <p>{data.matchedCount.toLocaleString()} installments{appliedSearch ? " match your search" : " in this total"}. Searching does not change the dashboard totals.</p>
         <div className={styles.cashTableScroll} role="region" aria-label="Installment details" tabIndex={0}><table className={`${styles.cashTable} ${styles.editableTable}`}>
@@ -122,36 +123,45 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
               {row.allocation && <small>{row.allocation.needsReview ? "Goal split needs review" : `Salary: ${revenueMoney(row.salaryAllocationCents)} / Revenue: ${revenueMoney(row.revenueAllocationCents)}`}<br />{row.allocation.reason}<br />{row.allocation.updatedBy} · {new Date(row.allocation.updatedAt).toLocaleDateString()}</small>}
               {!row.allocation && goalConfig?.salaryGoal && <small>Automatic goal allocation</small>}
               {data.canManage && managementMode && <button aria-label={`Adjust ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || editingEntry || setup || staleYear}
-                onClick={() => setAdjustment({ key: row.key, name: row.name, maximum: row.outstandingCents, amount: ((row.eligibleBeforeAllocationCents ?? row.countableCents ?? row.outstandingCents) / 100).toFixed(2), reason: "", hasAdjustment: Boolean(row.adjustment) })}>Adjust</button>}
+                onClick={() => { setError(""); setAdjustment({ revision: data.revision, operation: "adjust", key: row.key, name: row.name, maximum: row.outstandingCents, amount: ((row.eligibleBeforeAllocationCents ?? row.countableCents ?? row.outstandingCents) / 100).toFixed(2), reason: "", hasAdjustment: Boolean(row.adjustment) }); }}>Adjust</button>}
               {data.canManage && managementMode && goalConfig?.salaryGoal && <button aria-label={`Split between goals: ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || editingEntry || setup || staleYear}
-                onClick={() => setAllocation({ key: row.key, name: row.name, eligible: row.eligibleBeforeAllocationCents ?? row.countableCents ?? row.outstandingCents,
-                  amount: row.allocation && !row.allocation.needsReview ? (row.salaryAllocationCents / 100).toFixed(2) : "", reason: "", hasAllocation: Boolean(row.allocation) })}>Split between goals</button>}
+                onClick={() => { setError(""); setAllocation({ revision: data.revision, operation: "allocate", key: row.key, name: row.name, eligible: row.eligibleBeforeAllocationCents ?? row.countableCents ?? row.outstandingCents,
+                  amount: row.allocation && !row.allocation.needsReview ? (row.salaryAllocationCents / 100).toFixed(2) : "", reason: "", hasAllocation: Boolean(row.allocation) }); }}>Split between goals</button>}
             </td></tr>)}</tbody>
         </table></div>
         {allocation && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Pledge goal allocation"
-          onSubmit={e => { e.preventDefault(); if (validSplit) command("allocate", { input: { key: allocation.key, salaryAmount: allocation.amount, reason: allocation.reason } }); }}>
+          onSubmit={e => { e.preventDefault(); if (allocation.revision === data.revision && (validSplit || allocation.operation === "reset-allocation")) command(allocation.operation, { revision: allocation.revision,
+            input: { key: allocation.key, ...(allocation.operation === "allocate" ? { salaryAmount: allocation.amount } : {}), reason: allocation.reason } }); }}>
           <fieldset disabled={busy}><legend>Split between goals: {allocation.name}</legend>
             <p>Eligible unpaid amount: <strong>{revenueMoney(allocation.eligible)}</strong>. This is pledged funding, not received cash.</p>
-            <div className={styles.formGrid}><label>Amount for salary goal<input autoFocus required inputMode="decimal" maxLength={16} pattern="[0-9]+([.][0-9]{1,2})?" value={allocation.amount} onChange={e => setAllocation({ ...allocation, amount: e.target.value })} /></label>
+            {allocation.operation === "allocate" && <div className={styles.formGrid}><label>Amount for salary goal<input autoFocus required inputMode="decimal" maxLength={16} pattern="[0-9]+([.][0-9]{1,2})?" value={allocation.amount} onChange={e => setAllocation({ ...allocation, amount: e.target.value })} /></label>
               <div>Amount for unrestricted revenue goal<output aria-label="Amount for unrestricted revenue goal">{revenueMoney(validSplit ? allocation.eligible - salaryDraftCents : null)}</output></div>
-              <label>Reason for this split<input required maxLength={500} value={allocation.reason} onChange={e => setAllocation({ ...allocation, reason: e.target.value })} /></label></div>
+            </div>}
+            {allocation.operation === "reset-allocation" && <p>Previewing automatic allocation. The eligible amount is unchanged; Impact Fund installments fill the remaining salary need first.</p>}
+            <label>Reason for this split<input required maxLength={500} value={allocation.reason} onChange={e => setAllocation({ ...allocation, reason: e.target.value })} /></label>
             <p className={styles.help}>Enter $0 for salaries to send the entire eligible amount to revenue. The same percentage split is kept as the unpaid balance falls, rounded to cents. Your split takes priority over automatic salary allocation, even if it puts salaries above goal. It does not change funds or payments in NXT; received cash continues to follow its recorded fund breakdown.</p>
-            <div className={styles.cashActions}><button className={styles.primary} disabled={!validSplit || !allocation.reason.trim() || allocation.eligible <= 0}>Save goal split</button>
-              {allocation.hasAllocation && <button type="button" disabled={!allocation.reason.trim()} onClick={() => command("reset-allocation", { input: { key: allocation.key, reason: allocation.reason } })}>Use automatic allocation</button>}
+            <RevenueChangePreview change={{ kind: "pledge", ...allocation }} unavailable={error ? "Reload saved pledge status, then reopen this edit before relying on the preview." : null} />
+            {allocation.revision !== data.revision && <p role="status">Saved installments changed. Cancel and reopen this split to review the current amounts.</p>}
+            <div className={styles.cashActions}><button className={styles.primary} disabled={allocation.revision !== data.revision || !allocation.reason.trim() || (allocation.operation === "allocate" && (!validSplit || allocation.eligible <= 0))}>{allocation.operation === "allocate" ? "Save goal split" : "Save automatic allocation"}</button>
+              {allocation.hasAllocation && <button type="button" onClick={() => setAllocation({ ...allocation, operation: allocation.operation === "allocate" ? "reset-allocation" : "allocate" })}>{allocation.operation === "allocate" ? "Preview automatic allocation" : "Keep custom split"}</button>}
               <button type="button" onClick={() => setAllocation(null)}>Cancel split</button></div>
           </fieldset></form>}
-        {adjustment && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Installment adjustment" onSubmit={e => { e.preventDefault(); command("adjust", { input: { key: adjustment.key, amount: adjustment.amount, reason: adjustment.reason } }); }}>
+        {adjustment && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Installment adjustment" onSubmit={e => { e.preventDefault(); if (adjustment.revision === data.revision) command(adjustment.operation, { revision: adjustment.revision,
+          input: { key: adjustment.key, ...(adjustment.operation === "adjust" ? { amount: adjustment.amount } : {}), reason: adjustment.reason } }); }}>
           <fieldset disabled={busy}><legend>Count toward goal: {adjustment.name}</legend><p>Unpaid installment balance: {revenueMoney(adjustment.maximum)}. This changes pledged funding only, not received cash.</p>
-            <div className={styles.formGrid}><label>Amount counted toward goal<input autoFocus required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={adjustment.amount} onChange={e => setAdjustment({ ...adjustment, amount: e.target.value })} /></label>
+            <div className={styles.formGrid}>{adjustment.operation === "adjust" ? <label>Amount counted toward goal<input autoFocus required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={adjustment.amount} onChange={e => setAdjustment({ ...adjustment, amount: e.target.value })} /></label>
+              : <p>Previewing the full unpaid balance: {revenueMoney(adjustment.maximum)}.</p>}
               <label>Reason for this adjustment<input required maxLength={500} value={adjustment.reason} onChange={e => setAdjustment({ ...adjustment, reason: e.target.value })} /></label></div>
             <p className={styles.help}>Use $0 to exclude this installment. The excluded dollars stay excluded after balance refreshes; payments reduce the counted amount, never below $0. The counted amount will not increase above this approval. A changed fund, due date, or scheduled amount requires another look.</p>
-            <div className={styles.cashActions}><button className={styles.primary} disabled={!adjustment.reason.trim()}>Save counted amount</button>
-              {adjustment.hasAdjustment && <button type="button" disabled={!adjustment.reason.trim()} onClick={() => command("reset-adjustment", { input: { key: adjustment.key, reason: adjustment.reason } })}>Use full unpaid balance</button>}
+            <RevenueChangePreview change={{ kind: "pledge", ...adjustment }} unavailable={error ? "Reload saved pledge status, then reopen this edit before relying on the preview." : null} />
+            {adjustment.revision !== data.revision && <p role="status">Saved installments changed. Cancel and reopen this adjustment to review the current amounts.</p>}
+            <div className={styles.cashActions}><button className={styles.primary} disabled={adjustment.revision !== data.revision || !adjustment.reason.trim()}>{adjustment.operation === "adjust" ? "Save counted amount" : "Save full unpaid balance"}</button>
+              {adjustment.hasAdjustment && <button type="button" onClick={() => setAdjustment({ ...adjustment, operation: adjustment.operation === "adjust" ? "reset-adjustment" : "adjust" })}>{adjustment.operation === "adjust" ? "Preview full unpaid balance" : "Keep adjusted amount"}</button>}
               <button type="button" onClick={() => setAdjustment(null)}>Cancel adjustment</button></div>
           </fieldset></form>}
         {!data.rows.length && <p>No unpaid installments{appliedSearch ? " match this search" : " were returned for this fiscal year"}.</p>}
-        <div className={styles.pledgePagination}><button disabled={busy || automatic || data.page <= 1} onClick={() => command("reload", { page: data.page - 1 })}>Previous installments</button>
-          <span>Page {data.page} of {data.pages}</span><button disabled={busy || automatic || data.page >= data.pages} onClick={() => command("reload", { page: data.page + 1 })}>Next installments</button></div>
+        <div className={styles.pledgePagination}><button disabled={busy || automatic || editingEntry || data.page <= 1} onClick={() => command("reload", { page: data.page - 1 })}>Previous installments</button>
+          <span>Page {data.page} of {data.pages}</span><button disabled={busy || automatic || editingEntry || data.page >= data.pages} onClick={() => command("reload", { page: data.page + 1 })}>Next installments</button></div>
         <p>{snapshot.checkedPledges} pledges verified against NXT schedules; {snapshot.settledCount} settled installments excluded. {snapshot.duplicateRows} repeated query rows counted once; {snapshot.outsidePeriodRows} rows outside this fiscal year excluded.</p>
       </details>}
       {data.canManage && setup && <div hidden={!sourceMode} className={styles.setup} id="budget-pledge-source"><h3>Pledge installment source</h3>

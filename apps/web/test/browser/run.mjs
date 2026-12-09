@@ -416,6 +416,9 @@ try{
     await waitFor(`!!${first}`);
     await field('input[inputmode="decimal"]','40000'); await field('input[maxlength="500"]','Approved fictional split');
     await check(`${first}.querySelector('output').textContent==='$160,000.00'`,'Salary/revenue remainder does not reconcile');
+    const preview=`${first}.querySelector('[data-revenue-preview="pledge"]')`;
+    await check(`${preview}.querySelector('[aria-label="Unrestricted revenue goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$1,070,000.00'&&${preview}.querySelector('[aria-label="Salary goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$540,000.00'`,'Pledge preview does not match both proposed goals');
+    await check(`${metric(unrestricted,'Counted + pledged')}==='$910,000.00'&&window.fixture.requests.every(r=>r.method==='GET')`,'Unsaved preview changed the report or made a write');
     await check(`${button('Refresh all dashboard sources','document')}.disabled&&${button('Download PDF','document')}.disabled`,'Allocation draft did not block refresh/export');
     await shot('revenue-pledge-split-form-'+width);
     await click('Save goal split');
@@ -428,6 +431,33 @@ try{
     await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').scrollIntoView({block:'start'})`);
     await shot('revenue-pledge-split-savings-'+width);
     await finish('revenue-pledge-split-and-expected-savings',width);
+  }
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1'});
+    await waitFor(`!!${button('Refresh all dashboard sources','document')}&&!${button('Refresh all dashboard sources','document')}.disabled`);
+    const readCount=await evaluate('window.fixture.requests.length');
+    await clickNode(revenueNav('manage')); await click('Edit annual goals','document');
+    first=`document.querySelector('[aria-label="Annual goal settings"] form')`;
+    await evaluate(`(()=>{const el=[...${first}.querySelectorAll('input[inputmode="decimal"]')][1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'300000');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    const preview=`document.querySelector('form [data-revenue-preview]')`;
+    await waitFor(`${preview}.querySelector('[aria-label="Salary goal preview"] [data-preview-metric="targetCents"] strong').textContent==='$300,000.00'`);
+    await evaluate(`${preview}.scrollIntoView({block:'start'})`);await shot('revenue-change-preview-'+width);
+    await click('Cancel');
+    await click('Add savings','document');first=`document.querySelector('form[aria-label="Savings entry"]')`;
+    await field('select','operating');await field('input[inputmode="decimal"]','10000');
+    await evaluate(`(()=>{const el=[...${first}.querySelectorAll('select')][1];Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,'expected');el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await waitFor(`${preview}.textContent.includes('Increase of $10,000.00')`);
+    await check(`${preview}.querySelector('[aria-label="Unrestricted revenue goal preview"] [data-preview-metric="coveredCents"]').textContent.includes('No change')`,'Expected savings changed counted/pledged headline');
+    await click('Cancel');
+    await click('Edit Fictional counted contribution','document');first=`document.querySelector('form[aria-label="Manual contribution"]')`;
+    await field('input[inputmode="decimal"]','250000');
+    await waitFor(`${preview}.textContent.includes('Increase of $50,000.00')`);
+    await field('input[inputmode="decimal"]','-1');
+    await check(`!${preview}.querySelector('article')&&${preview}.textContent.includes('Enter an amount')`,'Invalid draft still shows numeric comparison');
+    await click('Cancel');
+    await check(`window.fixture.requests.length===${readCount}&&window.fixture.requests.every(r=>r.method==='GET')`,'Typing or cancelling a preview made a request');
+    await finish('revenue-before-save-preview-and-cancel',width);
   }
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
@@ -752,7 +782,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,108,'Incomplete browser scenario suite');
+  assert.equal(results.length,111,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

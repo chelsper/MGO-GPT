@@ -19,6 +19,7 @@ import RevenuePlanningInsights from "./RevenuePlanningInsights";
 import GoalSettings from "./GoalSettings";
 import RevenueExcelExport from "./RevenueExcelExport";
 import useSavedRevenueSync from "./useSavedRevenueSync";
+import { RevenuePreviewContext } from "./RevenueChangePreview";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -242,12 +243,15 @@ export default function FYRevenueGoalsPage() {
       <SamePeriodPanel states={samePeriodData} comparison={comparison} canManage={data.canManage} disabled={busy || allBusy} now={today} onData={comparisonChanged} onBlocked={comparisonBlocking}
         onAccessLost={message => { setError(message); setData(null); setCashData(null); setPledgeData(null); setSamePeriodData(undefined); }} />
       </div>
+      <RevenuePreviewContext.Provider value={{ config: data.goal, savings: data.savings ?? null, reinvestmentSnapshot: snapshot,
+        cashSnapshot: cashData?.snapshot, cashFundNames: cashData?.source?.fundNames, pledgeData, opportunityForecast, comparison, now: today }}>
       <ManualCashPanel config={data.goal} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
       <div hidden={!managing}><GoalSettings config={data.goal} canEdit={data.canEditGoals} onBlocked={setGoalsBlocked}
         onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} /></div>
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}
         onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
       <BudgetPledgePanel goalConfig={data.goal} managementMode={managing} sourceMode={!managing} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} onSourceEditingChange={setPledgeEditing} onEntryEditingChange={setPledgeAdjusting} />
+      </RevenuePreviewContext.Provider>
       <OpportunityInstallmentsPanel managementMode={managing} pledgeRevision={pledgeData?.revision} refreshResult={opportunityRefreshResult} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} onEditingChange={setOpportunityEditing} />
       </fieldset>
       </div>

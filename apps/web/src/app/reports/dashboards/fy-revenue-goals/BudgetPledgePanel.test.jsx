@@ -117,9 +117,11 @@ it("offers a full-balance reset with a reason and leaves the draft intact on con
   fetch.mockResolvedValueOnce(json({ ...saved, rows: [{ ...rows[0], countableCents: 20000, adjustment: { reason: "Half eligible", updatedAt: "2026-10-19T12:00:00Z", updatedBy: "Admin" } }] }));
   render(<BudgetPledgePanel />); await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
   fireEvent.click(screen.getByRole("button", { name: "Adjust Fictional Donor" }));
-  expect(screen.getByRole("button", { name: "Use full unpaid balance" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Preview full unpaid balance" }));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Save full unpaid balance" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Reason for this adjustment"), { target: { value: "Full balance qualifies" } });
-  fetch.mockResolvedValueOnce(json({ error: "Pledge data changed." }, 409)); fireEvent.click(screen.getByRole("button", { name: "Use full unpaid balance" }));
+  fetch.mockResolvedValueOnce(json({ error: "Pledge data changed." }, 409)); fireEvent.click(screen.getByRole("button", { name: "Save full unpaid balance" }));
   await screen.findByRole("alert"); expect(screen.getByLabelText("Reason for this adjustment")).toHaveValue("Full balance qualifies");
   expect(JSON.parse(fetch.mock.calls[1][1].body).operation).toBe("reset-adjustment");
 });
@@ -151,9 +153,11 @@ it("can restore automatic allocation with a reason, and hides split controls fro
   const view = render(<BudgetPledgePanel goalConfig={{ salaryGoal: {} }} />);
   await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
   fireEvent.click(screen.getByRole("button", { name: "Split between goals: Fictional Donor" }));
-  expect(screen.getByRole("button", { name: "Use automatic allocation" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Preview automatic allocation" }));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Save automatic allocation" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Reason for this split"), { target: { value: "Use default policy" } });
-  fireEvent.click(screen.getByRole("button", { name: "Use automatic allocation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save automatic allocation" }));
   await screen.findByText(/Both goals and projections now use/);
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ operation: "reset-allocation", input: { key: "1:11", reason: "Use default policy" } });
   view.unmount(); fetch.mockResolvedValue(json({ ...saved, canManage: false }));

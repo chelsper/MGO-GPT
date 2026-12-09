@@ -286,6 +286,8 @@ export const workflowGroups = {
     "src/app/reports/dashboards/fy-revenue-goals/useSavedRevenueSync.test.jsx",
     "src/app/reports/dashboards/fy-revenue-goals/RevenueExcelExport.test.jsx",
     "src/utils/revenueAttention.test.js",
+    "src/utils/revenueChangePreview.test.js",
+    "src/app/reports/dashboards/fy-revenue-goals/RevenueChangePreview.test.jsx",
     "src/utils/revenueSourceChange.test.js",
     "src/utils/revenueMonthlyOutlook.test.js",
     "src/app/reports/dashboards/fy-revenue-goals/RevenuePlanningInsights.test.jsx",
