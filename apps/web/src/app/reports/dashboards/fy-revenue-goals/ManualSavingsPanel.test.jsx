@@ -19,7 +19,7 @@ beforeEach(() => { vi.stubGlobal("fetch", vi.fn()); vi.useFakeTimers({ toFake: [
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 it("shows separate savings totals and no editing controls for viewers, without network calls", () => {
   render(<ManualSavingsPanel savings={make()} canManage={false} />);
-  expect(screen.getByText("Vacancy savings")).toBeVisible(); expect(screen.getByText(/Expected savings appear only in projections/)).toBeVisible();
+  expect(screen.getByText("Vacancy savings")).toBeVisible(); expect(screen.getByText(/Expected savings appear in the bars and year-end projections/)).toBeVisible();
   expect(screen.queryByRole("button")).not.toBeInTheDocument(); expect(fetch).not.toHaveBeenCalled();
 });
 it("saves only confirmed entries with the original revision and blocks dashboard refresh during editing", async () => {

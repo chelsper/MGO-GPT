@@ -4,6 +4,7 @@ import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { contributionReceiptStatus, manualContributionTotals, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import styles from "./revenue.module.css";
 import { revenueReviewTarget } from "@/utils/revenueAttention";
+import RevenueChangePreview from "./RevenueChangePreview";
 
 const API = "/api/reports/fy-revenue-goals/manual-cash";
 const blank = () => ({ key: null, label: "", amount: "", conservativeAmount: "", highEndAmount: "", status: "", receivedDate: "", expectedDate: "", reason: "", confirmed: false });
@@ -82,6 +83,8 @@ export default function ManualCashPanel({ config, canManage: permission, managem
       <label>Reason or source note<input required maxLength={500} value={draft.reason} onChange={e => update("reason", e.target.value)} /></label>
       {operation !== "archive" && <label className={styles.check}><input type="checkbox" checked={draft.confirmed} onChange={e => update("confirmed", e.target.checked)} />
         {draft.status === "expected" ? "I have checked the saved Expected receipt status." : draft.status === "received" ? "This contribution has been received." : "I have checked this contribution's receipt status."} Finance has approved this amount toward this year's goal. It is not already counted in budget-relieving cash, pledge installments, the 10% re-investment amount, or another manual entry.</label>}
+      <RevenueChangePreview change={{ kind: "cash", operation, revision: draft.revision, draft }}
+        unavailable={error ? "Reload manual entries before relying on this preview. Your unsaved form is kept." : null} />
       <div className={styles.cashActions}><button className={styles.primary} disabled={!draft.reason.trim() || (operation !== "archive" && (!draft.confirmed || !["received", "expected"].includes(draft.status)))}>{operation === "archive" ? "Archive entry" : operation === "restore" ? "Restore entry" : "Save contribution"}</button>
         <button type="button" onClick={() => setDraft(null)}>Cancel</button></div>
     </fieldset></form>}

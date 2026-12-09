@@ -9,6 +9,8 @@ import { normalizeBudgetFundName } from "@/utils/fyBudgetCash";
 import { normalizeInstallments, normalizePledge } from "@/utils/pledgePayments";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { adjustmentAmount, adjustmentAudit, adjustmentReason } from "./fyRevenueAdjustments";
+import { allocatedInstallment, countableInstallment } from "@/utils/pledgeGoalAllocation";
+export { countableInstallment } from "@/utils/pledgeGoalAllocation";
 
 export const BUDGET_PLEDGE_CACHE_KEY = "report:fy-revenue-goals:budget-pledges:v1";
 export const readBudgetPledgeState = (db = sql) => readRevenueState(db, BUDGET_PLEDGE_CACHE_KEY);
@@ -141,25 +143,6 @@ export async function continueBudgetPledgeRefresh({ revision, user, transport, d
 }
 
 const adjustmentKey = (period, row) => `${period.startsOn}:${row.key}`;
-export function countableInstallment(row, adjustment) {
-  if (!adjustment) return { ...row, countableCents: row.outstandingCents, adjustment: null };
-  const needsReview = adjustment.dueDate !== row.dueDate || adjustment.fundName !== row.fundName || adjustment.scheduledCents !== row.scheduledCents;
-  // Preserve the excluded dollars after payments, and never raise the approved cap.
-  const countableCents = needsReview ? 0 : Math.min(adjustment.approvedCents, Math.max(0, row.outstandingCents - adjustment.excludedCents));
-  return { ...row, countableCents, adjustment: { ...adjustment, needsReview } };
-}
-function allocatedInstallment(row, allocation) {
-  if (!allocation) return { ...row, allocation: null };
-  const needsReview = row.adjustment?.needsReview || allocation.dueDate !== row.dueDate || allocation.fundName !== row.fundName ||
-    allocation.scheduledCents !== row.scheduledCents || allocation.adjustmentApprovedCents !== (row.adjustment?.approvedCents ?? null) ||
-    !Number.isSafeInteger(allocation.eligibleCents) || allocation.eligibleCents <= 0 || !Number.isSafeInteger(allocation.salaryCents) ||
-    allocation.salaryCents < 0 || allocation.salaryCents > allocation.eligibleCents || row.countableCents > allocation.eligibleCents;
-  const countableCents = needsReview ? 0 : row.countableCents;
-  // Round salaries to the nearest cent; the remainder guarantees exact reconciliation.
-  const salaryAllocationCents = needsReview ? 0 : Number((BigInt(countableCents) * BigInt(allocation.salaryCents) + BigInt(allocation.eligibleCents) / 2n) / BigInt(allocation.eligibleCents));
-  return { ...row, eligibleBeforeAllocationCents: row.countableCents, countableCents, salaryAllocationCents, revenueAllocationCents: countableCents - salaryAllocationCents,
-    allocation: { ...allocation, needsReview: Boolean(needsReview) } };
-}
 export async function savePledgeAllocation({ operation, input, revision, user, db = sql, now = new Date() }) {
   const previous = await readBudgetPledgeState(db), period = getStandingsPeriods(now).fiscalYear;
   if (revision !== previous.revision) throw revenueError("Pledge data changed. Reload saved installments before splitting this amount.", 409);

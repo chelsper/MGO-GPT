@@ -148,6 +148,20 @@
 .insightGrid dd { margin: 0; font-weight: 700; text-align: right; }
 .insightGrid a { text-underline-offset: 3px; }
 .monthTotals { border-top: 1px solid var(--line); padding-top: 8px; }
+.changePreview { margin: 20px 0; padding: 20px; border: 1px solid #a6c9bf; border-radius: 12px; background: linear-gradient(135deg, #f0f8f4, #fff); color: var(--ink); }
+.changePreview h3 { margin: 0 0 8px; font-size: 20px; }
+.previewGoals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.previewGoals article { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: #fff; }
+.previewGoals h4 { margin: 0 0 12px; font-size: 17px; }
+.previewGoals dl { margin: 0; }
+.previewMetric { border-top: 1px solid var(--line); padding: 12px 0; }
+.previewMetric dt { margin-bottom: 6px; font-size: 14px; font-weight: 700; }
+.previewMetric dd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.previewMetric small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.previewDelta { grid-column: 1 / -1; margin-top: 3px; }
+.previewGoals summary { min-height: 44px; padding: 8px 0; cursor: pointer; font-size: 14px; }
+@media (max-width: 900px) { .previewGoals { grid-template-columns: 1fr; } }
+@media (max-width: 500px) { .changePreview { padding: 12px; } .previewGoals article { padding: 12px; } .previewMetric dd { font-size: 14px; gap: 4px 8px; } }
 .attention header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
 .attention h2 { font-size: 20px; margin: 0; }
 .attention p { color: var(--muted); font-size: 14px; margin: 6px 0; }

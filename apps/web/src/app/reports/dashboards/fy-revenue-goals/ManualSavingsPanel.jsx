@@ -4,6 +4,7 @@ import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "@/utils/manualRevenueSavings";
 import styles from "./revenue.module.css";
 import { revenueReviewTarget } from "@/utils/revenueAttention";
+import RevenueChangePreview from "./RevenueChangePreview";
 
 const API = "/api/reports/fy-revenue-goals/manual-savings";
 const blank = () => ({ key: null, label: "", category: "", amount: "", status: "", date: "", reason: "", confirmed: false });
@@ -87,7 +88,7 @@ export default function ManualSavingsPanel({ savings, loadError, canManage, mana
           <div><dt>Expected</dt><dd>{revenueMoney(savings.totals[key].expectedCents)}</dd></div>
           <div><dt>Total savings</dt><dd>{revenueMoney(savings.totals[key].totalCents)}</dd></div></dl>
       </article>)}</div>
-      <p className={styles.help}>Realized operating savings count toward the unrestricted goal; realized salary savings count toward the salary goal. Expected savings appear only in projections. Savings are never labeled cash received. Realized salary savings can free up Impact Fund cash for the unrestricted goal.</p>
+      <p className={styles.help}>Realized operating savings count toward the unrestricted goal; realized salary savings count toward the salary goal. Expected savings appear in the bars and year-end projections, not the Counted + pledged headline. Savings are never labeled cash received. Realized salary savings can free up Impact Fund cash for the unrestricted goal.</p>
       {!savings.activeFiscalYear && <p className={styles.help}>These are saved {savings.period.label} entries. Update the fiscal-year configuration before making changes.</p>}
       {canEdit && draft && <form className={styles.setup} aria-label="Savings entry" onSubmit={e => { e.preventDefault(); submit(); }}><fieldset disabled={busy}>
         <legend>{operation === "archive" ? `Archive ${draft.label}` : operation === "restore" ? `Restore ${draft.label}` : draft.key ? `Edit ${draft.label}` : "Add savings"}</legend>
@@ -110,6 +111,8 @@ export default function ManualSavingsPanel({ savings, loadError, canManage, mana
         <label>Savings note or reason<input required maxLength={500} value={draft.reason} onChange={e => update("reason", e.target.value)} /></label>
         {operation !== "archive" && <label className={styles.check}><input type="checkbox" checked={draft.confirmed} onChange={e => update("confirmed", e.target.checked)} />
           I have checked this amount and status. These savings are not also entered as a manual contribution or another savings entry.</label>}
+        <RevenueChangePreview change={{ kind: "savings", operation, revision: draftRevision, draft }}
+          unavailable={needsReload ? "Reload saved savings before relying on this preview. Your unsaved form is kept." : null} />
         <div className={styles.cashActions}><button className={styles.primary} disabled={needsReload || !draft.reason.trim() || (operation !== "archive" && (!draft.confirmed || !draft.status))}>
           {operation === "archive" ? "Archive savings" : operation === "restore" ? "Restore savings" : "Save savings"}</button>
           <button type="button" onClick={() => setDraft(null)}>Cancel</button></div>

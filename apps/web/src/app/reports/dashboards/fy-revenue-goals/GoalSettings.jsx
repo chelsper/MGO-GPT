@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import styles from "./revenue.module.css";
+import RevenueChangePreview from "./RevenueChangePreview";
 
 export default function GoalSettings({ config, canEdit, onChange, onBlocked }) {
   const [draft, setDraft] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -30,6 +31,8 @@ export default function GoalSettings({ config, canEdit, onChange, onBlocked }) {
           onChange={event => setDraft({ ...draft, [key]: event.target.value, confirmed: false })} /></label>)}</div>
       <label>Reason for change<input required maxLength={500} value={draft.reason} onChange={event => setDraft({ ...draft, reason: event.target.value, confirmed: false })} /></label>
       <label><input type="checkbox" checked={draft.confirmed} onChange={event => setDraft({ ...draft, confirmed: event.target.checked })} />I confirm these goals and the resulting salary allocation.</label>
+      <RevenueChangePreview change={{ kind: "goals", revision: draft.revision, draft }}
+        unavailable={error ? "Reload the dashboard before relying on this preview; the save could not be confirmed." : null} />
       <button disabled={!draft.confirmed || !draft.reason.trim()}>{busy ? "Saving..." : "Save annual goals"}</button>
       <button type="button" onClick={() => setDraft(null)}>Cancel</button>
     </fieldset></form>}
