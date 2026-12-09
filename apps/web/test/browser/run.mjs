@@ -410,6 +410,10 @@ try{
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$720,000.00')`,'Revenue headline/projection allocations changed');
     await check(`${overview}.compareDocumentPosition(document.querySelector('[aria-label="Refresh dashboard sources"]')) & Node.DOCUMENT_POSITION_FOLLOWING`,'Goals are below maintenance controls');
     await check(`${overview}.querySelectorAll('details[open]').length===0`,'Goal breakdowns start expanded');
+    const sources=`${unrestricted}.querySelector('[aria-label="Sources counted toward goal"]')`;
+    await check(`JSON.stringify([...${sources}.querySelectorAll('dt')].map(el=>el.textContent))===JSON.stringify(['This-Year Cash','Prior-Year Funds','Operating Savings','Remaining'])`,'Source legend is incomplete or still uses receipt status');
+    await check(`JSON.stringify([...${sources}.querySelectorAll('dd > span')].map(el=>el.textContent))===JSON.stringify(['$500,000.00','$300,000.00','$10,000.00','$5,690,000.00'])`,'Prior-year receipts were mixed into this-year cash or counted twice');
+    await check(`${unrestricted}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('Prior-Year Funds: $300,000.00')`,'Accessible progress description differs from the legend');
     await check(`(()=>{const amounts=[...${overview}.querySelectorAll('dd')].filter(el=>el.checkVisibility());return amounts.every(el=>{const node=el.firstChild;if(node?.nodeType!==Node.TEXT_NODE&&!el.querySelector('span'))return true;const range=document.createRange();range.selectNodeContents(node.nodeType===Node.TEXT_NODE?node:el.querySelector('span'));return range.getClientRects().length===1;});})()`,'A goal amount wraps across lines');
     await check(`(()=>{const a=${unrestricted}.getBoundingClientRect(),b=${salary}.getBoundingClientRect();return ${width>900?'Math.abs(a.top-b.top)<1&&b.left>=a.right':'b.top>=a.bottom&&Math.abs(a.left-b.left)<1'}})()`,'Goal cards are not correctly arranged');
     for(const label of ['Counted toward goal','Remaining to goal','Projected year-end total']){

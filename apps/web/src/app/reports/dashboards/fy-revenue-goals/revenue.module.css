@@ -28,9 +28,8 @@
 .goalMetrics{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:24px;margin:28px 0}.goalMetrics>div{min-width:0}.goalMetrics dt{font-size:14px;font-weight:600;color:var(--muted)}.goalMetrics dd{font-size:clamp(24px,2.7vw,36px);font-variant-numeric:tabular-nums;font-weight:750;letter-spacing:-.03em;margin:10px 0 0;overflow-wrap:anywhere}.goalMetrics .goalTotal{color:var(--green);font-size:clamp(30px,3.5vw,46px)}.goalPending{display:block;font-size:18px;letter-spacing:0;line-height:1.4;color:var(--muted)}.goalSurplus{font-size:13px;font-weight:700;color:var(--green);margin:8px 0}
 .goalProgress>div{height:12px;border-radius:8px;background:#dfece3;overflow:hidden}.goalProgress>div>span{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#007f62,#429875)}.goalProgress p{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin:10px 0 24px}.goalProgress strong{color:var(--green)}.goalNotice{background:#f6f3e8;border-left:3px solid #9c803b;padding:12px 16px;font-size:14px}
 .segmentedProgress {
-  --progress-received: #007f62;
-  --progress-expected: #47738b;
-  --progress-review: #c1a04d;
+  --progress-cash: #007f62;
+  --progress-prior-year: #47738b;
   --progress-remaining: #e4ebe6;
   margin: 24px 0;
 }
@@ -45,12 +44,9 @@
 }
 .segmentedTrack > span { height: 100%; flex: none; }
 .segmentedTrack > span + span { box-shadow: inset 2px 0 #fff; }
-.segmentedTrack [data-status=received], .progressSwatch[data-status=received] { background: var(--progress-received); }
-.segmentedTrack [data-status=expected], .progressSwatch[data-status=expected] {
-  background: repeating-linear-gradient(135deg, #ffffff35 0 2px, transparent 2px 7px), var(--progress-expected);
-}
-.segmentedTrack [data-status=unclassified], .progressSwatch[data-status=unclassified] {
-  background: radial-gradient(#6b5724 1px, transparent 1px) 0 0/6px 6px, var(--progress-review);
+.segmentedTrack [data-status=cash], .progressSwatch[data-status=cash] { background: var(--progress-cash); }
+.segmentedTrack [data-status=priorYear], .progressSwatch[data-status=priorYear] {
+  background: repeating-linear-gradient(135deg, #ffffff35 0 2px, transparent 2px 7px), var(--progress-prior-year);
 }
 .segmentedTrack [data-status=remaining], .progressSwatch[data-status=remaining] { background: var(--progress-remaining); }
 .segmentedTrack [data-status=net] { background: #60756b; }

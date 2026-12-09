@@ -39,10 +39,9 @@ const numeric = text => Math.round(Number(text.replace(/[^\d.-]/g, "")) * 100);
 
 it("reconciles every displayed component to the existing headline and projection without counting expected manual cash twice", () => {
   const { unrestricted, salary } = reviews();
-  expect(value(unrestricted, "Received cash")).toBe("$600,000.00");
-  expect(value(unrestricted, "Prior-Year Funds Available: expected")).toBe("$200,000.00");
-  expect(value(unrestricted, "Manual cash: status needs review")).toBe("$3,000.00");
-  expect(value(unrestricted, "Realized operating savings")).toBe("$10,000.00");
+  expect(value(unrestricted, "This-Year Cash")).toBe("$500,000.00");
+  expect(value(unrestricted, "Prior-Year Funds")).toBe("$303,000.00");
+  expect(value(unrestricted, "Operating Savings")).toBe("$10,000.00");
   expect(value(unrestricted, "Pledge installments due")).toBe("$100,000.00");
   expect(value(unrestricted, "Opportunity forecasts")).toBe("$50,000.00");
   expect(value(unrestricted, "Expected operating savings")).toBe("$5,000.00");
@@ -94,7 +93,7 @@ it("shows missing comparison and opportunity sources as pending instead of zero"
 
 it("does not imply received cash or a complete forecast when current cash is unavailable", () => {
   const { unrestricted, salary } = reviews({ cashSnapshot: null });
-  expect(value(unrestricted, "Received cash")).toBe("Awaiting source");
+  expect(value(unrestricted, "This-Year Cash")).toBe("Awaiting source");
   expect(unrestricted.getByText("Starting total: Awaiting source")).toBeVisible();
   expect(salary.getByText("Starting total: Awaiting source")).toBeVisible();
   expect(unrestricted.getByText("Projected total: Awaiting projection")).toBeVisible();
@@ -102,7 +101,7 @@ it("does not imply received cash or a complete forecast when current cash is una
 
 it("does not carry a prior fiscal year's amounts into the projection review", () => {
   const { unrestricted, salary } = reviews({ now: new Date("2027-07-02T12:00:00Z") });
-  expect(value(unrestricted, "Prior-Year Funds Available: expected")).toBe("Awaiting source");
+  expect(value(unrestricted, "Prior-Year Funds")).toBe("Awaiting source");
   expect(value(unrestricted, "Pledge installments due")).toBe("Awaiting source");
   expect(value(salary, "Impact Fund cash allocated to salaries")).toBe("Awaiting source");
   expect(unrestricted.getByText("Projected total: Awaiting projection")).toBeVisible();
