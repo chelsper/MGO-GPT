@@ -237,6 +237,29 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for (const width of [320,390,1440]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&fundingSources=1'});
+    const sources=`document.querySelector('[aria-label="Unrestricted revenue goal projected funding sources"]')`;
+    await waitFor(`window.fixture&&!window.fixture.leavingDocument&&${sources}?.innerText.includes('$1,230,000.00')`);
+    await check(`${sources}.checkVisibility()&&!${sources}.closest('details')`,'Projected sources must be visible without another click');
+    await check(`${sources}.innerText.includes('Other Current-Year Revenue')&&${sources}.innerText.includes('$100,000.00')&&${sources}.innerText.includes('$200,000.00')`,'Current-year manual revenue was not separated');
+    await check(`!${sources}.innerText.includes('Expected operating savings')`,'Zero categories must be hidden');
+    await check(`(()=>{const cells=[...${sources}.querySelectorAll('tbody td')];return cells.reduce((sum,cell)=>sum+Math.round(Number(cell.textContent.replace(/[^0-9.-]/g,''))*100),0)===123000000})()`,'Visible sources do not reconcile');
+    await evaluate(`${sources}.scrollIntoView({block:'start'})`); await shot('revenue-funding-sources-'+width);
+    await clickNode(`${sources}.querySelector('a[href="#manual-cash-heading"]')`);
+    await waitFor(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`);
+    await clickNode(revenueNav('manage')); await click('Edit Fictional received contribution','document');
+    first=`document.querySelector('form[aria-label="Manual contribution"]')`;
+    await field('select','prior_year'); await field('input[maxlength="500"]','Fictional classification correction');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`); await click('Save contribution');
+    await waitFor(`document.querySelector('#manual-cash-heading').closest('section').innerText.includes('Saved. The goal')`);
+    await clickNode(revenueNav('overview'));
+    await check(`${sources}.innerText.includes('$1,230,000.00')&&${sources}.innerText.includes('$300,000.00')&&!${sources}.innerText.includes('Other Current-Year Revenue')`,'Classification changed the total or left a zero category');
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').every(r=>r.url==='/api/reports/fy-revenue-goals/manual-cash')`,'Classification triggered another write or NXT refresh');
+    await finish('revenue-visible-source-breakdown-classification-and-zero-categories',width);
+  }
+  for (const width of [320,390,1440]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     // A repeated URL can still expose the previous document while navigation starts.
     await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&contingency=1'});
@@ -341,9 +364,9 @@ try{
   for (const width of [1280,390,320]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&overlap=1'});
-    await waitFor(`document.querySelector('[aria-label="Salary obligation coverage"]')&&document.body.innerText.includes('$1,230,000.00')`);
-    await check(`document.querySelector('[aria-label="Salary obligation coverage"]').textContent.includes('operating-budget support')`,'Salary exposure missing');
-    await evaluate(`document.querySelector('[aria-label="Salary obligation coverage"]').scrollIntoView({block:'start'})`); await shot('salary-obligation-'+width);
+    await waitFor(`document.querySelector('[aria-label="Campaign funding obligation coverage"]')&&document.body.innerText.includes('$1,230,000.00')`);
+    await check(`document.querySelector('[aria-label="Campaign funding obligation coverage"]').textContent.includes('operating-budget support')`,'Salary exposure missing');
+    await evaluate(`document.querySelector('[aria-label="Campaign funding obligation coverage"]').scrollIntoView({block:'start'})`); await shot('salary-obligation-'+width);
     await clickNode(revenueNav('manage'));
     first=`document.querySelector('#forecast-overlap-heading')`;
     await click('Add reviewed overlap');
@@ -491,10 +514,10 @@ try{
     await finish('revenue-excel-handoff-goal-draft-and-manual-scenarios',width);
     const scenarios=`document.querySelector('[aria-label="Funding scenarios"]')`;
     await check(`${scenarios}.innerText.includes('$1,100,000.00')&&${scenarios}.innerText.includes('$1,230,000.00')&&${scenarios}.innerText.includes('$1,280,000.00')`,'Year-end scenarios must apply the historical 80% and opportunity amounts without double counting');
-    await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or salary allocation');
+    await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or campaign funding allocation');
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
     const review=`document.querySelector('[aria-label="Unrestricted projection review"]')`;
-    const salaryReview=`document.querySelector('[aria-label="Salary projection review"]')`;
+    const salaryReview=`document.querySelector('[aria-label="Campaign funding projection review"]')`;
     const overlap=`${review}.querySelector('[aria-label="Review possible overlap"]')`;
     const reviewReads=await evaluate('window.fixture.requests.length');
     await clickNode(`${unrestricted}.querySelector('summary')`);
@@ -557,7 +580,7 @@ try{
     await field('input[inputmode="decimal"]','40000'); await field('input[maxlength="500"]','Approved fictional split');
     await check(`${first}.querySelector('output').textContent==='$160,000.00'`,'Salary/revenue remainder does not reconcile');
     const preview=`${first}.querySelector('[data-revenue-preview="pledge"]')`;
-    await check(`${preview}.querySelector('[aria-label="Unrestricted revenue goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$1,070,000.00'&&${preview}.querySelector('[aria-label="Salary goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$540,000.00'`,'Pledge preview does not match both proposed goals');
+    await check(`${preview}.querySelector('[aria-label="Unrestricted revenue goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$1,070,000.00'&&${preview}.querySelector('[aria-label="Campaign funding goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$540,000.00'`,'Pledge preview does not match both proposed goals');
     await check(`${metric(unrestricted,'Counted + pledged')}==='$910,000.00'&&window.fixture.requests.every(r=>r.method==='GET')`,'Unsaved preview changed the report or made a write');
     await check(`${button('Refresh all dashboard sources','document')}.disabled&&${button('Download PDF','document')}.disabled`,'Allocation draft did not block refresh/export');
     await shot('revenue-pledge-split-form-'+width);
@@ -581,7 +604,7 @@ try{
     first=`document.querySelector('[aria-label="Annual goal settings"] form')`;
     await evaluate(`(()=>{const el=[...${first}.querySelectorAll('input[inputmode="decimal"]')][1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'300000');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     const preview=`document.querySelector('form [data-revenue-preview]')`;
-    await waitFor(`${preview}.querySelector('[aria-label="Salary goal preview"] [data-preview-metric="targetCents"] strong').textContent==='$300,000.00'`);
+    await waitFor(`${preview}.querySelector('[aria-label="Campaign funding goal preview"] [data-preview-metric="targetCents"] strong').textContent==='$300,000.00'`);
     await evaluate(`${preview}.scrollIntoView({block:'start'})`);await shot('revenue-change-preview-'+width);
     await click('Cancel');
     await click('Add savings','document');first=`document.querySelector('form[aria-label="Savings entry"]')`;
@@ -612,7 +635,7 @@ try{
     await check(`${overview}.compareDocumentPosition(document.querySelector('[aria-label="Refresh dashboard sources"]')) & Node.DOCUMENT_POSITION_FOLLOWING`,'Goals are below maintenance controls');
     await check(`${overview}.querySelectorAll('details[open]').length===0`,'Goal breakdowns start expanded');
     const sources=`${unrestricted}.querySelector('[aria-label="Goal progress sources"]')`;
-    await check(`JSON.stringify([...${sources}.querySelectorAll('dt')].map(el=>el.textContent))===JSON.stringify(['This-Year Cash','Prior-Year Funds','Operating Savings','Pledged','Remaining'])`,'Source legend is incomplete or still uses receipt status');
+    await check(`JSON.stringify([...${sources}.querySelectorAll('dt')].map(el=>el.textContent))===JSON.stringify(['This-Year Cash Received','Prior-Year Funds','Operating Savings','Pledged','Remaining'])`,'Source legend is incomplete or still uses receipt status');
     await check(`JSON.stringify([...${sources}.querySelectorAll('dd > span')].map(el=>el.textContent))===JSON.stringify(['$500,000.00','$300,000.00','$10,000.00','$100,000.00','$5,590,000.00'])`,'Pledged or prior-year amounts were counted incorrectly');
     await check(`${unrestricted}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('Prior-Year Funds: $300,000.00')`,'Accessible progress description differs from the legend');
     await check(`(()=>{const amounts=[...${overview}.querySelectorAll('dd')].filter(el=>el.checkVisibility());return amounts.every(el=>{const node=el.firstChild;if(node?.nodeType!==Node.TEXT_NODE&&!el.querySelector('span'))return true;const range=document.createRange();range.selectNodeContents(node.nodeType===Node.TEXT_NODE?node:el.querySelector('span'));return range.getClientRects().length===1;});})()`,'A goal amount wraps across lines');
@@ -633,7 +656,7 @@ try{
     await finish('revenue-goal-overview-and-labels',width);
     await clickNode(summary);
     await clickNode(`${salary}.querySelector('summary')`);
-    await check(`${salary}.innerText.includes('Gift re-investment allocated to salaries')`,'Salary allocation details inaccessible');
+    await check(`${salary}.innerText.includes('Gift re-investment allocated to campaign funding')`,'Campaign funding allocation details inaccessible');
     await check(`document.documentElement.scrollWidth<=innerWidth`,'Expanded salary details overflow');
     await waitFor(`!${button('Refresh all dashboard sources','document')}.disabled`);
     const initialReads=await evaluate('window.fixture.requests.length');
@@ -649,7 +672,7 @@ try{
     await waitFor(`${revenueNav('manage')}.getAttribute('aria-current')==='page'`);
     await shot('revenue-manage-'+width);
     const manual=`document.querySelector('[aria-labelledby="manual-cash-heading"]')`;
-    await check(`${manual}.querySelector('h2').textContent==='Prior-Year Funds Available'`,'Manual group name incorrect');
+    await check(`${manual}.querySelector('h2').textContent==='Finance-Approved Funding'`,'Manual group name incorrect');
     await click('Add contribution',manual);
     await check(`!!${manual}.querySelector('form select option[value="received"]')&&!!${manual}.querySelector('form select option[value="expected"]')`,'Receipt status controls removed');
     await check(`${button('Refresh all dashboard sources','document')}.disabled`,'Manual edit does not block source refresh');
@@ -680,7 +703,7 @@ try{
     await clickNode(revenueNav('overview'));
     const metric=(scope,label)=>`[...${scope}.querySelectorAll('dt')].find(el=>el.textContent===${JSON.stringify(label)}).nextElementSibling.textContent`;
     await check(`${metric(unrestricted,'Annual goal')}==='$7,000,000.00'&&${metric(unrestricted,'Counted + pledged')}==='$1,130,000.00'&&${metric(unrestricted,'Remaining after pledges')}==='$5,870,000.00'`,'Saved target/manual changes did not update the overview');
-    await check(`${metric(salary,'Annual goal')}==='$600,000.00'&&${metric(salary,'Counted + pledged')}==='$580,000.00'&&${metric(unrestricted,'Projected year-end total')}==='$1,230,000.00'`,'Salary allocation or pipeline forecast remained stale after reload');
+    await check(`${metric(salary,'Annual goal')}==='$600,000.00'&&${metric(salary,'Counted + pledged')}==='$580,000.00'&&${metric(unrestricted,'Projected year-end total')}==='$1,230,000.00'`,'Campaign funding allocation or pipeline forecast remained stale after reload');
     await check(`window.fixture.requests.length===${initialReads+4}&&window.fixture.requests.every(r=>r.method==='GET')`,'Saved changes triggered live refreshes or duplicate reads');
     await shot('revenue-saved-updates-'+width);
     await finish('revenue-saved-sync-and-draft-protection',width);
@@ -940,7 +963,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,130,'Incomplete browser scenario suite');
+  assert.equal(results.length,133,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

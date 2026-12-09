@@ -19,6 +19,24 @@ async function exported(input = revenueExportFixture()) {
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
   return { workbook, result };
 }
+it("puts current-year manual revenue in its own PDF and Excel category without changing either goal", async () => {
+  const input = revenueExportFixture(), before = await exported(input);
+  const current = input.data.goal.fixedContributions[0], prior = input.data.goal.fixedContributions[1];
+  current.fundingSource = "other_current_year";
+  input.data.goal.manual = { entries: [...input.data.goal.fixedContributions,
+    { ...current, key: "archived-current", label: "Archived current-year item", archived: true }] };
+  const pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
+  const currentSheet = workbook.getWorksheet("Other Current-Year Revenue"), priorSheet = workbook.getWorksheet("Prior-Year Funds");
+  expect(JSON.stringify(currentSheet.model)).toContain(current.label);
+  expect(JSON.stringify(currentSheet.model)).not.toContain(prior.label);
+  expect(JSON.stringify(currentSheet.model)).not.toContain("Archived current-year item");
+  expect(JSON.stringify(priorSheet.model)).toContain(prior.label);
+  expect(JSON.stringify(priorSheet.model)).not.toContain(current.label);
+  expect(pdf.blocks.find(block => block.title === "Other Current-Year Revenue").rows.map(row => row.label)).toEqual([current.label]);
+  expect(pdf.blocks.find(block => block.title === "Prior-Year Funds Available").rows.map(row => row.label)).toEqual([prior.label]);
+  for (const cell of ["D13", "E13", "F13", "D21", "E21", "F21"])
+    expect(workbook.getWorksheet("Summary").getCell(cell).value).toEqual(before.workbook.getWorksheet("Summary").getCell(cell).value);
+});
 it("reconciles fallback funding in PDF and Excel without changing the main plan, with safe text and missing-data handling", async () => {
   const input = revenueExportFixture();
   input.data.contingency = contingencyFixture([contingencyEntry, { ...contingencyEntry, key: "salary", goal: "salary", label: '=HYPERLINK("https://example.org")' },
@@ -46,7 +64,7 @@ it("reconciles reviewed overlaps across screen math, PDF and workbook and preser
   expect(row("Unrestricted revenue goal", "Projected year-end total")).toBe(119000000);
   expect(row("Unrestricted revenue goal", "Counted toward goal")).toBe(81000000);
   expect(row("Historical cash overlap adjustments", "Net historical cash estimate")).toBe(26000000);
-  expect(row("Salary funding obligation", "Still to cover with current funding")).toBe(35000000);
+  expect(row("Campaign funding obligation", "Still to cover with current funding")).toBe(35000000);
   expect(workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1190000);
   expect(workbook.getWorksheet("Comparison Estimates").getCell("E8").value).toBe(260000);
   expect(workbook.getWorksheet("Forecast Overlaps").getCell("F9").value).toBe(260000);
@@ -58,7 +76,7 @@ it("reconciles reviewed overlaps across screen math, PDF and workbook and preser
 it("exports all categories/scenarios with correct formulas, frozen headings, numeric amounts and supporting tabs", async () => {
   const input = revenueExportFixture(), original = structuredClone(input), { workbook, result } = await exported(input);
   expect(input).toEqual(original); expect(result.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.xlsx");
-  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Funding Statement", "With Contingency", "Contingency Entries", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Funding Statement", "With Contingency", "Contingency Entries", "Prior-Year Funds", "Other Current-Year Revenue", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Campaign Funding Obligation", "Allocations", "Sources and Notes"]);
   const sheet = workbook.getWorksheet("Summary");
   expect(sheet.getCell("B2").value).toBe("Revenue for P+L and Campaign Goals");
   expect(sheet.getCell("D13").value).toEqual({ formula: "SUM(D8:D9,D12)", result: 1100000 });
@@ -134,7 +152,7 @@ it("exports per-installment goal splits and includes expected savings in bar sub
   expect(pledged.getCell("K7").value).toBe("Approved split");
   const allocations = workbook.getWorksheet("Allocations");
   const rows = []; allocations.eachRow(row => rows.push(row.values));
-  expect(rows.some(row => row[3] === "Salary: counted + pledged + expected savings" && row[4] === 560000)).toBe(true);
+  expect(rows.some(row => row[3] === "Campaign funding: counted + pledged + expected savings" && row[4] === 560000)).toBe(true);
 });
 it.each([false, true])("reconciles every Funding Statement line and formula with the screen and PDF (missing opportunity: %s)", async missing => {
   const input = revenueExportFixture();

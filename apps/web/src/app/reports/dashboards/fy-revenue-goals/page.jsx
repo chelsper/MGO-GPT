@@ -163,7 +163,7 @@ export default function FYRevenueGoalsPage() {
   const formula = mode === "remaining" ? "Eligible gifts received minus 10% (90% remaining)" : "Eligible gifts received multiplied by 10% (amount set aside)";
   return <main className={styles.page} onClick={followSection}><div className={styles.content}>
     <SharedReportHeader compact activeReportKey={FY_REVENUE_KEY} reportSection="dashboards"
-      title={FY_REVENUE_TITLE} description="See what is counted, pledged, and projected toward the unrestricted revenue and salary goals."
+      title={FY_REVENUE_TITLE} description="See what is counted, pledged, and projected toward the unrestricted revenue and campaign funding goals."
       dashboardSwitchDisabled={busy || allBusy || savedSync.busy} action={data?.canManage && <button disabled={busy || allBusy || savedSync.busy} aria-expanded={editing && view === "funding"} aria-controls="revenue-source" onClick={() => { setSetup(view === "funding" ? !editing : true); navigate("revenue-source"); }}>Manage source</button>} />
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved totals</button></div>}
     {!data ? <p role="status">{error ? "Dashboard unavailable." : "Loading saved totals..."}</p> : <>
@@ -208,7 +208,7 @@ export default function FYRevenueGoalsPage() {
       <div hidden={view === "overview"}>
       <h2 id={managing ? "revenue-manage" : "revenue-funding"} className={styles.viewHeading}>{managing ? "Manage Entries" : "Funding Details"}</h2>
       <p className={styles.help}>{managing
-        ? "Add or update prior-year funds, savings, and contingency funding; adjust pledges and review opportunity forecasts and change history."
+        ? "Add or update Finance-approved funding, savings, and contingency funding; adjust pledges and review opportunity forecasts and change history."
         : "See what makes up each goal, including received funding and projected amounts."}
         {!managing && data.canManage && <> To make changes, open <a href="#revenue-manage">Manage Entries</a>.</>}</p>
       <fieldset className={styles.refreshLock} disabled={allBusy || savedSync.busy}>
@@ -223,7 +223,7 @@ export default function FYRevenueGoalsPage() {
           <strong className={styles.amount}>{revenueMoney(snapshot?.projectedCents)}</strong><p>{formula}.</p></article>
       </section>
       <p className={styles.basis}>Gift eligibility and the fiscal period follow query 31074. This is a reporting calculation only; no gift amounts or other NXT records are changed.
-        {data.goal?.salaryGoal?.includeReinvestment && " The 10% set-aside counts toward the salary goal, not the unrestricted goal. Choosing the 90% display below does not change that allocation."}</p>
+        {data.goal?.salaryGoal?.includeReinvestment && " The 10% set-aside counts toward the campaign funding goal, not the unrestricted goal. Choosing the 90% display below does not change that allocation."}</p>
       {snapshot && <details className={styles.details}><summary>How these totals are calculated</summary>
         <p>Source: {data.source.queryName} (31074). Each gift system record ID is counted once, using its mapped whole-gift amount.</p>
         <p>{snapshot.rawRows.toLocaleString()} query rows checked; {snapshot.duplicateRows.toLocaleString()} repeated gift rows counted only once. Conflicting gift amounts stop the refresh rather than publishing an unreliable total.</p>

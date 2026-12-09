@@ -6,9 +6,11 @@ import styles from "./revenue.module.css";
 const amount = cents => Number.isSafeInteger(cents) ? revenueMoney(cents) : "Awaiting source";
 
 function Group({ title, rows, children }) {
+  const visible = rows.filter(row => row.cents !== 0);
+  if (!visible.length && !children) return null;
   return <div className={styles.projectionGroup}>
     <h4>{title}</h4>
-    <dl>{rows.map(({ label, cents, href, note }) => <div key={label}>
+    <dl>{visible.map(({ label, cents, href, note }) => <div key={label}>
       <dt>{href ? <a href={href}>{label}</a> : label}{note && <small>{note}</small>}</dt>
       <dd>{amount(cents)}</dd>
     </div>)}</dl>
@@ -54,8 +56,8 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
   return <Review name="Unrestricted" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={goal.totalCents} projected={expected.totalCents} comparison={comparison}>
     {comparison !== undefined && <>
-      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the salary goal, not this goal. Only excess Impact Fund funding supports unrestricted revenue.</p>}
-      {!expected.samePeriodIncluded && <p className={styles.help}>Both comparison sources and the salary allocation must be ready before the combined projection is shown.</p>}
+      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the campaign funding goal, not this goal. Only excess Impact Fund funding supports unrestricted revenue.</p>}
+      {!expected.samePeriodIncluded && <p className={styles.help}>Both comparison sources and the campaign funding allocation must be ready before the combined projection is shown.</p>}
       <aside id="projection-overlap-review" className={styles.overlapReview} aria-label="Review possible overlap">
         <h4>Review possible overlap</h4>
         <p>Prior-year receipts estimate future giving; they are not a list of new commitments. Excluding pledge payments does not rule out overlap with a manual entry or an opportunity.</p>
@@ -73,6 +75,6 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
 export function SalaryProjectionReview({ config, goal, expected, comparison, ready, counted, projected }) {
   const current = value => ready ? value : null;
   const { countedRows, expectedRows, estimateRows } = salaryProjectionRows(config, goal, expected, ready);
-  return <Review name="Salary" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
+  return <Review name="Campaign funding" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={current(counted)} projected={projected} comparison={comparison} />;
 }

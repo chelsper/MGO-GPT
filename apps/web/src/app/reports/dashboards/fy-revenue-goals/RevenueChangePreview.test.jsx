@@ -15,7 +15,7 @@ it("renders separate saved/proposed values and neutral deltas for both goals, wi
   render(wrap(revenuePreviewFixture(), <RevenueChangePreview change={{kind:"pledge",operation:"allocate",revision:"pledge-one",key:"1:11",amount:"40000"}} />));
   const panel=within(preview());
   expect(panel.getByRole("article",{name:"Unrestricted revenue goal preview"})).toHaveTextContent("$1,070,000.00");
-  expect(panel.getByRole("article",{name:"Salary goal preview"})).toHaveTextContent("$540,000.00");
+  expect(panel.getByRole("article",{name:"Campaign funding goal preview"})).toHaveTextContent("$540,000.00");
   expect(panel.getAllByText(/Preview only/)).toHaveLength(1);
   expect(panel.getAllByText(/Increase of/).length).toBeGreaterThan(0);
   expect(panel.getAllByText(/Decrease of/).length).toBeGreaterThan(0);
@@ -39,9 +39,9 @@ it.each(["cash", "savings", "goals"])("updates the %s editor preview, and cancel
     goals:<GoalSettings config={sources.config} canEdit onChange={onChange}/>};
   render(wrap(sources,panels[kind]));
   fireEvent.click(screen.getByRole("button",{name:{cash:"Add contribution",savings:"Add savings",goals:"Edit annual goals"}[kind]}));
-  if(kind === "cash") fill("Contribution amount","125000");
+  if(kind === "cash") { fill("Contribution amount","125000"); fill("Funding source","other_current_year"); }
   if(kind === "savings") { fill("Savings type","operating");fill("Savings amount","125000");fill("Savings status","expected"); }
-  if(kind === "goals") fill("Salary annual goal","300000");
+  if(kind === "goals") fill("Campaign funding annual goal","300000");
   expect(within(preview()).getAllByRole("article")).toHaveLength(2);
   expect(within(preview()).getAllByText(/Increase of|Decrease of/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button",{name:"Cancel",exact:true}));
@@ -66,7 +66,7 @@ it("keeps a pledge preview on the same revision and blocks paging until the edit
   const view=render(wrap(s,<BudgetPledgePanel goalConfig={s.config}/>));
   await screen.findByText("$300,000.00");fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
   fireEvent.click(screen.getByRole("button",{name:"Split between goals: Fictional Split Donor"}));
-  fill("Amount for salary goal","40000");fill("Reason for this split","Reviewed");
+  fill("Amount for campaign funding goal","40000");fill("Reason for this split","Reviewed");
   expect(preview()).toHaveTextContent("$1,070,000.00");
   expect(screen.getByRole("button",{name:"Search installments"})).toBeDisabled();
   expect(screen.getByRole("button",{name:"Save goal split"})).toBeEnabled();

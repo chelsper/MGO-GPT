@@ -15,22 +15,22 @@ export default function GoalSettings({ config, canEdit, onChange, onBlocked }) {
         body: JSON.stringify({ operation: "save", revision: draft.revision, input: { unrestrictedAmount: draft.unrestrictedAmount,
           salaryAmount: draft.salaryAmount, reason: draft.reason, confirmed: draft.confirmed } }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || "The goals could not be saved.");
-      onChange(data.goal); setDraft(null); setNotice("Goals saved. Progress and salary allocations have been recalculated. NXT is unchanged.");
+      onChange(data.goal); setDraft(null); setNotice("Goals saved. Progress and campaign funding allocations have been recalculated. NXT is unchanged.");
     } catch (caught) { setError(caught.message); } finally { setBusy(false); }
   }
   return <section className={styles.cashPanel} aria-label="Annual goal settings"><h2>Annual goals</h2>
-    <p>Unrestricted: {revenueMoney(config.cents)}. Salaries: {revenueMoney(config.salaryGoal.cents)}.</p>
-    <p className={styles.help}>Changing the salary goal also changes how Impact Fund amounts are allocated between the two goals. Received gifts and pledges are not edited.</p>
+    <p>Unrestricted: {revenueMoney(config.cents)}. Campaign funding: {revenueMoney(config.salaryGoal.cents)}.</p>
+    <p className={styles.help}>Changing the campaign funding goal also changes how Impact Fund amounts are allocated between the two goals. Received gifts and pledges are not edited.</p>
     {!draft && <button onClick={() => { setError(""); setNotice(""); setDraft({ revision: config.manual.revision,
       unrestrictedAmount: (config.cents / 100).toFixed(2), salaryAmount: (config.salaryGoal.cents / 100).toFixed(2), reason: "", confirmed: false }); }}>Edit annual goals</button>}
     {error && <p role="alert">{error} Your entered values are retained. Reload the dashboard if the saved goals changed.</p>}
     {notice && <p role="status">{notice}</p>}
     {draft && <form onSubmit={save}><fieldset disabled={busy}><legend>Edit {config.label} goals</legend>
-      <div className={styles.formGrid}>{[["unrestrictedAmount", "Unrestricted annual goal"], ["salaryAmount", "Salary annual goal"]].map(([key, label]) =>
+      <div className={styles.formGrid}>{[["unrestrictedAmount", "Unrestricted annual goal"], ["salaryAmount", "Campaign funding annual goal"]].map(([key, label]) =>
         <label key={key}>{label}<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={draft[key]}
           onChange={event => setDraft({ ...draft, [key]: event.target.value, confirmed: false })} /></label>)}</div>
       <label>Reason for change<input required maxLength={500} value={draft.reason} onChange={event => setDraft({ ...draft, reason: event.target.value, confirmed: false })} /></label>
-      <label><input type="checkbox" checked={draft.confirmed} onChange={event => setDraft({ ...draft, confirmed: event.target.checked })} />I confirm these goals and the resulting salary allocation.</label>
+      <label><input type="checkbox" checked={draft.confirmed} onChange={event => setDraft({ ...draft, confirmed: event.target.checked })} />I confirm these goals and the resulting campaign funding allocation.</label>
       <RevenueChangePreview change={{ kind: "goals", revision: draft.revision, draft }}
         unavailable={error ? "Reload the dashboard before relying on this preview; the save could not be confirmed." : null} />
       <button disabled={!draft.confirmed || !draft.reason.trim()}>{busy ? "Saving..." : "Save annual goals"}</button>

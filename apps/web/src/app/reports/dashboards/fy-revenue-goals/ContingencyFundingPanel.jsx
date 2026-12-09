@@ -77,7 +77,7 @@ export default function ContingencyFundingPanel({ contingency, loadError, canMan
     <header className={styles.cashHeader}><div><p className={styles.eyebrow}>FALLBACK FUNDING{available && ` / ${contingency.period.label}`}</p>
       <h2 id="contingency-heading">Contingency Funding</h2><p className={styles.help}>{CONTINGENCY_NOTE}</p>
     </div>{canEdit && <button className={styles.primary} disabled={busy || Boolean(draft) || needsReload} onClick={() => begin(null)}>Add contingency funding</button>}</header>
-    <p className={styles.help}>Use the optional With contingency funding view in the Overview to compare both goals. Each entry supports only its selected goal; salary contingency does not automatically release Impact Fund cash to revenue.</p>
+    <p className={styles.help}>Use the optional With contingency funding view in the Overview to compare both goals. Each entry supports only its selected goal; campaign contingency does not automatically release Impact Fund cash to revenue.</p>
     {(error || loadError || !available || (draft && contingency.revision !== revision)) && <div className={styles.error} role="alert">{error || loadError || (available ? "Saved contingency funding changed while your form was open. Reload and review your draft." : "Contingency funding is unavailable, not zero. The main totals are unaffected.")}
       <button disabled={busy} onClick={() => submit(true)}>Reload saved contingency</button></div>}
     {notice && <p role="status">{notice}</p>}

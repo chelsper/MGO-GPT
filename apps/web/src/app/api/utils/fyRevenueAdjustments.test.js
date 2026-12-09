@@ -21,6 +21,23 @@ it("parses cents exactly, including zero, without accepting exponent, negative o
   expect(adjustmentAmount("125.01")).toBe(12501); expect(adjustmentAmount("0")).toBe(0); expect(adjustmentAmount("1.2")).toBe(120);
   for (const value of [1, "-1", "1e3", "1.001", "", "Infinity", "0x10", "99999999999999", "$1,000"]) expect(() => adjustmentAmount(value)).toThrow();
 });
+it("reclassifies an entry by funding source without changing its amount, scenario amounts, status, or history", async () => {
+  const entry = { key: "fictional-endowment", label: "Fictional Endowment Revenue", cents: 12501, conservativeCents: 10000, highEndCents: 20000,
+    status: "received", receivedDate: "2026-10-18", origin: "manual", archived: false };
+  const f = fixture({ revision: "one", period: period.startsOn, entries: [entry] });
+  const initial = manualGoalConfig(f.state());
+  expect(initial.fixedContributions[0].fundingSource).toBe("prior_year");
+  const result = await saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, key: entry.key, label: entry.label, fundingSource: "other_current_year" } });
+  expect(result.fixedContributions[0]).toMatchObject({ cents: entry.cents, conservativeCents: entry.conservativeCents, highEndCents: entry.highEndCents,
+    status: "received", fundingSource: "other_current_year" });
+  expect(result.manual.history[0]).toMatchObject({ operation: "save", before: entry, after: { fundingSource: "other_current_year" } });
+  const restored = manualGoalConfig(f.state()); expect(restored).toEqual(result);
+  expect(restored.manual.entries[0].receivedDate).toBe(entry.receivedDate);
+});
+it.each(["", "gift", "constructor", null])("rejects an invalid funding source %j without writing", async fundingSource => {
+  const f = fixture(); await expect(saveManualGoalEntry({ ...f, operation: "save", input: { ...cashInput, fundingSource } })).rejects.toThrow("Choose Prior-Year");
+  expect(f.db).toHaveBeenCalledTimes(1);
+});
 it("preserves the three original cash entries and adds a new receipt exactly once", async () => {
   const f = fixture(); const initial = manualGoalConfig(f.state());
   expect(initial.fixedContributions.reduce((sum, item) => sum + item.cents, 0)).toBe(303000000); expect(f.db).not.toHaveBeenCalled();

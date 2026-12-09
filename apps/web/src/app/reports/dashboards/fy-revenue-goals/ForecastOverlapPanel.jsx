@@ -61,7 +61,7 @@ export default function ForecastOverlapPanel({ config, comparison, opportunityFo
       <div><dt>Net historical cash estimate</dt><dd><strong>{revenueMoney(overlap.netCents)}</strong></dd></div>
     </dl></div>
     {!overlap.ready && <p role="status">{overlap.error}</p>}
-    <p className={styles.help}>Review the underlying gift before choosing its date and fund; the app does not infer a match from donor names. The adjustment expires when that historical date leaves the remaining-year window. It applies before salary allocation and replaces that historical portion in all scenarios, including when an opportunity's Conservative amount is zero. Gift-tax estimates and manual contributions are not adjusted here.</p>
+    <p className={styles.help}>Review the underlying gift before choosing its date and fund; the app does not infer a match from donor names. The adjustment expires when that historical date leaves the remaining-year window. It applies before campaign funding allocation and replaces that historical portion in all scenarios, including when an opportunity's Conservative amount is zero. Gift-tax estimates and manual contributions are not adjusted here.</p>
     {notice && <p role="status">{notice}</p>}
     {overlap.rows.filter(row => !row.archived).map(row => <article className={styles.projectionGroup} key={row.key}>
       <h3>{row.label}</h3><p>{installmentDateLabel(row.date)} / {row.fundName}</p>

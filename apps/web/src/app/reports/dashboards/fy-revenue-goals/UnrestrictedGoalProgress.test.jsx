@@ -12,7 +12,7 @@ it("shows named, patterned source segments with visible amounts and accessible d
   vi.stubGlobal("fetch", vi.fn());
   render(<UnrestrictedGoalProgress config={config} goal={goal} />);
   expect(bar()).toHaveAttribute("aria-valuenow", "60");
-  expect(bar()).toHaveAttribute("aria-valuetext", "60% of goal; $60.00 counted toward $100.00. This-Year Cash: $30.00; Prior-Year Funds: $20.00; Operating Savings: $10.00; Remaining: $40.00. Prior-year funds are not new gifts received this year. Operating savings are costs avoided, not cash.");
+  expect(bar()).toHaveAttribute("aria-valuetext", "60% of goal; $60.00 counted toward $100.00. This-Year Cash Received: $30.00; Prior-Year Funds: $20.00; Operating Savings: $10.00; Remaining: $40.00. Prior-year funds are not new gifts received this year. Operating savings are costs avoided, not cash.");
   expect([...bar().children].map(item => [item.dataset.status, item.style.width])).toEqual([
     ["cash", "30%"], ["priorYear", "20%"], ["savings", "10%"], ["remaining", "40%"],
   ]);
@@ -22,7 +22,7 @@ it("shows named, patterned source segments with visible amounts and accessible d
     expect([...item.children].map(child => child.tagName)).toEqual(["DT", "DD"]);
     expect(item.querySelector("dd small")).not.toBeNull();
   }
-  expect(screen.getByText(/unused funds approved by Finance/)).toBeVisible();
+  expect(screen.getByText(/unused funding from earlier years/)).toBeVisible();
   expect(screen.queryByText("Received")).not.toBeInTheDocument();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -33,10 +33,10 @@ it("does not move prior-year funds into this-year cash when receipt status chang
   expect(bar().outerHTML).toBe(before);
   expect(screen.getByText("$20.00")).toBeVisible();
 });
-it("keeps all four legend categories visible even when savings are zero", () => {
+it("hides zero categories while preserving the underlying totals", () => {
   render(<UnrestrictedGoalProgress config={config} goal={{ ...goal, operatingSavingsCents: 0, totalCents: 5000, remainingCents: 5000 }} />);
-  expect(screen.getByText("Operating Savings")).toBeVisible();
-  expect(screen.getByText("$0.00")).toBeVisible();
+  expect(screen.queryByText("Operating Savings")).not.toBeInTheDocument();
+  expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
   expect(bar().querySelector('[data-status="savings"]')).toBeNull();
 });
 it("retains the actual surplus and prior-year amounts when the bar fills to its limit", () => {
@@ -44,7 +44,8 @@ it("retains the actual surplus and prior-year amounts when the bar fills to its 
   expect(bar()).toHaveAttribute("aria-valuenow", "100");
   expect(bar()).toHaveAttribute("aria-valuetext", expect.stringContaining("150% of goal"));
   expect(bar().children).toHaveLength(1);
-  for (const amount of ["$120.00", "$20.00", "$0.00"]) expect(screen.getByText(amount)).toBeVisible();
+  for (const amount of ["$120.00", "$20.00"]) expect(screen.getByText(amount)).toBeVisible();
+  expect(screen.queryByText("Remaining")).not.toBeInTheDocument();
   expect(screen.getByText(/bar stops at the annual goal/)).toBeVisible();
 });
 it("shows net progress and exact negative cash even when manual receipts make received cash positive", () => {

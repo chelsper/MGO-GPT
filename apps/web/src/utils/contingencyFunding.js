@@ -3,7 +3,7 @@ import { manualScenarioTotal } from "./manualRevenueContributions";
 import { validOpportunityScenarios } from "./opportunityScenarios";
 import { REVENUE_SCENARIOS } from "./revenueScenarioBreakdown";
 
-export const CONTINGENCY_GOALS = { unrestricted: "Unrestricted revenue", salary: "Salary obligation" };
+export const CONTINGENCY_GOALS = { unrestricted: "Unrestricted revenue", salary: "Campaign funding obligation" };
 export const CONTINGENCY_NOTE = "Fallback funds available only if needed. Not included in Counted, Pledged, or the main year-end projections. Confirm eligibility and approval before use; never enter funds already included elsewhere.";
 const sum = (a, b) => Number.isSafeInteger(a) && Number.isSafeInteger(b) && Number.isSafeInteger(Number(BigInt(a) + BigInt(b))) ? Number(BigInt(a) + BigInt(b)) : null;
 const dollars = value => {

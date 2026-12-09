@@ -1,6 +1,6 @@
 import { projectionCents } from "./fyRevenueGoals";
 import { getStandingsPeriods } from "./standingsPeriods";
-import { manualContributionTotals } from "./manualRevenueContributions";
+import { manualContributionTotals, manualFundingSourceTotals } from "./manualRevenueContributions";
 import { goalSavings } from "./manualRevenueSavings";
 
 export function salaryCashAllocation(config, cashSnapshot, fundNames, reinvestmentSnapshot, savings) {
@@ -61,6 +61,6 @@ export function unrestrictedRevenueGoal(config, reinvestmentSnapshot, cashSnapsh
       percent = totalCents / config.cents * 100;
     }
   }
-  return { activeFiscalYear, fixedTotalCents, manual, receivedCents, reinvestmentCents, unrestrictedReinvestmentCents, budgetCashCents, salary,
+  return { activeFiscalYear, fixedTotalCents, manual, manualSources: manualFundingSourceTotals(config.fixedContributions), receivedCents, reinvestmentCents, unrestrictedReinvestmentCents, budgetCashCents, salary,
     savings: savedSavings, operatingSavingsCents, missing, overflow, totalCents, remainingCents, aboveGoalCents, percent };
 }

@@ -33,7 +33,7 @@ export default function ComparisonPercentageSettings({ config, canEdit, manageme
     <h2>Projection percentages</h2>
     <p>Choose a cautious and a high-end estimate for future giving based on last year. Expected stays at 100%.</p>
     <p className={styles.help}><strong>Saved percentages: </strong>{comparisonPercentageExplanation(config)}</p>
-    <p className={styles.help}>These settings do not change received cash, prior-year funds, unpaid pledge balances, savings entries, or amounts entered for opportunities. Each scenario still follows the salary allocation rules.</p>
+    <p className={styles.help}>These settings do not change received cash, prior-year funds, unpaid pledge balances, savings entries, or amounts entered for opportunities. Each scenario still follows the campaign funding allocation rules.</p>
     {!managementMode && canEdit && <p><a href="#revenue-manage">Manage Entries</a> to change these percentages.</p>}
     {notice && <p role="status">{notice}</p>}
     {allowed && !draft && <button onClick={() => { setError(""); setNotice(""); setRevision(config.manual?.revision ?? null);

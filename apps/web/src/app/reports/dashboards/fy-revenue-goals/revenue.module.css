@@ -237,3 +237,7 @@
   .contingencyComparison .statementTable thead th:last-child { width: 48%; }
   .contingencyPreview { padding: 10px; font-size: 13px; }
 }
+.overviewSources { margin-block: 1.5rem; padding-block: 1rem; border-block: 1px solid #bfd6cb; }
+.overviewSources h3 { margin: 0 0 .75rem; }
+.overviewSources a { text-underline-offset: .2em; }
+.segmentedTrack [data-status="otherCurrentYear"], .progressSwatch[data-status="otherCurrentYear"] { background: #856228; }

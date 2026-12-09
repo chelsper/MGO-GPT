@@ -4,6 +4,20 @@ export const RECEIPT_STATUS_LABELS = Object.freeze({
   unclassified: "Needs review",
 });
 
+export const MANUAL_FUNDING_SOURCES = Object.freeze({
+  prior_year: "Prior-Year Funds Available",
+  other_current_year: "Other Current-Year Revenue",
+});
+export function contributionFundingSource(item) {
+  return item?.fundingSource ?? "prior_year";
+}
+export function manualFundingSourceTotals(entries = [], scenario = "expected") {
+  if (entries.some(item => !Object.hasOwn(MANUAL_FUNDING_SOURCES, contributionFundingSource(item))))
+    return { prior_year: null, other_current_year: null };
+  return Object.fromEntries(Object.keys(MANUAL_FUNDING_SOURCES).map(key => [key,
+    manualScenarioTotal(entries.filter(item => contributionFundingSource(item) === key), scenario)]));
+}
+
 // Older entries were labeled received without an explicit receipt-status choice.
 export function contributionReceiptStatus(item) {
   return item?.status === "received" || item?.status === "expected" ? item.status : "unclassified";

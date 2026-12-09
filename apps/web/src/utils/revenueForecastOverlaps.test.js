@@ -81,7 +81,7 @@ it('allows removing a stale review without requiring source data', () => {
   const f = saved(); const result = editForecastOverlap([f.row], 'archive', { key: f.row.key }, null, null);
   expect(result.archived).toBe(true); expect(f.row.archived).toBe(false);
 });
-it('reduces historical Impact funding before salary allocation, preserving source eligibility', () => {
+it('reduces historical Impact funding before campaign funding allocation, preserving source eligibility', () => {
   const { sources, input } = revenueOverlapFixture();
   sources.config.salaryGoal.cents = 200000000;
   const preview = revenueChangePreview(sources, { kind: 'overlap', operation: 'save', revision: 'cash-one',
@@ -91,14 +91,14 @@ it('reduces historical Impact funding before salary allocation, preserving sourc
   expect(preview.proposed.salary.operatingSupportCents).toBe(preview.current.salary.operatingSupportCents + 4000000);
   expect(preview.proposed.unrestricted.projectedCents).toBe(preview.current.unrestricted.projectedCents);
 });
-it('shows the salary obligation without changing totals and leaves unknown funding unknown', () => {
+it('shows the campaign funding obligation without changing totals and leaves unknown funding unknown', () => {
   const { sources: s } = revenueOverlapFixture();
   const goal = unrestrictedRevenueGoal(s.config, s.reinvestmentSnapshot, s.cashSnapshot, s.now, s.cashFundNames, s.savings);
   const expected = projectedRevenueGoal(s.config, goal, s.pledgeData.snapshot, s.opportunityForecast, s.comparison);
   const rows = salaryObligationRows(s.config, goal, expected);
   expect(rows.find(row => row.label === 'Still to cover with current funding').cents).toBe(35000000);
   expect(rows.at(-1).cents).toBe(0);
-  expect(rows.some(row => row.label === 'Gift re-investment allocated to salaries' && row.cents === 10000000)).toBe(true);
+  expect(rows.some(row => row.label === 'Gift re-investment allocated to campaign funding' && row.cents === 10000000)).toBe(true);
   expect(salaryObligationRows(s.config, goal, { ...expected, salaryExpectedCents: null }).at(-1).cents).toBeNull();
 });
 it.each([false, {}, [null], [{ key: 'bad' }]])('rejects malformed saved state %j', entries => {
