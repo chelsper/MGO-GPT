@@ -1,15 +1,16 @@
-import { EXISTING_CASH_LABEL } from "./fyRevenueGoals";
+import { unrestrictedCountedSources, UNRESTRICTED_PROGRESS_LABELS } from "./unrestrictedGoalProgress";
 
 // The screen and PDF share these allocations; neither recalculates source amounts.
 export function unrestrictedProjectionRows(config, goal, expected) {
   const current = value => goal.activeFiscalYear ? value : null;
   return {
-    countedRows: [
-      { label: "Received cash", cents: goal.receivedCents, note: `Includes manual entries marked Received${goal.salary ? "; after salary allocation" : ""}.` },
-      { label: `${EXISTING_CASH_LABEL}: expected`, cents: current(goal.manual.expectedCents), href: "#manual-cash-heading", note: "Already in the headline; not added again below." },
-      ...(goal.manual.unclassifiedCount > 0 ? [{ label: "Manual cash: status needs review", cents: current(goal.manual.unclassifiedCents), href: "#manual-cash-heading", note: "Counted, but not confirmed as received or expected." }] : []),
-      { label: "Realized operating savings", cents: current(goal.operatingSavingsCents), href: "#manual-savings" },
-    ],
+    countedRows: unrestrictedCountedSources(goal).map(({ key, cents }) => ({ label: UNRESTRICTED_PROGRESS_LABELS[key], cents,
+      ...{
+        cash: { note: `Budget-relieving cash and any gift re-investment counted here${goal.salary ? ", after salary allocation" : ""}. Excludes prior-year funds.` },
+        priorYear: { href: "#manual-cash-heading", note: "Unused prior-year funds approved by Finance. All active entries count here once, regardless of receipt status; not new gifts this year." },
+        savings: { href: "#manual-savings", note: "Realized costs avoided, not cash received." },
+      }[key],
+    })),
     expectedRows: [
       { label: "Pledge installments due", cents: current(expected.expectedCents), href: "#budget-pledge-heading", note: `After ${goal.salary ? "salary allocation and " : ""}saved installment adjustments.` },
       { label: "Opportunity forecasts", cents: current(expected.opportunityExpectedCents), href: "#opportunity-installments-heading" },
