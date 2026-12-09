@@ -51,7 +51,7 @@ it("reconciles every displayed component to the existing headline and projection
   expect(value(salary, "Pledge installments allocated to campaign funding")).toBe("$200,000.00");
   expect(value(salary, "Expected salary savings")).toBe("$20,000.00");
   expect(value(salary, "Estimates allocated to campaign funding")).toBe("$130,000.00");
-  for (const name of ["Unrestricted", "Salary"]) {
+  for (const name of ["Unrestricted", "Campaign funding"]) {
     const region = screen.getByRole("region", { name: `${name} projection review` });
     const card = within(region.closest("details").parentElement);
     const groups = region.querySelectorAll("dl");

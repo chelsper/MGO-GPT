@@ -517,7 +517,7 @@ try{
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or campaign funding allocation');
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
     const review=`document.querySelector('[aria-label="Unrestricted projection review"]')`;
-    const salaryReview=`document.querySelector('[aria-label="Salary projection review"]')`;
+    const salaryReview=`document.querySelector('[aria-label="Campaign funding projection review"]')`;
     const overlap=`${review}.querySelector('[aria-label="Review possible overlap"]')`;
     const reviewReads=await evaluate('window.fixture.requests.length');
     await clickNode(`${unrestricted}.querySelector('summary')`);
