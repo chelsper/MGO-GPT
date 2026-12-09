@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { expect, it, vi } from "vitest";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { revenueGoalExport } from "./revenueGoalExport";
 import { renderRevenueGoalPdf } from "./revenueGoalPdf";
@@ -39,6 +39,11 @@ it("creates readable letter-size pages with exact totals, all sections and bound
   expect(obligation).toContain("May need operating-budget support at year end");
   const overlaps = pages.find(page => page.includes("Historical cash overlap adjustments"));
   expect(overlaps).toContain("Net historical cash estimate");
+  for (const goal of ["Unrestricted revenue goal", "Salary funding obligation"]) {
+    const statement = pages.find(page => page.includes(`${goal}: funding statement`));
+    expect(statement).toContain(`${goal}: year-end outlook`);
+    expect(statement).toContain("Projected year-end total");
+  }
 });
 it("prints missing amounts as awaiting source instead of fabricated zero values", async () => {
   const input = revenueExportFixture(); input.cashData = null;
@@ -51,8 +56,8 @@ it("prints custom percentages and matching scenario totals within page margins",
   input.data.goal.comparisonPercentages = { rates: { tax: { conservativeBps: 5000, highEndBps: 12000 }, cash: { conservativeBps: 6000, highEndBps: 15000 } } };
   const report = revenueGoalExport(input, exportTime), pages = await inspect(report), text = pages.join(' ');
   for (const label of ['$1,030,000.00', '$1,450,000.00', '$130,000.00', '50% / 100% / 120%', '60% / 100% / 150%']) expect(text).toContain(label);
-  const salary = report.blocks.find(block => block.title === 'Salary funding: counted, pledged, projected');
-  expect(salary.rows.filter(row => row.label.startsWith('Conservative')).reduce((sum, row) => sum + row.cents, 0)).toBe(83000000);
+  const salary = report.blocks.find(block => block.title === 'Salary year-end scenarios');
+  expect(salary.rows.map(row => row.cents)).toEqual([83000000, 85000000, 85000000]);
   expect(pages.length).toBeLessThanOrEqual(8);
 });
 it("paginates long manual lists and unbroken labels without dropping or clipping rows", async () => {
@@ -66,4 +71,19 @@ it("fails visibly rather than silently corrupting an unsupported label", async (
   const report = revenueGoalExport(revenueExportFixture(), exportTime);
   report.blocks[0].rows[0].label = "\u4e2d";
   await expect(renderRevenueGoalPdf(report)).rejects.toThrow();
+});
+it("keeps the double rule below a total clear of the following row", async () => {
+  const text = vi.spyOn(PDFPage.prototype, "drawText"), lines = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    await renderRevenueGoalPdf({ title: "Revenue for P+L and Campaign Goals", period: "FY27", generatedAt: exportTime,
+      blocks: [{ title: "Year-end outlook", notes: [], rows: [
+        { label: "Projected year-end total", kind: "total", emphasis: true, cents: 10000 },
+        { label: "Annual revenue goal", cents: 12000 },
+      ] }] });
+    const totalY = text.mock.calls.find(([label]) => label === "Projected year-end total")[1].y;
+    const nextY = text.mock.calls.find(([label]) => label === "Annual revenue goal")[1].y;
+    const rules = lines.mock.calls.map(([line]) => line.start.y).filter(y => y < totalY && y > nextY);
+    expect(rules).toHaveLength(2);
+    expect(Math.min(...rules) - nextY).toBeGreaterThan(10);
+  } finally { text.mockRestore(); lines.mockRestore(); }
 });

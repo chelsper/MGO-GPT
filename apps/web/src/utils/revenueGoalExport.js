@@ -5,7 +5,8 @@ import { samePeriodEstimates } from "./fySamePeriod";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
-import { salaryGoalDisplay, salaryObligationRows, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
+import { salaryGoalDisplay, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
+import { revenueFundingStatement, FUNDING_SECTIONS } from "./revenueFundingStatement";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 import { comparisonPercentages, percentageLabel } from "./comparisonPercentages";
 
@@ -60,30 +61,20 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
   ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Opportunities and prior-year funds use their own scenario amounts, without another percentage applied. Blank optional amounts use Expected."]);
-  for (const group of revenueScenarioBreakdown(config, goal, expected)) {
-    add(`${group.label}: counted, pledged, projected`, ["conservative", "expected", "highEnd"].flatMap(key => {
-      const scenario = group.scenarios[key], label = { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key];
-      return ["counted", "pledged", "projected"].map(category => ({ label: `${label} / ${category}`, cents: scenario[category] }));
-    }));
-  }
+  const salaryScenarios = revenueScenarioBreakdown(config, goal, expected).find(group => group.key === "salary");
+  if (salaryScenarios) add("Salary year-end scenarios", ["conservative", "expected", "highEnd"].map(key => ({
+    label: { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key], cents: salaryScenarios.scenarios[key].total,
+  })), ["Alternative totals for the same salary obligation. Detailed scenario line items are available in the Excel Funding Statement tab."]);
 
-  function bridge(title, rows, counted, projected, remaining, above) {
-    add(title, [], ["Already counted + specific expected funding + available prior-year estimates."], true);
-    add("1. Already counted", [...rows.countedRows, { label: "Starting total", cents: counted, emphasis: true }]);
-    add("2. Specific expected funding", rows.expectedRows);
-    if (comparison !== undefined) add("3. Prior-year estimates", rows.estimateRows);
-    add("Year-end outlook", [
-      { label: "Projected total", cents: projected, emphasis: true },
-      { label: "Remaining after projection", cents: remaining },
-      ...(above > 0 ? [{ label: "Projected above goal", cents: above }] : []),
-    ], ["Expected funding and estimates are not received cash. Only saved, reviewed historical overlaps are deducted; other possible overlaps with manual entries or opportunities still need review."]);
+  for (const group of revenueFundingStatement(config, goal, expected)) {
+    add(`${group.label}: funding statement`, [], ["Expected working estimate. Counted + pledged + projected = year-end total. Subtotals are not additional funding."], true);
+    for (const section of [...FUNDING_SECTIONS, { key: "outlook", label: "Year-end outlook" }]) {
+      add(section.key === "outlook" ? `${group.label}: year-end outlook` : section.label, group.rows.filter(row => row.section === section.key).map(row => ({
+        label: row.label, cents: row.values.expected, kind: row.kind,
+        emphasis: row.kind === "subtotal" || row.kind === "total",
+      })), section.key === "pledged" ? [section.note] : []);
+    }
   }
-  bridge("Unrestricted funding breakdown", unrestrictedProjectionRows(config, goal, expected), goal.totalCents,
-    expected.totalCents, expected.remainingCents, expected.aboveGoalCents);
-  if (goal.salary) bridge("Salary funding breakdown", salaryProjectionRows(config, goal, expected, salary.ready),
-    salary.ready ? salary.counted : null, salary.projected,
-    salary.projected === null ? null : Math.max(0, goal.salary.targetCents - salary.projected),
-    salary.projected === null ? null : Math.max(0, salary.projected - goal.salary.targetCents));
 
   add("Funding detail", [], ["The source amounts below explain the totals. They are not additional amounts to add again."], true);
   add("Historical cash overlap adjustments", [

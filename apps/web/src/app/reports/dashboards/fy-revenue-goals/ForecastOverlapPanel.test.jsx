@@ -66,3 +66,25 @@ it('allows archive recovery with missing source data but hides editing from view
   f.view.rerender(f.wrap({ ...f.props, canEdit: false }));
   expect(screen.queryByRole('button', { name: 'Confirm removal' })).toBeNull(); expect(fetch).not.toHaveBeenCalled();
 });
+it('explains a blank reason and a cleared confirmation beside Save, including the screenshot path', async () => {
+  const f = fixture(); complete(f.input);
+  fireEvent.change(screen.getByLabelText('Reason for this change'), { target: { value: '   ' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  const save = screen.getByRole('button', { name: 'Save reviewed overlap' });
+  expect(save).toBeDisabled(); expect(save).toHaveAccessibleDescription('Add a reason for this change to enable saving.');
+  fireEvent.submit(save.closest('form')); expect(fetch).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Reason for this change'), { target: { value: f.input.reason } });
+  expect(screen.getByRole('checkbox')).not.toBeChecked(); expect(save).toBeDisabled();
+  expect(save).toHaveAccessibleDescription('Check the confirmation box after your final edit to enable saving.');
+  fireEvent.click(screen.getByRole('checkbox')); expect(save).toBeEnabled();
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ goal: f.props.config }) });
+  fireEvent.click(save); await waitFor(() => expect(f.props.onChange).toHaveBeenCalledOnce());
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it('explains invalid amounts next to Save rather than silently disabling it', () => {
+  const f = fixture(); complete(f.input);
+  fireEvent.change(screen.getByLabelText('Overlap amount ($)'), { target: { value: '999999999' } });
+  const save = screen.getByRole('button', { name: 'Save reviewed overlap' });
+  expect(save).toBeDisabled(); expect(save).toHaveAccessibleDescription('The overlap must be positive and no greater than either selected amount.');
+  expect(fetch).not.toHaveBeenCalled();
+});

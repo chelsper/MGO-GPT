@@ -283,6 +283,8 @@ export const workflowGroups = {
   "src/app/reports/dashboards/fy-revenue-goals/ComparisonPercentageSettings.test.jsx",
     "src/utils/revenueGoalExport.test.js",
     "src/utils/revenueScenarioBreakdown.test.js",
+    "src/utils/revenueFundingStatement.test.js",
+    "src/app/reports/dashboards/fy-revenue-goals/RevenueScenarios.test.jsx",
     "src/app/api/utils/revenueGoalWorkbook.test.js",
     "src/app/api/reports/fy-revenue-goals/export/route.test.js",
     "src/app/api/reports/fy-revenue-goals/targets/route.test.js",
