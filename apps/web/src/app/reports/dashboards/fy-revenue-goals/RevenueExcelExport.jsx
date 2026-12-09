@@ -29,6 +29,6 @@ export default function RevenueExcelExport({ disabled }) {
   }
   return <section className={styles.pdfExport} aria-label="Export revenue Excel workbook"><div>
     <button disabled={disabled || busy} onClick={download}>{busy ? "Preparing Excel..." : "Download Excel"}</button>
-    <p className={styles.help}>Summary by Counted, Pledged, and Projected, with three scenarios and supporting detail tabs. Uses saved data, not unsaved edits; nothing changes in NXT.</p>
+    <p className={styles.help}>Summary by Counted, Pledged, and Projected, with three scenarios, supporting details, and separate contingency tabs. Uses saved data, not unsaved edits; nothing changes in NXT.</p>
   </div>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}</section>;
 }

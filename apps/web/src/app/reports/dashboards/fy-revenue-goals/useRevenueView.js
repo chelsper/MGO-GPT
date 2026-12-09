@@ -8,6 +8,7 @@ const sections = {
   "budget-pledge-heading": "funding", "opportunity-installments-heading": "funding",
   "same-period-heading": "funding",
   "manual-cash-heading": "funding", "manual-savings": "funding", "manual-savings-heading": "funding",
+  "contingency-funding": "funding", "contingency-heading": "funding",
   "revenue-manage": "manage",
   "revenue-attention-heading": "overview", "projection-overlap-review": "overview",
   "revenue-changes-heading": "overview", "revenue-monthly-heading": "overview",

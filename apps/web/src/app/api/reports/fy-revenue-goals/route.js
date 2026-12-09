@@ -3,6 +3,7 @@ import { inspectRevenueQuery, publicRevenueState, readRevenueState, refreshReven
 import { requireRevenueContext as context, revenueHeaders as headers, revenueFailure as failure, readRevenueCommand } from "@/app/api/utils/fyRevenueContext";
 import { readManualGoalConfig } from "@/app/api/utils/fyRevenueAdjustments";
 import { readDashboardSavings } from "@/app/api/utils/fyRevenueSavings";
+import { readDashboardContingency } from "@/app/api/utils/fyRevenueContingency";
 import { readSamePeriodStates } from "@/app/api/utils/fySamePeriod";
 import { isAdminRole } from "@/utils/workspaceRoles";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const { user, canManage, title } = await context();
-    return Response.json({ ...publicRevenueState(await readRevenueState()), canManage, canEditGoals: isAdminRole(user?.role), title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings() }, { headers });
+    return Response.json({ ...publicRevenueState(await readRevenueState()), canManage, canEditGoals: isAdminRole(user?.role), title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings(), ...await readDashboardContingency() }, { headers });
   } catch (error) { return failure(error); }
 }
 
@@ -26,6 +27,6 @@ export async function POST(request) {
     }
     const input = validateRevenueSource(body.input);
     const state = await refreshRevenue({ input, revision: body.revision, user, transport: await revenueTransport(origin) });
-    return Response.json({ ...publicRevenueState(state), canManage, canEditGoals: isAdminRole(user?.role), title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings() }, { headers });
+    return Response.json({ ...publicRevenueState(state), canManage, canEditGoals: isAdminRole(user?.role), title, goal: await readManualGoalConfig(), samePeriod: await readSamePeriodStates(), ...await readDashboardSavings(), ...await readDashboardContingency() }, { headers });
   } catch (error) { return failure(error); }
 }

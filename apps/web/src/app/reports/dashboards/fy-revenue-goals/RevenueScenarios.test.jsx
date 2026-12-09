@@ -6,6 +6,7 @@ import { revenueExportFixture, exportTime } from "../../../../../test/fixtures/r
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
 import { samePeriodEstimates } from "@/utils/fySamePeriod";
+import { contingencyFixture } from "../../../../../test/fixtures/contingency.mjs";
 
 const props = (input = revenueExportFixture()) => {
   const config = input.data.goal;
@@ -14,6 +15,17 @@ const props = (input = revenueExportFixture()) => {
 };
 const statement = () => screen.getByRole("article", { name: "Unrestricted revenue goal statement" });
 const row = key => statement().querySelector(`[data-statement-row="${key}"] td`);
+it("keeps fallback funding opt-in and separate from all main totals across scenarios", () => {
+  render(<RevenueScenarios {...props()} contingency={contingencyFixture()} />);
+  const fallback = screen.getByRole("region", { name: "Contingency funding comparison" });
+  expect(screen.getByLabelText("With contingency funding")).not.toBeChecked();
+  expect(within(fallback).queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("With contingency funding"));
+  expect(within(fallback).getByText("$1,231,000.00")).toBeVisible(); expect(row("total")).toHaveTextContent("$1,230,000.00");
+  fireEvent.change(screen.getByLabelText("Statement scenario"), { target: { value: "conservative" } });
+  expect(within(fallback).getByText("$1,100,500.00")).toBeVisible(); expect(row("total")).toHaveTextContent("$1,100,000.00");
+  fireEvent.click(screen.getByLabelText("With contingency funding")); expect(within(fallback).queryByRole("table")).not.toBeInTheDocument();
+});
 it("defaults to Expected, labels funding categories and shows a reconciled statement", () => {
   render(<RevenueScenarios {...props()} />);
   expect(screen.getByLabelText("Statement scenario")).toHaveValue("expected");

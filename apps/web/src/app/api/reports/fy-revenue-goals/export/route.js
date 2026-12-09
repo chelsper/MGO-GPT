@@ -2,6 +2,7 @@ import { requireRevenueContext, revenueHeaders as headers, revenueFailure } from
 import { readRevenueState, publicRevenueState } from "@/app/api/utils/fyRevenueGoals";
 import { readManualGoalConfig } from "@/app/api/utils/fyRevenueAdjustments";
 import { readDashboardSavings } from "@/app/api/utils/fyRevenueSavings";
+import { readDashboardContingency } from "@/app/api/utils/fyRevenueContingency";
 import { readBudgetCashState } from "@/app/api/utils/fyBudgetCash";
 import { readBudgetPledgeState, publicBudgetPledgeState } from "@/app/api/utils/fyBudgetPledges";
 import { readOpportunityInstallments } from "@/app/api/utils/opportunityInstallments";
@@ -13,7 +14,7 @@ export const maxDuration = 60;
 export async function GET() {
   try {
     await requireRevenueContext();
-    const data = { ...publicRevenueState(await readRevenueState()), goal: await readManualGoalConfig(), ...await readDashboardSavings() };
+    const data = { ...publicRevenueState(await readRevenueState()), goal: await readManualGoalConfig(), ...await readDashboardSavings(), ...await readDashboardContingency() };
     const cashData = publicRevenueState(await readBudgetCashState());
     const pledgeData = publicBudgetPledgeState(await readBudgetPledgeState(), { exportAll: true });
     const opportunityForecast = await readOpportunityInstallments();
