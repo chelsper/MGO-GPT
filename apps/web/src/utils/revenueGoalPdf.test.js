@@ -46,6 +46,15 @@ it("prints missing amounts as awaiting source instead of fabricated zero values"
   expect(pages.join(" ")).toContain("Awaiting source");
   expect(pages[0]).toContain("Some totals are awaiting");
 });
+it("prints custom percentages and matching scenario totals within page margins", async () => {
+  const input = revenueExportFixture();
+  input.data.goal.comparisonPercentages = { rates: { tax: { conservativeBps: 5000, highEndBps: 12000 }, cash: { conservativeBps: 6000, highEndBps: 15000 } } };
+  const report = revenueGoalExport(input, exportTime), pages = await inspect(report), text = pages.join(' ');
+  for (const label of ['$1,030,000.00', '$1,450,000.00', '$130,000.00', '50% / 100% / 120%', '60% / 100% / 150%']) expect(text).toContain(label);
+  const salary = report.blocks.find(block => block.title === 'Salary funding: counted, pledged, projected');
+  expect(salary.rows.filter(row => row.label.startsWith('Conservative')).reduce((sum, row) => sum + row.cents, 0)).toBe(83000000);
+  expect(pages.length).toBeLessThanOrEqual(8);
+});
 it("paginates long manual lists and unbroken labels without dropping or clipping rows", async () => {
   const input = revenueExportFixture();
   input.data.goal.fixedContributions = Array.from({ length: 55 }, (_, i) => ({ key: String(i), label: `Fictional-${i}-` + "X".repeat(130), cents: 100000, status: "expected" }));

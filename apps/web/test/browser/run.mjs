@@ -237,6 +237,44 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for (const width of [1280,390,320]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&percentages=1'});
+    await waitFor(`document.body.innerText.includes('$1,230,000.00')`);
+    await clickNode(revenueNav('manage'));
+    first=`document.querySelector('#comparison-percentages-heading')`;
+    await click('Edit projection percentages');
+    const changes={taxConservativePercent:'50',taxHighEndPercent:'120',cashConservativePercent:'60',cashHighEndPercent:'150'};
+    for (const [fieldName,value] of Object.entries(changes)) await field(`input[name="${fieldName}"]`,value);
+    await field('textarea','Fictional forecast review');
+    const preview=`${first}.querySelector('[data-revenue-preview="percentages"]')`;
+    await check(`${preview}.textContent.includes('$1,030,000.00')&&${preview}.textContent.includes('$1,450,000.00')&&${preview}.textContent.includes('$830,000.00')`,'Percentage preview does not reconcile both goals');
+    await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Preview performed a write');
+    await evaluate(`${first}.scrollIntoView({block:'start'})`); await shot('percentage-editor-'+width);
+    await evaluate(`${preview}.scrollIntoView({block:'start'})`); await shot('percentage-preview-'+width);
+    await clickNode(revenueNav('overview'));
+    await check(`${button('Download PDF','document')}.disabled&&${button('Download Excel','document')}.disabled`,'Open percentage edit did not block exports');
+    await clickNode(revenueNav('manage'));
+    await check(`${first}.querySelector('input[name="taxConservativePercent"]').value==='50'`,'Percentage draft lost during navigation');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`); await click('Save projection percentages');
+    await waitFor(`${first}.textContent.includes('Projection percentages saved')`);
+    await clickNode(revenueNav('overview'));
+    await check(`document.querySelector('[aria-label="Funding scenarios"]').innerText.includes('$1,450,000.00')`,'Saved scenarios differ from preview');
+    await clickNode(revenueNav('overview'));
+    await check(`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]').innerText.includes('$1,230,000.00')`,'Percentage save changed Expected');
+    await check(`document.querySelector('[aria-label="FY26-based estimates"]').innerText.includes('150% of Expected')`,'Historical source display did not update');
+    await clickNode(revenueNav('manage')); await click('Edit projection percentages'); await click('Use default percentages');
+    await check(`${first}.querySelector('input[name="taxConservativePercent"]').value==='80'&&!${first}.querySelector('input[type="checkbox"]').checked`,'Default restoration was not draft-only');
+    await click('Cancel');
+    await check(`${first}.textContent.includes('Conservative 50%')`,'Cancel saved defaults');
+    await click('Edit projection percentages'); await click('Use default percentages'); await field('textarea','Restore fictional defaults');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`); await click('Save projection percentages');
+    await waitFor(`${first}.textContent.includes('Projection percentages saved')&&!${first}.querySelector('form')`);
+    await clickNode(revenueNav('overview'));
+    await check(`document.querySelector('[aria-label="Funding scenarios"]').innerText.includes('$1,100,000.00')`,'Default save did not restore original totals');
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').length===2&&window.fixture.requests.filter(r=>r.method==='POST').every(r=>r.url.endsWith('/comparison-percentages'))`,'Unexpected write or source refresh');
+    await finish('projection-percentages-preview-save-cancel-restore-defaults',width);
+  }
+  for (const width of [1280,390,320]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&overlap=1'});
     await waitFor(`document.querySelector('[aria-label="Salary obligation coverage"]')&&document.body.innerText.includes('$1,230,000.00')`);
     await check(`document.querySelector('[aria-label="Salary obligation coverage"]').textContent.includes('operating-budget support')`,'Salary exposure missing');
@@ -333,6 +371,7 @@ try{
   await waitFor(`document.activeElement?.id==='revenue-review-cash-expected'`);
   await check(`!${revenueNav('manage')}&&${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Viewer gained management access');
   await check(`![...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Edit Fictional counted contribution')`,'Viewer has edit control');
+  await check(`document.querySelector('#comparison-percentages-heading').textContent.includes('Conservative 80%')&&!${button('Edit projection percentages','document')}`,'Viewer cannot inspect percentages or gained editing');
   await finish('revenue-attention-read-only-review',320);
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
@@ -814,7 +853,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,114,'Incomplete browser scenario suite');
+  assert.equal(results.length,117,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

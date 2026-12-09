@@ -6,12 +6,14 @@ import {BUDGET_CASH_GROUPS, defaultBudgetFundNames} from '@/utils/fyBudgetCash';
 import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
 import { samePeriodEstimates } from '@/utils/fySamePeriod';
 import { editForecastOverlap } from '@/utils/revenueForecastOverlaps';
+import { comparisonPercentages, parseComparisonPercentages } from '@/utils/comparisonPercentages';
 
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
   const attentionMode = new URLSearchParams(window.location.search).has('attention');
   const allocationMode = new URLSearchParams(window.location.search).has('pledgeAllocation');
   const overlapMode = new URLSearchParams(window.location.search).has('overlap');
+  const percentageMode = new URLSearchParams(window.location.search).has('percentages');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode || attentionMode) {
@@ -102,6 +104,16 @@ export function revenueFixture() {
   }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (percentageMode && url === `${base}/comparison-percentages` && options.method === 'POST') {
+      const command = JSON.parse(options.body), goal = responses[base].goal;
+      if (!responses[base].canEditGoals || command.operation !== 'save' || command.revision !== goal.manual.revision || !command.input.confirmed || !command.input.reason)
+        throw new Error('Unexpected fictional percentage command');
+      const before = { rates: comparisonPercentages(goal) }, rates = parseComparisonPercentages(command.input);
+      const after = { rates, reason: command.input.reason, updatedAt: new Date().toISOString(), updatedBy: 'Fictional Admin' };
+      goal.comparisonPercentages = { ...after, history: [{ before, after, reason: command.input.reason, at: after.updatedAt, by: after.updatedBy }] };
+      goal.manual.revision += '-next';
+      return Response.json({goal});
+    }
     if (overlapMode && url === `${base}/forecast-overlaps` && options.method === 'POST') {
       const command = JSON.parse(options.body), goal = responses[base].goal;
       if (!['save','archive'].includes(command.operation) || command.revision !== goal.manual.revision || !command.input.confirmed)

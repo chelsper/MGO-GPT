@@ -8,6 +8,7 @@ import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { contributionReceiptStatus, manualContributionTotals, manualScenarioTotal } from "@/utils/manualRevenueContributions";
 import { validOpportunityScenarios } from "@/utils/opportunityScenarios";
 import { validateForecastOverlaps } from "@/utils/revenueForecastOverlaps";
+import { comparisonPercentages, DEFAULT_COMPARISON_PERCENTAGES } from "@/utils/comparisonPercentages";
 
 export const MANUAL_GOAL_CACHE_KEY = "report:fy-revenue-goals:manual-cash:v1";
 export const readManualGoalState = (db = sql) => readRevenueState(db, MANUAL_GOAL_CACHE_KEY);
@@ -33,6 +34,10 @@ function entriesFor(state) {
   return state.entries || seedEntries();
 }
 export function manualGoalConfig(state) {
+  const percentages = state.comparisonPercentages;
+  const rates = percentages === undefined ? DEFAULT_COMPARISON_PERCENTAGES : comparisonPercentages({ comparisonPercentages: percentages });
+  if (percentages !== undefined && state.period !== UNRESTRICTED_GOAL_CONFIG.startsOn)
+    throw revenueError("Saved projection percentages belong to another fiscal year.", 409);
   const overlaps = validateForecastOverlaps(state.forecastOverlaps ?? []);
   if (overlaps.length && state.period !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Saved overlap adjustments belong to another fiscal year.", 409);
   const entries = entriesFor(state).map(item => ({ ...item, status: contributionReceiptStatus(item) }));
@@ -47,6 +52,7 @@ export function manualGoalConfig(state) {
     cents: targets?.unrestrictedCents ?? UNRESTRICTED_GOAL_CONFIG.cents,
     salaryGoal: { ...UNRESTRICTED_GOAL_CONFIG.salaryGoal, cents: targets?.salaryCents ?? UNRESTRICTED_GOAL_CONFIG.salaryGoal.cents },
     goalTargets: targets || null,
+    comparisonPercentages: { ...percentages, rates, history: (state.comparisonPercentageHistory || []).slice(-25).reverse(), historyCount: state.comparisonPercentageHistory?.length || 0 },
     overlaps: { entries: overlaps, history: (state.overlapHistory || []).slice(-25).reverse(), historyCount: state.overlapHistory?.length || 0 },
     fixedContributions: active.map(({ key, label, cents, status, conservativeCents, highEndCents }) => ({ key, label, cents, status, conservativeCents, highEndCents })),
     manual: { revision: state.revision, entries, history: (state.history || []).slice(-25).reverse(), historyCount: state.history?.length || 0 } };

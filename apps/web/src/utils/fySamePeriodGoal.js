@@ -2,10 +2,10 @@ import { unrestrictedExpectedGoal } from "./fyBudgetPledges";
 import { opportunityProjectionScenarios } from "./opportunityScenarios";
 import { manualScenarioTotal } from "./manualRevenueContributions";
 import { applyForecastOverlaps } from "./revenueForecastOverlaps";
+import { comparisonForScenario, scaleComparisonCents } from "./comparisonPercentages";
 
 const safe = value => Number.isSafeInteger(Number(value)) ? Number(value) : null;
-export const conservativeComparisonCents = value => Number.isSafeInteger(value)
-  ? Number((BigInt(Math.abs(value)) * 4n + 2n) / 5n) * (value < 0 ? -1 : 1) : null;
+export const conservativeComparisonCents = value => scaleComparisonCents(value, 8000);
 export function projectedRevenueGoal(config, goal, pledges, opportunities, comparison) {
   const overlap = applyForecastOverlaps(config, comparison, opportunities);
   comparison = overlap.comparison;
@@ -21,9 +21,7 @@ export function projectedRevenueGoal(config, goal, pledges, opportunities, compa
     countedScenarios[key] = counted;
     const opportunityAmount = opportunities?.[`${key}TotalCents`] ?? projected.opportunityExpectedCents;
     const scenarioOpportunities = opportunities === undefined ? undefined : { ...opportunities, totalCents: opportunityAmount };
-    const scenarioComparison = key === "conservative" && comparison ? { ...comparison,
-      tax: { ...comparison.tax, cents: conservativeComparisonCents(comparison.tax?.cents) },
-      cash: { ...comparison.cash, cents: conservativeComparisonCents(comparison.cash?.cents), impactCents: conservativeComparisonCents(comparison.cash?.impactCents) } } : comparison;
+    const scenarioComparison = comparisonForScenario(comparison, config, key);
     const next = calculateProjectedRevenueGoal(config, { ...goal, totalCents: counted }, pledges, scenarioOpportunities, scenarioComparison);
     // Invalid or unavailable scenario inputs never silently become a zero forecast.
     scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null } : next;

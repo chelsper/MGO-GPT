@@ -4,14 +4,15 @@ import { defaultBudgetFundNames } from "@/utils/fyBudgetCash";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { SAME_PERIOD_SOURCES, samePeriodWindow, suggestSamePeriodColumns } from "@/utils/fySamePeriod";
 import styles from "./revenue.module.css";
-import { conservativeComparisonCents } from "@/utils/fySamePeriodGoal";
+import { comparisonPercentages, scaleComparisonCents, percentageLabel } from "@/utils/comparisonPercentages";
 
 const initial = kind => ({ queryId: SAME_PERIOD_SOURCES[kind].queryId, queryName: SAME_PERIOD_SOURCES[kind].queryName, columns: { giftId: "", amount: "", giftDate: "", giftType: "", ...(kind === "cash" ? { fundId: "", fundName: "" } : {}) },
   ...(kind === "cash" ? { mode: "gift", fundNames: defaultBudgetFundNames() } : { projection: "set_aside" }), confirmed: false });
 const url = kind => `/api/reports/fy-revenue-goals/same-period/${kind}`;
 
-export function SamePeriodTotals({ comparison }) {
+export function SamePeriodTotals({ comparison, config }) {
   if (!comparison) return null;
+  const rates = comparisonPercentages(config);
   const window = comparison.tax.window;
   return <div>
     <p className={styles.help}>{window.active ? window.empty ? "FY27 ends today; there are no future days left to project."
@@ -20,9 +21,10 @@ export function SamePeriodTotals({ comparison }) {
     <div className={styles.metrics}>{Object.entries(SAME_PERIOD_SOURCES).map(([kind, definition]) => {
       const estimate = comparison[kind];
       return <article key={kind} className={styles.metric}><p className={styles.eyebrow}>FY26-BASED ESTIMATE</p><h3>{definition.label}</h3>
-        <strong className={styles.amount}>{revenueMoney(estimate.cents)}</strong>
+        <p className={styles.help}>Expected (100%)</p><strong className={styles.amount}>{revenueMoney(estimate.cents)}</strong>
         {kind === "cash" && estimate.overlapDeductionCents > 0 && <p className={styles.help}>Net of {revenueMoney(estimate.overlapDeductionCents)} in reviewed overlaps from {revenueMoney(estimate.grossCents)} before adjustments. <a href="#forecast-overlap-heading">Review adjustments</a>.</p>}
-        <p><strong>Conservative: {revenueMoney(conservativeComparisonCents(estimate.cents))}</strong> <span className={styles.help}>80% of Expected</span></p>
+        <p><strong>Conservative: {revenueMoney(scaleComparisonCents(estimate.cents, rates[kind].conservativeBps))}</strong> <span className={styles.help}>{percentageLabel(rates[kind].conservativeBps)} of Expected</span></p>
+        <p><strong>High-end: {revenueMoney(scaleComparisonCents(estimate.cents, rates[kind].highEndBps))}</strong> <span className={styles.help}>{percentageLabel(rates[kind].highEndBps)} of Expected</span></p>
         <p>{kind === "tax" ? estimate.ready ? `10% of ${revenueMoney(estimate.receivedCents)} in eligible prior-year receipts.` : "Calculated as 10% of eligible prior-year receipts." : "Prior-year budget-relieving receipts for the remaining comparison dates."}</p>
         {!estimate.ready && <p role="status">{estimate.reason}</p>}
         {estimate.refreshedAt && <p className={styles.help}>Query {definition.queryId} · Source saved {new Date(estimate.refreshedAt).toLocaleString()}</p>}
@@ -89,11 +91,12 @@ function Source({ kind, state, canManage, disabled, now, onData, onBlocked, onAc
   </section>;
 }
 
-export default function SamePeriodPanel({ states, comparison, canManage, disabled, now, onData, onBlocked, onAccessLost }) {
+export default function SamePeriodPanel({ states, comparison, config, canManage, disabled, now, onData, onBlocked, onAccessLost }) {
   if (states === undefined) return null;
   return <section id="same-period-heading" aria-label="Prior-year-based projections">
     <h2>Remaining FY27: Based on Last Year</h2>
-    <SamePeriodTotals comparison={comparison} />
+    <SamePeriodTotals comparison={comparison} config={config} />
+    <p className={styles.help}><a href="#comparison-percentages-heading">Review projection percentages</a>.</p>
     {Object.keys(SAME_PERIOD_SOURCES).map(kind => <Source key={kind} {...{ kind, canManage, disabled, now, onData, onBlocked, onAccessLost }} state={states?.[kind]} />)}
   </section>;
 }

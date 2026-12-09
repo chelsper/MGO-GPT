@@ -13,6 +13,7 @@ const sections = {
   "revenue-changes-heading": "overview", "revenue-monthly-heading": "overview",
   "revenue-pledge-adjustments": "manage",
   "forecast-overlap-heading": "manage",
+  "comparison-percentages-heading": "manage",
 };
 export const REVENUE_VIEWS = [
   { key: "overview", label: "Overview" },

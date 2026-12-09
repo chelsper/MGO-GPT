@@ -6,6 +6,8 @@ import { revenueExportFixture, exportTime } from "../../../../test/fixtures/reve
 import { revenueOverlapFixture } from "../../../../test/fixtures/revenueOverlap.mjs";
 import { editForecastOverlap } from "@/utils/revenueForecastOverlaps";
 import { revenueGoalExport } from "@/utils/revenueGoalExport";
+import { previewGoalTotals } from "@/utils/revenueChangePreview";
+import { parseComparisonPercentages } from "@/utils/comparisonPercentages";
 
 async function exported(input = revenueExportFixture()) {
   const result = await revenueGoalWorkbook(input, exportTime);
@@ -33,7 +35,7 @@ it("reconciles reviewed overlaps across screen math, PDF and workbook and preser
 it("exports all categories/scenarios with correct formulas, frozen headings, numeric amounts and supporting tabs", async () => {
   const input = revenueExportFixture(), original = structuredClone(input), { workbook, result } = await exported(input);
   expect(input).toEqual(original); expect(result.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.xlsx");
-  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
   const sheet = workbook.getWorksheet("Summary");
   expect(sheet.getCell("B2").value).toBe("Revenue for P+L and Campaign Goals");
   expect(sheet.getCell("D13").value).toEqual({ formula: "SUM(D8:D9,D12)", result: 1100000 });
@@ -47,6 +49,26 @@ it("exports all categories/scenarios with correct formulas, frozen headings, num
   expect(sheet.views[0]).toMatchObject({ state: "frozen", ySplit: 6 });
   expect(sheet.getColumn(5).numFmt).toContain("$");
   expect(workbook.getWorksheet("Comparison Estimates").getCell("D7").value).toBe(80000);
+});
+it("reconciles custom percentages after overlaps across screen, PDF and Excel, including both goals", async () => {
+  const input = revenueExportFixture(), { sources, input: draft } = revenueOverlapFixture();
+  input.data.goal = sources.config; input.opportunityForecast = sources.opportunityForecast;
+  sources.config.overlaps.entries = [editForecastOverlap([], "save", draft, sources.comparison, sources.opportunityForecast)];
+  sources.config.comparisonPercentages = { rates: parseComparisonPercentages({ taxConservativePercent: '50', taxHighEndPercent: '120', cashConservativePercent: '60', cashHighEndPercent: '150' }),
+    reason: 'Fictional forecast review', updatedBy: 'Fictional Admin', updatedAt: exportTime.toISOString() };
+  const screen = previewGoalTotals(sources), pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
+  expect(screen.unrestricted).toMatchObject({ conservativeCents: 100600000, projectedCents: 119000000, highEndCents: 139000000 });
+  expect(pdf.blocks.find(block => block.title === "Unrestricted year-end scenarios").rows.map(row => row.cents)).toEqual([100600000, 119000000, 139000000]);
+  const summary = workbook.getWorksheet("Summary");
+  expect(['D13', 'E13', 'F13'].map(cell => summary.getCell(cell).value.result)).toEqual([1006000, 1190000, 1390000]);
+  expect(['D21', 'E21', 'F21'].map(cell => summary.getCell(cell).value.result)).toEqual([830000, 850000, 850000]);
+  const comparison = workbook.getWorksheet("Comparison Estimates");
+  expect(['D7', 'E7', 'F7'].map(cell => comparison.getCell(cell).value)).toEqual([50000, 100000, 120000]);
+  expect(['D8', 'E8', 'F8'].map(cell => comparison.getCell(cell).value)).toEqual([156000, 260000, 390000]);
+  const settings = workbook.getWorksheet("Projection Settings");
+  expect(['C7', 'D7', 'E7'].map(cell => settings.getCell(cell).value)).toEqual(['50%', '100%', '120%']);
+  expect(JSON.stringify(settings.model)).toContain('Fictional forecast review');
+  const pdfText = JSON.stringify(pdf); expect(pdfText).toContain('50% / 100% / 120%'); expect(pdfText).toContain('60% / 100% / 150%');
 });
 it("retains full donor/item detail beyond a visible page and keeps malicious-looking text inert", async () => {
   const input = revenueExportFixture();
