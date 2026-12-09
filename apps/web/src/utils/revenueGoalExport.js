@@ -7,6 +7,7 @@ import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
 import { salaryGoalDisplay, salaryObligationRows, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
+import { comparisonPercentages, percentageLabel } from "./comparisonPercentages";
 
 export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
   ? new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }) + " Eastern"
@@ -19,6 +20,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   const comparison = samePeriodEstimates(samePeriodData, now, cashData?.source?.fundNames?.impact || config.salaryGoal?.fundName);
   const goal = unrestrictedRevenueGoal(config, data.snapshot, cashData?.snapshot, now, cashData?.source?.fundNames, data.savings ?? null);
   const expected = projectedRevenueGoal(config, goal, pledgeData?.snapshot, opportunityForecast, comparison);
+  const rates = comparisonPercentages(config);
   const salary = salaryGoalDisplay(goal, expected);
   const coverage = revenuePledgedCoverage(config, goal, expected);
   const blocks = [];
@@ -57,7 +59,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
-  ], ["Alternative totals, not additional funding. Conservative uses 80% of prior-year-based estimates and the entered conservative amounts for opportunities and prior-year funds. High-end uses high-end entries; historical estimates stay at Expected. Blank optional amounts use Expected."]);
+  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Opportunities and prior-year funds use their own scenario amounts, without another percentage applied. Blank optional amounts use Expected."]);
   for (const group of revenueScenarioBreakdown(config, goal, expected)) {
     add(`${group.label}: counted, pledged, projected`, ["conservative", "expected", "highEnd"].flatMap(key => {
       const scenario = group.scenarios[key], label = { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key];
@@ -88,7 +90,10 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Historical cash estimate before adjustments", cents: expected.overlap.grossCents },
     { label: "Less reviewed overlap", cents: expected.overlap.deductionCents === null ? null : expected.overlap.deductionCents === 0 ? 0 : -expected.overlap.deductionCents },
     { label: "Net historical cash estimate", cents: expected.overlap.netCents, emphasis: true },
-  ], [expected.overlap.error || "Net cash is allocated between goals after adjustments. The removed historical portion is replaced by the selected opportunity in each scenario. Gift-tax estimates are unchanged. Detailed adjustments appear in the Excel export."]);
+    ...["tax", "cash"].map(kind => ({ label: `${kind === "tax" ? "Gift tax" : "Budget cash"} percentages (Conservative / Expected / High-end)`,
+      text: `${percentageLabel(rates[kind].conservativeBps)} / 100% / ${percentageLabel(rates[kind].highEndBps)}` })),
+  ], [expected.overlap.error || "Percentages apply to net historical estimates after overlap review, before salary allocation. Expected stays at 100%.",
+    "Gift tax starts at 10% of eligible receipts. Credits keep their sign. See Excel for detailed adjustments."]);
   const manual = (config.fixedContributions || []).filter(item => !item.archived);
   add(EXISTING_CASH_LABEL, manual.map(item => ({ label: item.label, cents: item.cents,
     note: RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)] })),

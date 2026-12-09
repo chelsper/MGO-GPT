@@ -1,6 +1,7 @@
 import { FY_REVENUE_TITLE, EXISTING_CASH_LABEL } from "@/utils/fyRevenueGoals";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
-import { projectedRevenueGoal, conservativeComparisonCents } from "@/utils/fySamePeriodGoal";
+import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
+import { comparisonPercentages, scaleComparisonCents, percentageLabel } from "@/utils/comparisonPercentages";
 import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
@@ -19,6 +20,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
   const comparison = samePeriodEstimates(samePeriodData, now, cashData?.source?.fundNames?.impact || config.salaryGoal?.fundName);
   const goal = unrestrictedRevenueGoal(config, data.snapshot, cashData?.snapshot, now, cashData?.source?.fundNames, data.savings ?? null);
   const expected = projectedRevenueGoal(config, goal, pledgeData?.snapshot, opportunityForecast, comparison);
+  const rates = comparisonPercentages(config);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "JUMGOGPT"; workbook.created = now; workbook.calcProperties.fullCalcOnLoad = true;
   const currency = '"$"#,##0.00;[Red]("$"#,##0.00);"$"0.00';
@@ -108,8 +110,14 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
   ], [1], "Source figures are supporting detail, not extra funding. Cash sources retain fund totals, not donor-level gift rows.");
   sheet("Comparison Estimates", "Prior-year-based estimates for the remaining fiscal year", ["Category", "Historical receipts", "Conservative", "Expected", "High-end", "From", "Through"],
     ["tax", "cash"].map(kind => { const item = expected.overlap.comparison?.[kind]; return [kind === "tax" ? "Gift tax (10%)" : "Budget-relieving cash",
-      money(item?.receivedCents), money(conservativeComparisonCents(item?.cents)), money(item?.cents), money(item?.cents), item?.window?.startsOn, item?.window?.endsOn]; }), [1, 2, 3, 4],
-    "Historical receipts are gross. Scenarios use net cash after reviewed overlaps; see Forecast Overlaps. Conservative is 80% of net Expected; High-end retains net Expected. Gift tax is unchanged.");
+      money(item?.receivedCents), money(scaleComparisonCents(item?.cents, rates[kind].conservativeBps)), money(item?.cents),
+      money(scaleComparisonCents(item?.cents, rates[kind].highEndBps)), item?.window?.startsOn, item?.window?.endsOn]; }), [1, 2, 3, 4],
+    "Historical receipts are gross. Scenarios use saved percentages after reviewed overlaps and before salary allocation. See Projection Settings. Expected stays at 100%; gift tax first takes 10% of eligible receipts.");
+  sheet("Projection Settings", "Historical projection percentages", ["Estimate", "Conservative", "Expected", "High-end", "Last changed", "Reason"],
+    ["tax", "cash"].map(kind => [kind === "tax" ? "Gift tax" : "Budget-relieving cash", percentageLabel(rates[kind].conservativeBps), "100%", percentageLabel(rates[kind].highEndBps),
+      config.comparisonPercentages?.updatedAt ? `${config.comparisonPercentages.updatedBy} / ${revenueExportStamp(config.comparisonPercentages.updatedAt)}` : "Default settings",
+      config.comparisonPercentages?.reason || "Original 80% Conservative / 100% High-end"]), [],
+    "Applies only to net historical estimates, not to received funding, pledges, savings or entered opportunity amounts. Refunds retain their sign. Percentages do not write to NXT.");
   sheet("Forecast Overlaps", "Reviewed historical cash overlaps", ["Opportunity / item", "Historical date", "Fund", "Reviewed amount", "Deduction now", "Status / explanation"], [
     ["Historical cash estimate before adjustments", null, null, null, money(expected.overlap.grossCents), "Before salary allocation"],
     ["Less reviewed overlap", null, null, null, money(expected.overlap.deductionCents === null ? null : -expected.overlap.deductionCents), expected.overlap.error || "Reviewed portions replaced by opportunity scenarios"],
@@ -146,7 +154,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     ["Opportunity pledge check", revenueExportStamp(opportunityForecast?.pledgeRefreshedAt)],
     ["Availability", expected.totalCents === null ? "Some sources are unavailable or unverified. Blank totals are not zero." : "Required sources were available for the Expected total."],
     ["Workbook scope", "Read-only reporting snapshot. Editing this workbook never updates JUMGOGPT or NXT. Re-export after app changes."],
-    ["Scenario rule", "Expected is the working estimate. Optional blank amounts use Expected. No extra uplift is assumed for historical High-end estimates."],
+    ["Scenario rule", "Expected is the working estimate. Optional blank amounts use Expected. Historical scenarios use Projection Settings after reviewed overlaps, before allocation between goals."],
   ], [], "Sources can have different saved dates. Exporting does not refresh or write to NXT.");
   return { bytes: await workbook.xlsx.writeBuffer(), filename: `JU-${config.label}-Revenue-Goals-${easternRevenueDay(now)}.xlsx` };
 }

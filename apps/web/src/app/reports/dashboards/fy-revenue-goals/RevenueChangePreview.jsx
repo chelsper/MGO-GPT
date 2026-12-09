@@ -35,13 +35,16 @@ export default function RevenueChangePreview({ change, unavailable }) {
               <span><small>Saved</small>{amount(before[field])}</span><span><small>After saving</small><strong>{amount(after[field])}</strong></span>
               <small className={styles.previewDelta}>{difference(before[field], after[field])}</small>
             </dd></div>)}</dl>;
-          return <article key={key} aria-label={`${title} preview`}><h4>{title}</h4>{table(rows)}
-            {key === "salary" && table([["operatingSupportCents", "May need operating-budget support"]])}
-            <details><summary>Conservative and high-end totals</summary>{table([["conservativeCents", "Conservative year-end"], ["highEndCents", "High-end year-end"]])}</details>
+          return <article key={key} aria-label={`${title} preview`}><h4>{title}</h4>{change.kind === "percentages"
+            ? table([["conservativeCents", "Conservative year-end"], ["projectedCents", "Expected year-end"], ["highEndCents", "High-end year-end"]]) : <>
+              {table(rows)}
+              {key === "salary" && table([["operatingSupportCents", "May need operating-budget support"]])}
+              <details><summary>Conservative and high-end totals</summary>{table([["conservativeCents", "Conservative year-end"], ["highEndCents", "High-end year-end"]])}</details>
+            </>}
           </article>;
         })}
       </div>
-      <p className={styles.help}>Counted + pledged includes unpaid pledge installments, not just received cash. Expected savings appear in the bar and year-end forecast. Automatic Impact Fund allocations may shift between goals. Missing sources are not treated as zero.</p>
+      <p className={styles.help}>{change.kind === "percentages" ? "The annual goals, Counted + pledged headline, and Expected totals stay unchanged. Scenario allocations between goals may shift; source amounts are not edited. Missing sources are not treated as zero." : "Counted + pledged includes unpaid pledge installments, not just received cash. Expected savings appear in the bar and year-end forecast. Automatic Impact Fund allocations may shift between goals. Missing sources are not treated as zero."}</p>
     </>}
   </section>;
 }

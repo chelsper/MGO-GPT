@@ -6,6 +6,7 @@ import { manualSavingsTotals } from "./manualRevenueSavings";
 import { allocatedInstallment, countableInstallment } from "./pledgeGoalAllocation";
 import { normalizeBudgetFundName } from "./fyBudgetCash";
 import { editForecastOverlap, applyForecastOverlaps } from "./revenueForecastOverlaps";
+import { parseComparisonPercentages } from "./comparisonPercentages";
 
 const requireValue = (valid, message) => { if (!valid) throw Object.assign(new Error(message), { previewSafe: true }); };
 const safe = value => {
@@ -133,6 +134,9 @@ export function revenueChangePreview(sources, change) {
         requireValue(!manualContributionTotals(entries).overflow && ["expected", "conservative", "highEnd"].every(key => manualScenarioTotal(entries, key) !== null), "These entries exceed the supported reporting range.");
         next.config = { ...sources.config, fixedContributions: entries.filter(item => !item.archived) };
       }
+    } else if (change.kind === "percentages") {
+      sameRevision(sources.config.manual, change.revision);
+      next.config = { ...sources.config, comparisonPercentages: { rates: parseComparisonPercentages(change.draft) } };
     } else if (change.kind === "overlap") {
       sameRevision(sources.config.manual, change.revision);
       const entries = sources.config.overlaps?.entries ?? [];

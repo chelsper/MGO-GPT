@@ -22,6 +22,7 @@ import useSavedRevenueSync from "./useSavedRevenueSync";
 import { RevenuePreviewContext } from "./RevenueChangePreview";
 import ForecastOverlapPanel from "./ForecastOverlapPanel";
 import { applyForecastOverlaps } from "@/utils/revenueForecastOverlaps";
+import ComparisonPercentageSettings from "./ComparisonPercentageSettings";
 
 const API = "/api/reports/fy-revenue-goals";
 const initial = { queryId: FY_REVENUE_QUERY_ID, queryName: FY_REVENUE_QUERY_NAME, columns: { giftId: "", amount: "" }, projection: DEFAULT_PROJECTION, confirmed: false };
@@ -46,6 +47,7 @@ export default function FYRevenueGoalsPage() {
   const [savingsBlocked, setSavingsBlocked] = useState(false);
   const [goalsBlocked, setGoalsBlocked] = useState(false);
   const [overlapBlocked, setOverlapBlocked] = useState(false);
+  const [percentagesBlocked, setPercentagesBlocked] = useState(false);
   const [opportunityForecast, setOpportunityForecast] = useState(null), [opportunityBlocked, setOpportunityBlocked] = useState(true);
   const [opportunityRefreshResult, setOpportunityRefreshResult] = useState(null);
   const [cashEditing, setCashEditing] = useState(false), [pledgeEditing, setPledgeEditing] = useState(false);
@@ -109,7 +111,7 @@ export default function FYRevenueGoalsPage() {
   const editing = Boolean(data?.canManage && (setup ?? !data?.source));
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
   const comparisonWorking = Object.values(comparisonBlocked).some(Boolean);
-  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || goalsBlocked || overlapBlocked || opportunityBlocked || comparisonWorking;
+  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || opportunityBlocked || comparisonWorking;
   const savedSync = useSavedRevenueSync({ enabled: Boolean(data), blocked: refreshBlocked || allBusy,
     onData: ([revenue, cash, pledges, opportunities]) => {
       setError(""); setData(revenue); setDraft(revenue.source || initial); setSamePeriodData(revenue.samePeriod);
@@ -179,10 +181,10 @@ export default function FYRevenueGoalsPage() {
         checking={allBusy || busy || (!cashData && cashBlocked) || (!pledgeData && pledgeBlocked) || (!opportunityForecast && opportunityBlocked)} />
       <RevenuePlanningInsights sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} now={today}
         checking={allBusy || busy || (!pledgeData && pledgeBlocked) || (!opportunityForecast && opportunityBlocked)} />
-      {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={overlap.comparison} /><a href="#same-period-heading">Review comparison sources</a></section>}
+      {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={overlap.comparison} config={data.goal} /><a href="#same-period-heading">Review comparison sources</a></section>}
       </div>
       {data.canManage && <div className={styles.openWork} aria-live="polite">
-        {(manualBlocked || savingsBlocked || goalsBlocked || overlapBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
+        {(manualBlocked || savingsBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
         {(editing || unsaved || cashEditing || pledgeEditing || comparisonWorking) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
       </div>}
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
@@ -244,7 +246,7 @@ export default function FYRevenueGoalsPage() {
       </section>}
       {busy && <p role="status">Working with the shared reporting account. Previous totals stay visible; no NXT gifts are changed.</p>}
       <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} onEditingChange={setCashEditing} />
-      <SamePeriodPanel states={samePeriodData} comparison={overlap.comparison} canManage={data.canManage} disabled={busy || allBusy} now={today} onData={comparisonChanged} onBlocked={comparisonBlocking}
+      <SamePeriodPanel states={samePeriodData} comparison={overlap.comparison} config={data.goal} canManage={data.canManage} disabled={busy || allBusy} now={today} onData={comparisonChanged} onBlocked={comparisonBlocking}
         onAccessLost={message => { setError(message); setData(null); setCashData(null); setPledgeData(null); setSamePeriodData(undefined); }} />
       </div>
       <RevenuePreviewContext.Provider value={{ config: data.goal, savings: data.savings ?? null, reinvestmentSnapshot: snapshot,
@@ -252,6 +254,8 @@ export default function FYRevenueGoalsPage() {
       <ManualCashPanel config={data.goal} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
       <ForecastOverlapPanel config={data.goal} comparison={comparison} opportunityForecast={opportunityForecast} canEdit={data.canEditGoals} managementMode={managing}
         onBlocked={setOverlapBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
+      <ComparisonPercentageSettings config={data.goal} canEdit={data.canEditGoals} managementMode={managing} onBlocked={setPercentagesBlocked}
+        onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
       <div hidden={!managing}><GoalSettings config={data.goal} canEdit={data.canEditGoals} onBlocked={setGoalsBlocked}
         onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} /></div>
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}

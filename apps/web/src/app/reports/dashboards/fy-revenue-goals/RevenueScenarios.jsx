@@ -1,6 +1,7 @@
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import styles from "./revenue.module.css";
+import { comparisonPercentageExplanation } from "@/utils/comparisonPercentages";
 
 export default function RevenueScenarios({ config, goal, expected }) {
   return <section className={styles.cashPanel} aria-label="Funding scenarios"><h2>Counted, pledged, and projected</h2>
@@ -13,7 +14,7 @@ export default function RevenueScenarios({ config, goal, expected }) {
       </table></div>
     </div>)}
     <details><summary>How the scenarios work</summary>
-      <p>Expected is the working estimate. Conservative uses 80% of the prior-year-based gift tax and budget-relieving cash estimates, plus the conservative amounts you enter for opportunities and prior-year funds. High-end uses your high-end entries; the prior-year-based estimates stay at Expected.</p>
+      <p>Expected is the working estimate. {comparisonPercentageExplanation(config)} Opportunity and prior-year fund scenarios use their own entered amounts; these percentages do not multiply those entries again.</p>
       <p>Blank optional amounts use Expected. Pledged installments and savings do not change between scenarios, except where the salary allocation changes. Each scenario is an alternative, not additional funding.</p>
       <p><a href="#revenue-funding">Funding details</a> shows source amounts and dates. <a href="#revenue-manage">Manage Entries</a> is where authorized staff can change manual amounts.</p>
     </details>
