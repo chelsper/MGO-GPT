@@ -21,6 +21,7 @@ export function SamePeriodTotals({ comparison }) {
       const estimate = comparison[kind];
       return <article key={kind} className={styles.metric}><p className={styles.eyebrow}>FY26-BASED ESTIMATE</p><h3>{definition.label}</h3>
         <strong className={styles.amount}>{revenueMoney(estimate.cents)}</strong>
+        {kind === "cash" && estimate.overlapDeductionCents > 0 && <p className={styles.help}>Net of {revenueMoney(estimate.overlapDeductionCents)} in reviewed overlaps from {revenueMoney(estimate.grossCents)} before adjustments. <a href="#forecast-overlap-heading">Review adjustments</a>.</p>}
         <p><strong>Conservative: {revenueMoney(conservativeComparisonCents(estimate.cents))}</strong> <span className={styles.help}>80% of Expected</span></p>
         <p>{kind === "tax" ? estimate.ready ? `10% of ${revenueMoney(estimate.receivedCents)} in eligible prior-year receipts.` : "Calculated as 10% of eligible prior-year receipts." : "Prior-year budget-relieving receipts for the remaining comparison dates."}</p>
         {!estimate.ready && <p role="status">{estimate.reason}</p>}

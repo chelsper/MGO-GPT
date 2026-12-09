@@ -80,7 +80,15 @@ export function samePeriodEstimate(kind, state, now = new Date(), impactName = "
   }
   const receivedCents = safe(total), impactCents = safe(impact);
   if (receivedCents === null || impactCents === null) return { ...missing, reason: "The comparison total exceeds the supported range." };
-  return { ...missing, ready: true, receivedCents, impactCents, cents: kind === "tax" ? projectionCents(receivedCents, "set_aside") : receivedCents };
+  const buckets = new Map();
+  if (kind === "cash") for (const day of snapshot.days.filter(day => day.date >= window.startsOn && day.date <= window.endsOn)) {
+    for (const fund of day.funds) {
+      const key = JSON.stringify([day.date, normalizeBudgetFundName(fund.name)]), previous = buckets.get(key);
+      buckets.set(key, { date: day.date, fundName: fund.name, cents: (previous?.cents || 0n) + BigInt(fund.cents) });
+    }
+  }
+  return { ...missing, ready: true, receivedCents, impactCents, cents: kind === "tax" ? projectionCents(receivedCents, "set_aside") : receivedCents,
+    ...(kind === "cash" ? { buckets: [...buckets.values()].map(row => ({ ...row, cents: safe(row.cents) })), impactFundName: impactName } : {}) };
 }
 
 export function samePeriodEstimates(states, now = new Date(), impactName) {

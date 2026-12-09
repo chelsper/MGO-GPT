@@ -235,6 +235,38 @@ try{
     await shot(`pipeline-absence-${width}`);await finish('pipeline missing query member leaves active totals and retains review history',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
+  for (const width of [1280,390,320]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&overlap=1'});
+    await waitFor(`document.querySelector('[aria-label="Salary obligation coverage"]')&&document.body.innerText.includes('$1,230,000.00')`);
+    await check(`document.querySelector('[aria-label="Salary obligation coverage"]').textContent.includes('operating-budget support')`,'Salary exposure missing');
+    await evaluate(`document.querySelector('[aria-label="Salary obligation coverage"]').scrollIntoView({block:'start'})`); await shot('salary-obligation-'+width);
+    await clickNode(revenueNav('manage'));
+    first=`document.querySelector('#forecast-overlap-heading')`;
+    await click('Add reviewed overlap');
+    await field('select:nth-of-type(1)','901');
+    await field('label:nth-child(2) select',JSON.stringify(['2025-12-08','other']));
+    await field('input[inputmode="decimal"]','40000'); await field('textarea','Reviewed fictional gift');
+    const preview=`${first}.querySelector('[data-revenue-preview="overlap"]')`;
+    await check(`${preview}.textContent.includes('$1,190,000.00')`,'Overlap preview does not reconcile');
+    await clickNode(revenueNav('overview'));
+    await check(`${button('Download PDF','document')}.disabled`,'Export is not blocked during an overlap edit');
+    await clickNode(revenueNav('manage'));
+    await check(`${first}.querySelector('input[inputmode="decimal"]').value==='40000'`,'Overlap draft lost during navigation');
+    await evaluate(`${preview}.scrollIntoView({block:'start'})`); await shot('overlap-preview-'+width);
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`); await click('Save reviewed overlap');
+    await waitFor(`${first}.textContent.includes('Reviewed overlap saved')`);
+    await clickNode(revenueNav('overview'));
+    await check(`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]').innerText.includes('$1,190,000.00')`,'Saved overview differs from preview');
+    await check(`document.querySelector('[aria-label="FY26-based estimates"]').innerText.includes('$260,000.00')`,'Comparison did not show net estimate');
+    await clickNode(revenueNav('manage')); await click('Remove overlap'); await field('textarea','No longer overlaps');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`); await click('Confirm removal');
+    await waitFor(`${first}.textContent.includes('Overlap removed')`);
+    await clickNode(revenueNav('overview'));
+    await check(`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]').innerText.includes('$1,230,000.00')`,'Removal did not restore baseline');
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').length===2&&window.fixture.requests.filter(r=>r.method==='POST').every(r=>r.url.endsWith('/forecast-overlaps'))`,'Unexpected write or refresh');
+    await finish('salary-obligation-and-reviewed-overlap-preview-save-remove',width);
+  }
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&insights=1'});
@@ -323,7 +355,7 @@ try{
     }
     assert(downloaded?.subarray(0,5).toString()==='%PDF-','Revenue export did not download a real PDF');
     const revenuePdf=await PDFDocument.load(downloaded);
-    assert(revenuePdf.getPageCount()>=4&&revenuePdf.getPageCount()<=6,'Unexpected revenue PDF layout');
+    assert(revenuePdf.getPageCount()>=4&&revenuePdf.getPageCount()<=8,'Unexpected revenue PDF layout');
     await check(`window.fixture.requests.length===${exportReads}`,'PDF export made a data request');
     await shot('revenue-pdf-export-'+width);
     await finish('revenue-pdf-download-without-refresh-or-writes',width);
@@ -363,7 +395,7 @@ try{
     for(const heading of ['1. Already counted','2. Specific expected funding','3. Prior-year estimates']){
       await check(`${review}.innerText.includes(${JSON.stringify(heading)})&&${salaryReview}.innerText.includes(${JSON.stringify(heading)})`,'Missing projection group');
     }
-    await check(`${overlap}.innerText.includes('No overlap has been automatically deducted')&&!${overlap}.querySelector('button,input')`,'Overlap review implies an automatic adjustment or verification');
+    await check(`${overlap}.innerText.includes('Only saved, reviewed overlaps are deducted')&&!${overlap}.querySelector('button,input')`,'Overlap review implies an automatic adjustment or verification');
     await check(`document.documentElement.scrollWidth<=innerWidth`,'Expanded projection review overflows');
     await evaluate(`${review}.scrollIntoView({block:'start'})`);await shot('revenue-projection-review-'+width);
     await evaluate(`${overlap}.scrollIntoView({block:'center'})`);await shot('revenue-overlap-review-'+width);
@@ -782,7 +814,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,111,'Incomplete browser scenario suite');
+  assert.equal(results.length,114,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

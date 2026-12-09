@@ -3,6 +3,7 @@ import { easternRevenueDay } from "./fySamePeriod";
 import { installmentDate, installmentDateLabel } from "./fyBudgetPledges";
 import { getStandingsPeriods } from "./standingsPeriods";
 import { goalSavings } from "./manualRevenueSavings";
+import { applyForecastOverlaps } from "./revenueForecastOverlaps";
 
 export const REVENUE_SOURCE_REVIEW_DAYS = 7;
 export const revenueReviewTarget = (kind, key) => `revenue-review-${kind}-${encodeURIComponent(String(key))}`;
@@ -74,12 +75,14 @@ export function revenueAttention({ data, cashData, pledgeData, opportunityForeca
     }
   }
   if (comparison !== undefined) {
+    const overlap = applyForecastOverlaps(config, comparison, opportunityForecast);
+    if (!overlap.ready) add("overlap-review", "Review saved forecast overlaps", overlap.error, "forecast-overlap-heading", "Forecasts", null, 0);
     for (const [kind, label] of [["tax", "Gift tax comparison"], ["cash", "Budget cash comparison"]]) {
       if (!comparison?.[kind]?.ready) add(`comparison:${kind}`, `${label} needs review`, comparison?.[kind]?.reason || "Review the saved comparison source before using this estimate.", "same-period-heading", "Sources", null, 0);
     }
     const expectedManual = contributions.some(item => !item.archived && item.status === "expected" && item.cents > 0);
     if (comparison?.ready && (comparison.cash.cents > 0 || comparison.tax.cents > 0) && (expectedManual || opportunityForecast?.totalCents > 0))
-      add("historical-overlap", "Review possible forecast overlap", "Prior-year estimates may represent giving also listed in manual expected contributions or opportunities. This is a reminder, not a confirmed duplicate; nothing has been deducted.", "projection-overlap-review", "Forecasts", null, 2);
+      add("historical-overlap", "Review possible forecast overlap", "Prior-year estimates may represent giving also listed in manual expected contributions or opportunities. Only saved, reviewed overlaps are deducted; this reminder is not a confirmed duplicate.", "projection-overlap-review", "Forecasts", null, 2);
   }
   return { items: items.sort((a, b) => a.priority - b.priority), available: true };
 }

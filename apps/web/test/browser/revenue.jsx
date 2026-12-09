@@ -4,11 +4,14 @@ import {MemoryRouter} from 'react-router';
 import Page from '@/app/reports/dashboards/fy-revenue-goals/page.jsx';
 import {BUDGET_CASH_GROUPS, defaultBudgetFundNames} from '@/utils/fyBudgetCash';
 import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
+import { samePeriodEstimates } from '@/utils/fySamePeriod';
+import { editForecastOverlap } from '@/utils/revenueForecastOverlaps';
 
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
   const attentionMode = new URLSearchParams(window.location.search).has('attention');
   const allocationMode = new URLSearchParams(window.location.search).has('pledgeAllocation');
+  const overlapMode = new URLSearchParams(window.location.search).has('overlap');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode || attentionMode) {
@@ -82,6 +85,12 @@ export function revenueFixture() {
   if (new URLSearchParams(window.location.search).has('revenueViewer')) {
     for (const value of Object.values(responses)) { value.canManage = false; value.canEditGoals = false; }
   }
+  if (overlapMode) {
+    responses[base].goal.overlaps = { entries: [], history: [], historyCount: 0 };
+    responses[`${base}/opportunity-installments`].forecast.entries = [{nxtOpportunityId:'901',constituentId:'101',opportunityVersion:'version-one',
+      constituentName:'Fictional Donor',title:'Scholarship forecast',include:true,issue:'',cents:5000000,conservativeCents:0,highEndCents:10000000,
+      countedCents:5000000,countedConservativeCents:0,countedHighEndCents:10000000,fundraisers:[]}];
+  }
   window.fixture = {requests: [], updateSavedGoals() {
     responses[base].goal.cents = 700000000;
     responses[base].goal.salaryGoal.cents = 60000000;
@@ -93,6 +102,18 @@ export function revenueFixture() {
   }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (overlapMode && url === `${base}/forecast-overlaps` && options.method === 'POST') {
+      const command = JSON.parse(options.body), goal = responses[base].goal;
+      if (!['save','archive'].includes(command.operation) || command.revision !== goal.manual.revision || !command.input.confirmed)
+        throw new Error('Unexpected fictional overlap command');
+      const entries = goal.overlaps.entries;
+      const after = editForecastOverlap(entries, command.operation, command.input,
+        samePeriodEstimates(responses[base].samePeriod,new Date(),goal.salaryGoal.fundName),responses[`${base}/opportunity-installments`].forecast);
+      Object.assign(after,{key:command.input.key||'fixture-overlap',reason:command.input.reason});
+      goal.overlaps.entries = command.input.key ? entries.map(row=>row.key===after.key?after:row) : [...entries,after];
+      goal.manual.revision += '-next';
+      return Response.json({goal});
+    }
     if (allocationMode && url === `${base}/budget-pledges` && options.method === 'POST') {
       const command = JSON.parse(options.body), list = responses[url], row = list.rows[0];
       if (command.operation !== 'allocate' || command.revision !== list.revision || command.input?.key !== row.key ||

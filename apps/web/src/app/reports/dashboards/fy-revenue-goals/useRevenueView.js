@@ -12,6 +12,7 @@ const sections = {
   "revenue-attention-heading": "overview", "projection-overlap-review": "overview",
   "revenue-changes-heading": "overview", "revenue-monthly-heading": "overview",
   "revenue-pledge-adjustments": "manage",
+  "forecast-overlap-heading": "manage",
 };
 export const REVENUE_VIEWS = [
   { key: "overview", label: "Overview" },

@@ -3,16 +3,37 @@ import { expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { revenueGoalWorkbook } from "./revenueGoalWorkbook";
 import { revenueExportFixture, exportTime } from "../../../../test/fixtures/revenueExport.mjs";
+import { revenueOverlapFixture } from "../../../../test/fixtures/revenueOverlap.mjs";
+import { editForecastOverlap } from "@/utils/revenueForecastOverlaps";
+import { revenueGoalExport } from "@/utils/revenueGoalExport";
 
 async function exported(input = revenueExportFixture()) {
   const result = await revenueGoalWorkbook(input, exportTime);
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
   return { workbook, result };
 }
+it("reconciles reviewed overlaps across screen math, PDF and workbook and preserves current funding", async () => {
+  const input = revenueExportFixture(), { sources, input: draft } = revenueOverlapFixture();
+  input.data.goal = sources.config; input.opportunityForecast = sources.opportunityForecast;
+  input.data.goal.overlaps.entries = [editForecastOverlap([], "save", draft, sources.comparison, sources.opportunityForecast)];
+  const pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
+  const row = (title, label) => pdf.blocks.find(block => block.title === title).rows.find(item => item.label === label).cents;
+  expect(row("Unrestricted revenue goal", "Projected year-end total")).toBe(119000000);
+  expect(row("Unrestricted revenue goal", "Counted toward goal")).toBe(81000000);
+  expect(row("Historical cash overlap adjustments", "Net historical cash estimate")).toBe(26000000);
+  expect(row("Salary funding obligation", "Still to cover with current funding")).toBe(35000000);
+  expect(workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1190000);
+  expect(workbook.getWorksheet("Comparison Estimates").getCell("E8").value).toBe(260000);
+  expect(workbook.getWorksheet("Forecast Overlaps").getCell("F9").value).toBe(260000);
+  input.opportunityForecast.entries[0].opportunityVersion = "changed";
+  const held = await exported(input);
+  expect(held.workbook.getWorksheet("Summary").getCell("E13").value).toBeNull();
+  expect(held.workbook.getWorksheet("Forecast Overlaps").getCell("F9").value).toBeNull();
+});
 it("exports all categories/scenarios with correct formulas, frozen headings, numeric amounts and supporting tabs", async () => {
   const input = revenueExportFixture(), original = structuredClone(input), { workbook, result } = await exported(input);
   expect(input).toEqual(original); expect(result.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.xlsx");
-  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Allocations", "Sources and Notes"]);
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
   const sheet = workbook.getWorksheet("Summary");
   expect(sheet.getCell("B2").value).toBe("Revenue for P+L and Campaign Goals");
   expect(sheet.getCell("D13").value).toEqual({ formula: "SUM(D8:D9,D12)", result: 1100000 });

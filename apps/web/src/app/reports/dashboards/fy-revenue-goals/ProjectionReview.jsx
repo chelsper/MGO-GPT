@@ -64,7 +64,7 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
           <li><a href="#opportunity-installments-heading">Review opportunity forecasts</a> for giving that may also be represented in the historical estimate.</li>
           <li><a href="#same-period-heading">Review comparison sources</a> and their dates before relying on the combined forecast.</li>
         </ul>
-        <p>No overlap has been automatically deducted. Opening this review does not change any totals or mark them verified.</p>
+        <p>Only saved, reviewed overlaps are deducted. <a href="#forecast-overlap-heading">Review overlap adjustments</a>. Other possible overlaps still need review; opening this section does not verify them.</p>
       </aside>
     </>}
   </Review>;

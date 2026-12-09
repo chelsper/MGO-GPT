@@ -70,7 +70,7 @@ it("shows source dates, moving comparison window and an honest overlap review wi
   expect(unrestricted.getByText(/Budget-relieving cash source: Dec 7, 2026, 10:00 AM Eastern/)).toBeVisible();
   const overlap = within(unrestricted.getByRole("complementary", { name: "Review possible overlap" }));
   expect(overlap.getByText(/Excluding pledge payments does not rule out overlap/)).toBeVisible();
-  expect(overlap.getByText(/No overlap has been automatically deducted/)).toBeVisible();
+  expect(overlap.getByText(/Only saved, reviewed overlaps are deducted/)).toBeVisible();
   expect(overlap.getByRole("link", { name: "Review manual entries" })).toHaveAttribute("href", "#manual-cash-heading");
   expect(overlap.getByRole("link", { name: "Review opportunity forecasts" })).toHaveAttribute("href", "#opportunity-installments-heading");
   expect(overlap.getByRole("link", { name: "Review comparison sources" })).toHaveAttribute("href", "#same-period-heading");

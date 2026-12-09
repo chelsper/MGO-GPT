@@ -42,12 +42,16 @@ export async function renderRevenueGoalPdf(report) {
     }
     y -= gap;
   }
-  function row(item) {
+  function rowLayout(item) {
     const font = item.emphasis ? bold : regular;
     const label = wrap(item.label, font, 10, 326);
     const notes = item.note ? wrap(item.note, regular, 8, 326) : [];
     const value = wrap(item.text ?? (Number.isSafeInteger(item.cents) ? revenueMoney(item.cents) : "Awaiting source"), font, 10, 178);
     const height = Math.max(label.length * 14 + notes.length * 11, value.length * 14) + 10;
+    return { font, label, notes, value, height };
+  }
+  function row(item) {
+    const { font, label, notes, value, height } = rowLayout(item);
     if (height > 610) throw new Error("A report entry is too long for one PDF row.");
     if (y - height < bottom) newPage();
     label.forEach((text, i) => page.drawText(text, { x: left, y: y - i * 14, size: 10, font, color: ink }));
@@ -60,7 +64,12 @@ export async function renderRevenueGoalPdf(report) {
   paragraph(`Exported ${revenueExportStamp(report.generatedAt)} | Internal planning report`, { size: 8 });
   if (report.warning) paragraph(report.warning, { font: bold, color: ink });
   for (const block of report.blocks) {
-    if (block.newPage || y < bottom + 95) newPage();
+    const height = wrap(block.title, bold, 13, right - left).length * 17 + 10 +
+      block.rows.reduce((sum, item) => sum + rowLayout(item).height, 0) +
+      block.notes.reduce((sum, note) => sum + wrap(note, regular, 9, right - left).length * 13 + 7, 0) + 9;
+    // Keep a short table and its explanation together instead of orphaning its
+    // last line or placing unlabeled continuation rows on the next page.
+    if (block.newPage || y < bottom + 95 || (height <= 682 - bottom && y - height < bottom)) newPage();
     paragraph(block.title, { size: 13, font: bold, color: green, gap: 10 });
     for (const item of block.rows) row(item);
     for (const note of block.notes) paragraph(note);

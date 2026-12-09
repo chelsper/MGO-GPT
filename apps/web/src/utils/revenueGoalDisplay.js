@@ -50,11 +50,31 @@ export function salaryGoalDisplay(goal, expected) {
   const salary = goal.salary;
   if (!salary) return { ready: false, counted: null, projected: null };
   const counted = salary.countedCents ?? salary.allocatedCents;
-  const ready = goal.activeFiscalYear && !salary.overflow && counted !== null;
+  const ready = goal.activeFiscalYear && !salary.overflow && Number.isSafeInteger(counted);
   const value = ready && expected.salaryExpectedCents !== null
     ? BigInt(counted) + BigInt(expected.salaryExpectedCents) + BigInt(expected.salarySavingsExpectedCents || 0) + BigInt(expected.salarySamePeriodCents || 0) : null;
   const projected = value !== null && Number.isSafeInteger(Number(value)) ? Number(value) : null;
   return { ready, counted, projected };
+}
+
+// Funding coverage is not evidence of a Finance repayment or payroll transfer.
+export function salaryObligationRows(config, goal, expected) {
+  const salary = goal.salary;
+  if (!salary) return [];
+  const { ready, counted, projected } = salaryGoalDisplay(goal, expected);
+  const gap = value => {
+    if (!Number.isSafeInteger(value)) return null;
+    const difference = BigInt(salary.targetCents) - BigInt(value);
+    const cents = Number(difference > 0n ? difference : 0n);
+    return Number.isSafeInteger(cents) ? cents : null;
+  };
+  return [
+    { label: "Salary obligation", cents: salary.targetCents },
+    ...salaryProjectionRows(config, goal, expected, ready).countedRows,
+    { label: "Still to cover with current funding", cents: gap(ready ? counted : null), emphasis: true },
+    { label: "May need operating-budget support at year end", cents: gap(projected), emphasis: true,
+      note: "Obligation less the Expected year-end funding. The operating budget is outside this report; this is not an additional contribution or a deduction from the revenue goal." },
+  ];
 }
 
 export function salaryProjectionRows(config, goal, expected, ready) {

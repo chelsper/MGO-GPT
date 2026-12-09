@@ -7,6 +7,7 @@ import { installmentDate } from "@/utils/fyBudgetPledges";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { contributionReceiptStatus, manualContributionTotals, manualScenarioTotal } from "@/utils/manualRevenueContributions";
 import { validOpportunityScenarios } from "@/utils/opportunityScenarios";
+import { validateForecastOverlaps } from "@/utils/revenueForecastOverlaps";
 
 export const MANUAL_GOAL_CACHE_KEY = "report:fy-revenue-goals:manual-cash:v1";
 export const readManualGoalState = (db = sql) => readRevenueState(db, MANUAL_GOAL_CACHE_KEY);
@@ -32,6 +33,8 @@ function entriesFor(state) {
   return state.entries || seedEntries();
 }
 export function manualGoalConfig(state) {
+  const overlaps = validateForecastOverlaps(state.forecastOverlaps ?? []);
+  if (overlaps.length && state.period !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Saved overlap adjustments belong to another fiscal year.", 409);
   const entries = entriesFor(state).map(item => ({ ...item, status: contributionReceiptStatus(item) }));
   const active = entries.filter(item => !item.archived);
   if (manualContributionTotals(active).overflow) throw revenueError("Manual contributions exceed the supported reporting range.", 422);
@@ -44,6 +47,7 @@ export function manualGoalConfig(state) {
     cents: targets?.unrestrictedCents ?? UNRESTRICTED_GOAL_CONFIG.cents,
     salaryGoal: { ...UNRESTRICTED_GOAL_CONFIG.salaryGoal, cents: targets?.salaryCents ?? UNRESTRICTED_GOAL_CONFIG.salaryGoal.cents },
     goalTargets: targets || null,
+    overlaps: { entries: overlaps, history: (state.overlapHistory || []).slice(-25).reverse(), historyCount: state.overlapHistory?.length || 0 },
     fixedContributions: active.map(({ key, label, cents, status, conservativeCents, highEndCents }) => ({ key, label, cents, status, conservativeCents, highEndCents })),
     manual: { revision: state.revision, entries, history: (state.history || []).slice(-25).reverse(), historyCount: state.history?.length || 0 } };
 }

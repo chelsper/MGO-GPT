@@ -30,10 +30,15 @@ async function inspect(report) {
 it("creates readable letter-size pages with exact totals, all sections and bounded text", async () => {
   const pages = await inspect(revenueGoalExport(revenueExportFixture(), exportTime));
   const text = pages.join(" ");
-  expect(pages.length).toBeGreaterThanOrEqual(4); expect(pages.length).toBeLessThanOrEqual(6);
+  expect(pages.length).toBeGreaterThanOrEqual(4); expect(pages.length).toBeLessThanOrEqual(8);
   for (const label of ["$810,000.00", "$1,230,000.00", "$850,000.00", "Conservative", "High-end", "Fictional estate", "Source dates and reporting basis", "31162", "31163"])
     expect(text).toContain(label);
   expect(text).not.toMatch(/NaN|undefined|null/);
+  expect(text).not.toContain("-$0.00");
+  const obligation = pages.find(page => page.includes("Salary funding obligation"));
+  expect(obligation).toContain("May need operating-budget support at year end");
+  const overlaps = pages.find(page => page.includes("Historical cash overlap adjustments"));
+  expect(overlaps).toContain("Net historical cash estimate");
 });
 it("prints missing amounts as awaiting source instead of fabricated zero values", async () => {
   const input = revenueExportFixture(); input.cashData = null;
