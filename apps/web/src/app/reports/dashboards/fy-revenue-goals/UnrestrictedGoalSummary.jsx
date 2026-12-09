@@ -34,7 +34,7 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
     </dl>
     <dl className={styles.coverageBasis}><div><dt>Counted toward goal</dt><dd>{revenueMoney(goal.totalCents)}</dd></div>
       <div><dt>Pledged toward this goal</dt><dd>{revenueMoney(coverage?.pledgedCents)}</dd></div></dl>
-    {complete ? <UnrestrictedGoalProgress config={config} goal={goal} coverage={coverage} /> : <p role="status" className={styles.goalNotice}>{!goal.activeFiscalYear
+    {complete ? <UnrestrictedGoalProgress config={config} goal={goal} coverage={coverage} expectedSavingsCents={expected.operatingSavingsExpectedCents} /> : <p role="status" className={styles.goalNotice}>{!goal.activeFiscalYear
       ? `These fixed entries and the ${revenueMoney(config.cents)} target apply to ${config.label} only. Update the fiscal-year configuration before combining them with another year's query totals.`
       : goal.overflow ? "A source amount exceeds the supported reporting range. The combined total has not been calculated."
       : `Waiting for saved ${goal.missing.join(" and ")} totals. The full goal total and remaining amount will appear once all required sources are available.`}</p>}

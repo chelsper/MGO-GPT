@@ -72,3 +72,28 @@ it("withholds scenarios that overflow the combined goal", () => {
   expect(opportunityProjectionScenarios({ totalCents: Number.MAX_SAFE_INTEGER, opportunityExpectedCents: 1 }, { conservativeTotalCents: 0, highEndTotalCents: 2 }))
     .toEqual({ conservativeTotalCents: null, highEndTotalCents: null });
 });
+it("honors manual salary/revenue splits across funds and all scenarios without reclassifying received cash", () => {
+  const snapshot = { ...pledges, fundTotals: [
+    { fundName: "Impact", countableCents: 20000, manualSalaryCents: 0, manualRevenueCents: 20000, automaticCents: 0 },
+    { fundName: "Other", countableCents: 20000, manualSalaryCents: 17000, manualRevenueCents: 3000, automaticCents: 0 },
+  ] };
+  const original = structuredClone(goal);
+  for (const history of [undefined, comparison]) {
+    const result = projectedRevenueGoal(config, goal, snapshot, opportunities, history);
+    for (const item of Object.values(result.scenarios)) {
+      expect(item.salaryExpectedCents).toBe(17000); expect(item.expectedCents).toBe(23000);
+      expect(item.salaryExpectedCents + item.expectedCents).toBe(40000);
+    }
+  }
+  expect(goal).toEqual(original);
+});
+it("does not cap an explicit salary allocation at the goal or transfer its excess to revenue", () => {
+  const snapshot = { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000, manualSalaryCents: 40000, manualRevenueCents: 0, automaticCents: 0 }] };
+  const result = projectedRevenueGoal(config, goal, snapshot, opportunities, comparison);
+  expect(result).toMatchObject({ salaryExpectedCents: 40000, expectedCents: 0, salarySavingsExpectedCents: 0, salarySamePeriodCents: 15000 });
+});
+it.each([{ manualSalaryCents: 40001, manualRevenueCents: 0, automaticCents: 0 }, { manualSalaryCents: 0 },
+  { manualSalaryCents: -1, manualRevenueCents: 1, automaticCents: 40000 }])("holds inconsistent allocation totals %j", patch => {
+  const snapshot = { ...pledges, fundTotals: [{ fundName: "Impact", countableCents: 40000, ...patch }] };
+  expect(projectedRevenueGoal(config, goal, snapshot, opportunities, comparison)).toMatchObject({ totalCents: null, salaryExpectedCents: null });
+});

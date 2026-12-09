@@ -41,7 +41,7 @@ it("clamps the visual progress bar but reports the actual surplus and percentage
   const summary = within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
   expect(summary.getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$0.00");
   expect(summary.getByRole("link", { name: "Gift re-investment (10%)" }).closest("dt").nextElementSibling).toHaveTextContent("$0.00");
-  const legend = within(document.querySelector('[aria-label="Sources counted toward goal"]'));
+  const legend = within(document.querySelector('[aria-label="Goal progress sources"]'));
   expect(legend.getByText("Remaining").nextElementSibling.querySelector("span")).toHaveTextContent("$0.00");
   expect(legend.getByText("Prior-Year Funds").nextElementSibling.querySelector("span")).toHaveTextContent("$3,030,000.00");
   expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuenow", "100");
@@ -53,7 +53,7 @@ it("keeps all prior-year funds separate from this-year cash without changing the
     pledgeSnapshot={{ period: { startsOn: config.startsOn, endsOn: config.endsOn }, outstandingCents: 25000, fundTotals: [{ fundName: "Other Scholarship", countableCents: 25000 }] }} now={now} />);
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("$3,500.00")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,750.00");
-  const status = document.querySelector('[aria-label="Sources counted toward goal"]');
+  const status = document.querySelector('[aria-label="Goal progress sources"]');
   expect(status).toHaveTextContent("This-Year Cash$500.00");
   expect(status).toHaveTextContent("Prior-Year Funds$3,000.00");
   expect(screen.queryByText("Needs review")).not.toBeInTheDocument();

@@ -402,6 +402,35 @@ try{
   }
   for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&pledgeAllocation=1'});
+    const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
+    const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
+    const metric=(scope,label)=>`[...${scope}.querySelectorAll('dt')].find(el=>el.textContent===${JSON.stringify(label)}).nextElementSibling.textContent`;
+    await waitFor(`!!${unrestricted}&&${unrestricted}.innerText.includes('$990,000.00')`);
+    await check(`${unrestricted}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('Expected Operating Savings: $30,000.00')`,'Expected operating savings missing from the bar');
+    await check(`${salary}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('$20,000.00 expected salary savings')`,'Expected salary savings missing from the bar');
+    await clickNode(revenueNav('manage'));
+    await clickNode(`document.querySelector('#revenue-pledge-adjustments summary')`);
+    await click('Split between goals: Fictional Split Donor','document');
+    first=`document.querySelector('form[aria-label="Pledge goal allocation"]')`;
+    await waitFor(`!!${first}`);
+    await field('input[inputmode="decimal"]','40000'); await field('input[maxlength="500"]','Approved fictional split');
+    await check(`${first}.querySelector('output').textContent==='$160,000.00'`,'Salary/revenue remainder does not reconcile');
+    await check(`${button('Refresh all dashboard sources','document')}.disabled&&${button('Download PDF','document')}.disabled`,'Allocation draft did not block refresh/export');
+    await shot('revenue-pledge-split-form-'+width);
+    await click('Save goal split');
+    await waitFor(`!document.querySelector('form[aria-label="Pledge goal allocation"]')`);
+    await clickNode(revenueNav('overview'));
+    await waitFor(`${metric(unrestricted,'Counted + pledged')}==='$1,070,000.00'`);
+    await check(`${metric(salary,'Counted + pledged')}==='$540,000.00'&&${metric(unrestricted,'Projected year-end total')}==='$1,150,000.00'`,'Saved split did not update both goals without double counting');
+    await check(`${unrestricted}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('$1,100,000.00')&&${salary}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('$20,000.00 expected salary savings')`,'Savings bar totals did not follow the saved split');
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').length===1`,'Unexpected write or refresh in allocation workflow');
+    await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').scrollIntoView({block:'start'})`);
+    await shot('revenue-pledge-split-savings-'+width);
+    await finish('revenue-pledge-split-and-expected-savings',width);
+  }
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1'});
     const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
     const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
@@ -412,7 +441,7 @@ try{
     await check(`[...${unrestricted}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent==='$910,000.00'&&[...${salary}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent==='$700,000.00'`,'Headline does not include allocated pledges');
     await check(`${overview}.compareDocumentPosition(document.querySelector('[aria-label="Refresh dashboard sources"]')) & Node.DOCUMENT_POSITION_FOLLOWING`,'Goals are below maintenance controls');
     await check(`${overview}.querySelectorAll('details[open]').length===0`,'Goal breakdowns start expanded');
-    const sources=`${unrestricted}.querySelector('[aria-label="Sources counted toward goal"]')`;
+    const sources=`${unrestricted}.querySelector('[aria-label="Goal progress sources"]')`;
     await check(`JSON.stringify([...${sources}.querySelectorAll('dt')].map(el=>el.textContent))===JSON.stringify(['This-Year Cash','Prior-Year Funds','Operating Savings','Pledged','Remaining'])`,'Source legend is incomplete or still uses receipt status');
     await check(`JSON.stringify([...${sources}.querySelectorAll('dd > span')].map(el=>el.textContent))===JSON.stringify(['$500,000.00','$300,000.00','$10,000.00','$100,000.00','$5,590,000.00'])`,'Pledged or prior-year amounts were counted incorrectly');
     await check(`${unrestricted}.querySelector('[role="progressbar"]').getAttribute('aria-valuetext').includes('Prior-Year Funds: $300,000.00')`,'Accessible progress description differs from the legend');
@@ -723,7 +752,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,105,'Incomplete browser scenario suite');
+  assert.equal(results.length,108,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

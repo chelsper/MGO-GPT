@@ -1,5 +1,5 @@
 export const UNRESTRICTED_PROGRESS_LABELS = {
-  cash: "This-Year Cash", priorYear: "Prior-Year Funds", savings: "Operating Savings", pledged: "Pledged", remaining: "Remaining",
+  cash: "This-Year Cash", priorYear: "Prior-Year Funds", savings: "Operating Savings", pledged: "Pledged", expectedSavings: "Expected Operating Savings", remaining: "Remaining",
 };
 
 // Classify by funding source, not the receipt status of a prior-year entry.
@@ -14,7 +14,7 @@ export function unrestrictedCountedSources(goal) {
   ];
 }
 
-export function unrestrictedGoalProgress(targetCents, goal, coverage) {
+export function unrestrictedGoalProgress(targetCents, goal, coverage, expectedSavingsCents = 0) {
   const parts = unrestrictedCountedSources(goal);
   if (!goal?.activeFiscalYear || goal.overflow || !Number.isSafeInteger(targetCents) || targetCents <= 0
     || !Number.isSafeInteger(goal.totalCents) || !Number.isSafeInteger(goal.remainingCents) || goal.remainingCents < 0
@@ -29,10 +29,13 @@ export function unrestrictedGoalProgress(targetCents, goal, coverage) {
     || !Number.isSafeInteger(coverage.remainingCents)
     || BigInt(coverage.totalCents) !== total + BigInt(coverage.pledgedCents)
     || coverage.remainingCents !== Math.max(0, targetCents - coverage.totalCents))) return null;
-  const combined = coverage?.totalCents ?? goal.totalCents;
+  if (!Number.isSafeInteger(expectedSavingsCents) || expectedSavingsCents < 0) return null;
+  const combined = Number(BigInt(coverage?.totalCents ?? goal.totalCents) + BigInt(expectedSavingsCents));
+  if (!Number.isSafeInteger(combined) || !Number.isSafeInteger(targetCents - combined)) return null;
   const netOnly = parts[0].cents < 0;
   const amounts = [...parts, ...(coverage ? [{ key: "pledged", cents: coverage.pledgedCents }] : []),
-    { key: "remaining", cents: coverage?.remainingCents ?? goal.remainingCents }];
+    ...(expectedSavingsCents > 0 ? [{ key: "expectedSavings", cents: expectedSavingsCents }] : []),
+    { key: "remaining", cents: Math.max(0, targetCents - combined) }];
   let available = targetCents;
   // This-year cash fills the goal first. Keep uncapped amounts in the legend.
   // A negative cash balance cannot be represented by additive color segments.

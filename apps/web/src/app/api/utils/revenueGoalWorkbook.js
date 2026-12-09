@@ -5,7 +5,7 @@ import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
-import { goalPledgedCoverage } from "@/utils/revenueGoalDisplay";
+import { goalPledgedCoverage, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 
 const money = value => Number.isSafeInteger(value) ? value / 100 : null;
 const primitive = value => value == null ? null : typeof value === "number" ? value : String(value);
@@ -90,10 +90,11 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)], money(item.conservativeCents ?? item.cents), money(item.cents), money(item.highEndCents ?? item.cents),
       item.receivedDate, item.expectedDate, item.reason]), [2, 3, 4],
     "Finance-approved funds raised in an earlier year, counted toward this year's goal. Blank optional scenarios use Expected. Not additional current-year gifts.");
-  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Eligible toward goals", "Adjustment / review", "Pledge reference"],
+  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Eligible toward goals", "Adjustment / review", "Pledge reference", "Saved salary portion", "Saved revenue portion", "Goal split / review"],
     (pledgeData?.rows || []).map(item => [item.name, item.fundName, item.dueDate, money(item.outstandingCents), money(item.countableCents),
-      item.adjustment?.needsReview ? "Adjustment needs review; excluded until reviewed" : item.adjustment?.reason || "", item.giftId]), [3, 4],
-    "All saved installments, not just the page visible in the app. Amounts are unpaid, not received cash. Eligible totals are allocated between the two goals.");
+      item.adjustment?.needsReview ? "Adjustment needs review; excluded until reviewed" : item.adjustment?.reason || "", item.giftId,
+      money(item.salaryAllocationCents), money(item.revenueAllocationCents), item.allocation?.needsReview ? "Goal split needs review; excluded until reviewed" : item.allocation?.reason || "Automatic allocation"]), [3, 4, 7, 8],
+    "Saved splits override the automatic rule and retain their percentages as balances fall. Blank split columns mean automatic allocation; see Allocations for totals. No NXT fund designations change.");
   sheet("Opportunities", "Projected opportunity installments", ["Donor", "Opportunity", "Conservative counted", "Expected counted", "High-end counted", "Review status", "Source note"],
     (opportunityForecast?.entries || []).map(item => [item.constituentName, item.title, money(item.countedConservativeCents), money(item.countedCents), money(item.countedHighEndCents), item.issue || "Included", item.reason]), [2, 3, 4],
     "App-only annual forecasts checked against saved pledges. Held or changed opportunities remain visible but are excluded from forecast totals.");
@@ -118,8 +119,15 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings used", item.salarySavingsExpectedCents]])
       allocations.push([SCENARIO_LABELS[key], label, money(value)]);
   }
+  const coverage = revenuePledgedCoverage(config, goal, expected);
+  for (const [label, target, covered, savings] of [["Unrestricted", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
+    ...(goal.salary ? [["Salary", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : [])]) {
+    const bar = coverageWithExpectedSavings(target, covered, savings);
+    allocations.push(["Expected / bar subtotal", `${label}: counted + pledged + expected savings`, money(bar?.totalCents)]);
+    allocations.push(["Expected / bar remainder", `${label}: remaining after expected savings`, money(bar?.remainingCents)]);
+  }
   sheet("Allocations", "How future funding is split between goals", ["Scenario", "Component", "Amount"], allocations, [2],
-    "Salary funding is allocated first under the saved rules. These components are already in Summary and must not be added again.");
+    "Saved pledge splits take priority over automatic allocation. Bar subtotals include expected savings. These components are already in Summary and must not be added again.");
   sheet("Sources and Notes", "Source dates and reporting rules", ["Source", "Saved date / explanation"], [
     ["Gift re-investment / query 31074", revenueExportStamp(data.snapshot?.refreshedAt)],
     ["Budget-relieving cash / query 31075", revenueExportStamp(cashData?.snapshot?.refreshedAt)],

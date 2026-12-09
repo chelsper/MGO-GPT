@@ -51,6 +51,8 @@
 .segmentedTrack [data-status=remaining], .progressSwatch[data-status=remaining] { background: var(--progress-remaining); }
 .segmentedTrack [data-status=net] { background: #60756b; }
 .segmentedTrack [data-status=pledged], .progressSwatch[data-status=pledged] { background: repeating-linear-gradient(135deg, #986425 0 4px, #dfc398 4px 7px); }
+.segmentedTrack [data-status=expectedSavings], .progressSwatch[data-status=expectedSavings] { background: radial-gradient(#315c66 1px, transparent 1px) 0 0 / 6px 6px, #a6cbd1; }
+.adjustmentForm output { display: block; font-weight: 700; padding: 10px 0; }
 .coverageBasis { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 22px; }
 .coverageBasis dt { color: var(--muted); font-size: 13px; }
 .coverageBasis dd { margin: 4px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }

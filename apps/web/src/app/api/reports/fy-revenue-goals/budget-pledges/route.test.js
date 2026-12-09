@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => Object.fromEntries(["auth", "user", "schema", "access", "read", "start", "resume", "transport", "metadata", "adjust"].map(k => [k, vi.fn()])));
+const m = vi.hoisted(() => Object.fromEntries(["auth", "user", "schema", "access", "read", "start", "resume", "transport", "metadata", "adjust", "allocate"].map(k => [k, vi.fn()])));
 vi.mock("@/auth", () => ({ auth: m.auth }));
 vi.mock("@/app/api/utils/getOrCreateUser", () => ({ default: m.user }));
 vi.mock("@/app/api/utils/ensureAppSchema", () => ({ default: m.schema }));
 vi.mock("@/app/api/utils/reportAccess", () => ({ getReportAccessForUser: m.access }));
-vi.mock("@/app/api/utils/fyBudgetPledges", async original => ({ ...await original(), readBudgetPledgeState: m.read, startBudgetPledgeRefresh: m.start, continueBudgetPledgeRefresh: m.resume, savePledgeAdjustment: m.adjust }));
+vi.mock("@/app/api/utils/fyBudgetPledges", async original => ({ ...await original(), readBudgetPledgeState: m.read, startBudgetPledgeRefresh: m.start, continueBudgetPledgeRefresh: m.resume, savePledgeAdjustment: m.adjust, savePledgeAllocation: m.allocate }));
 vi.mock("@/app/api/utils/fyRevenueGoals", async original => ({ ...await original(), revenueTransport: m.transport }));
 import { suggestPledgeColumns } from "@/utils/fyBudgetPledges";
 import { GET, POST } from "./route";
@@ -20,6 +20,7 @@ beforeEach(() => {
   m.user.mockResolvedValue({ id: 1, role: "admin", active: true }); m.access.mockResolvedValue({ canView: true });
   m.read.mockResolvedValue(state); m.start.mockResolvedValue(state); m.resume.mockResolvedValue(state);
   m.adjust.mockResolvedValue(state);
+  m.allocate.mockResolvedValue(state);
   m.transport.mockResolvedValue({ metadata: m.metadata });
   m.metadata.mockResolvedValue({ id: "31076", name: input.queryName, type: "Gift", select_fields: fields.map(name => ({ query_field: { selected_field_name: name } })) });
 });
@@ -38,7 +39,8 @@ it("gives authorized viewers cached, private paginated results, not a running jo
 });
 it.each(["mgo", "executive"])("blocks %s from source inspection, start and continuation", async role => {
   m.user.mockResolvedValue({ id: 2, role, active: true });
-  for (const operation of ["fields", "refresh", "continue", "adjust", "reset-adjustment"]) expect((await POST(request({ operation, input, revision: null }))).status).toBe(403);
+  for (const operation of ["fields", "refresh", "continue", "adjust", "reset-adjustment", "allocate", "reset-allocation"]) expect((await POST(request({ operation, input, revision: null }))).status).toBe(403);
+  expect(m.allocate).not.toHaveBeenCalled();
   expect(m.adjust).not.toHaveBeenCalled();
   expect(m.transport).not.toHaveBeenCalled();
 });
@@ -74,4 +76,14 @@ it.each(["admin", "advancement_services"])("saves %s adjustments locally without
   m.user.mockResolvedValue({ id: 7, role, active: true });
   for (const operation of ["adjust", "reset-adjustment"]) expect((await POST(request({ operation, revision: null, input: { key: "1:1", amount: "100", reason: "Partial" } }))).status).toBe(200);
   expect(m.transport).not.toHaveBeenCalled(); expect(m.adjust).toHaveBeenCalledTimes(2);
+});
+it.each(["admin", "advancement_services"])("saves %s goal splits without NXT access", async role => {
+  m.user.mockResolvedValue({ id: 7, role, active: true });
+  for (const operation of ["allocate", "reset-allocation"]) {
+    const response = await POST(request({ operation, revision: null, input: { key: "1:1", salaryAmount: "100", reason: "Approved allocation" } }));
+    expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  }
+  expect(m.allocate).toHaveBeenCalledTimes(2); expect(m.transport).not.toHaveBeenCalled();
+  expect((await POST(request({ operation: "allocate", revision: null, input: {} }, { origin: "https://other.example" }))).status).toBe(403);
+  expect(m.allocate).toHaveBeenCalledTimes(2);
 });

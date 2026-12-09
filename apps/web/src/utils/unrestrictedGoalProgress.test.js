@@ -9,6 +9,16 @@ const goal = (cash = 3000, priorYear = 2000, savings = 1000, target = 10000) => 
   remainingCents: Math.max(0, target - cash - priorYear - savings),
 });
 describe("unrestricted goal progress display", () => {
+  it("adds expected savings only to the bar, keeps exact source totals and bounds surplus", () => {
+    const input = goal(), coverage = { totalCents: 7000, pledgedCents: 1000, remainingCents: 3000 };
+    const before = structuredClone({ input, coverage });
+    const view = unrestrictedGoalProgress(10000, input, coverage, 500);
+    expect(view.percent).toBe(75); expect(view.amounts.slice(-2)).toEqual([{ key: "expectedSavings", cents: 500 }, { key: "remaining", cents: 2500 }]);
+    expect(view.segments.at(-2)).toEqual({ key: "expectedSavings", width: 5 });
+    expect(unrestrictedGoalProgress(10000, input, coverage, 10000).progress).toBe(100);
+    expect({ input, coverage }).toEqual(before);
+    for (const invalid of [null, -1, 0.5, Number.MAX_SAFE_INTEGER]) expect(unrestrictedGoalProgress(10000, input, coverage, invalid)).toBeNull();
+  });
   it("splits the counted total by funding source without changing it", () => {
     const input = goal(), before = structuredClone(input);
     expect(unrestrictedGoalProgress(10000, input)).toEqual({ netOnly: false, percent: 60, progress: 60,

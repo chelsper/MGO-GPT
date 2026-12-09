@@ -18,6 +18,11 @@ export function revenuePledgedCoverage(config, goal, expected) {
   };
 }
 
+export function coverageWithExpectedSavings(target, coverage, savings) {
+  if (!coverage) return null;
+  return goalPledgedCoverage(target, coverage.totalCents, savings);
+}
+
 // The screen and PDF share these allocations; neither recalculates source amounts.
 export function unrestrictedProjectionRows(config, goal, expected) {
   const current = value => goal.activeFiscalYear ? value : null;
@@ -62,7 +67,7 @@ export function salaryProjectionRows(config, goal, expected, ready) {
       { label: "Realized salary savings", cents: current(salary.savingsCents), href: "#manual-savings" },
     ],
     expectedRows: [
-      { label: "Pledge installments allocated to salaries", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Fills only the remaining salary need." },
+      { label: "Pledge installments allocated to salaries", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Saved splits take priority; unassigned Impact Fund installments fill the remaining salary need." },
       { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to unrestricted revenue." },
     ],
     estimateRows: [{ label: "Estimates allocated to salaries", cents: current(expected.salarySamePeriodCents), href: "#same-period-heading",

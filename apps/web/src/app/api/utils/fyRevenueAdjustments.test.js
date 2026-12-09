@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 vi.mock("./sql", () => ({ default: vi.fn(() => { throw new Error("Live database forbidden"); }) }));
 import { adjustmentAmount, manualGoalConfig, saveManualGoalEntry, saveRevenueGoalTargets } from "./fyRevenueAdjustments";
-import { countableInstallment, publicBudgetPledgeState, savePledgeAdjustment, startBudgetPledgeRefresh, continueBudgetPledgeRefresh } from "./fyBudgetPledges";
+import { countableInstallment, publicBudgetPledgeState, savePledgeAdjustment, savePledgeAllocation, startBudgetPledgeRefresh, continueBudgetPledgeRefresh } from "./fyBudgetPledges";
 import { unrestrictedExpectedGoal, suggestPledgeColumns } from "@/utils/fyBudgetPledges";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 const now = new Date("2026-10-19T15:00:00Z"), user = { id: 7, name: "Test Administrator" };
@@ -141,8 +141,8 @@ it("returns adjusted fund totals from all installments regardless of search or p
   for (const options of [{page:2},{search:"Other Scholarship"},{search:"not found"}]) {
     const view = publicBudgetPledgeState(state, options);
     expect(view.snapshot.countableCents).toBe(5960000);
-    expect(view.snapshot.fundTotals).toEqual([{fundName:"Future. Made. Impact Fund",countableCents:5460000},
-      {fundName:"Other Scholarship",countableCents:500000}]);
+    expect(view.snapshot.fundTotals).toEqual([{fundName:"Future. Made. Impact Fund",countableCents:5460000,automaticCents:5460000,manualSalaryCents:0,manualRevenueCents:0},
+      {fundName:"Other Scholarship",countableCents:500000,automaticCents:500000,manualSalaryCents:0,manualRevenueCents:0}]);
   }
 });
 it.each([{ amount: "1000.01" }, { amount: "-1" }, { reason: "" }, { key: "missing" }, { userId: 1 }])("rejects invalid adjustment %j", async changes => {
@@ -165,9 +165,55 @@ it("keeps adjustments and audit history across an actual refresh and uses filter
     execute: async () => ({ body: new TextEncoder().encode(`${fields.join(",")}\n1,Fictional Donor,1000,12/01/2026,Example fund`), contentType: "text/csv", queryJobRowCount: 1 }),
     pledge: async (id, section) => section === "gift" ? { id, type: "Pledge", constituent_id: "5", amount: { value: 1000 }, balance: { value: 800 }, gift_splits: [{ fund_id: "10" }] }
       : { installments: [{ id: "11", date: "2026-12-01", amount: { value: 1000 }, balance: 800 }] } };
-  const pending = await startBudgetPledgeRefresh({ ...f, revision: saved.revision, input: source, transport });
+  const allocated = await savePledgeAllocation({ ...f, revision: saved.revision, operation: "allocate", input: { key: row.key, salaryAmount: "150", reason: "25 percent salary" } });
+  const pending = await startBudgetPledgeRefresh({ ...f, revision: allocated.revision, input: source, transport });
   const result = await continueBudgetPledgeRefresh({ ...f, revision: pending.revision, transport });
-  expect(result.adjustmentHistory).toEqual(saved.adjustmentHistory); expect(result.adjustments).toEqual(saved.adjustments);
+  expect(result.adjustmentHistory).toEqual(allocated.adjustmentHistory); expect(result.adjustments).toEqual(saved.adjustments);
+  expect(result.allocations).toEqual(allocated.allocations);
   const view = publicBudgetPledgeState(result, { search: "no match" });
   expect(view.rows).toEqual([]); expect(view.snapshot).toMatchObject({ outstandingCents: 80000, countableCents: 40000, adjustedCount: 1 });
+  expect(view.snapshot.fundTotals[0]).toMatchObject({ manualSalaryCents: 10000, manualRevenueCents: 30000, automaticCents: 0 });
+});
+it("saves an audited goal split, preserves percentages through payments and resets without changing the source", async () => {
+  const f = fixture({ revision: "initial", snapshot: { period, rows: [row], outstandingCents: 100000 } });
+  const state = await savePledgeAllocation({ ...f, operation: "allocate", input: { key: row.key, salaryAmount: "250", reason: "Approved split" } });
+  expect(state.snapshot.rows[0]).toEqual(row);
+  expect(state.adjustmentHistory[0]).toMatchObject({ operation: "allocate", userId: user.id, reason: "Approved split" });
+  for (const balance of [100000, 80001, 1, 0]) {
+    const view = publicBudgetPledgeState({ ...state, snapshot: { ...state.snapshot, outstandingCents: balance, rows: [{ ...row, outstandingCents: balance }] } });
+    expect(view.rows[0].salaryAllocationCents).toBe(Math.round(balance / 4));
+    expect(view.rows[0].salaryAllocationCents + view.rows[0].revenueAllocationCents).toBe(balance);
+    expect(view.snapshot.allocationsNeedingReview).toBe(0);
+  }
+  await expect(savePledgeAllocation({ ...f, operation: "allocate", input: { key: row.key, salaryAmount: "0", reason: "Stale" } })).rejects.toMatchObject({ status: 409 });
+  const reset = await savePledgeAllocation({ ...f, revision: state.revision, operation: "reset-allocation", input: { key: row.key, reason: "Restore rule" } });
+  expect(publicBudgetPledgeState(reset).rows[0].allocation).toBeNull(); expect(reset.adjustmentHistory).toHaveLength(2);
+});
+it.each([{ salaryAmount: "1000.01" }, { salaryAmount: "-1" }, { salaryAmount: "1e2" }, { salaryAmount: "1.001" },
+  { salaryAmount: 100 }, { reason: "" }, { key: "absent" }, { userId: 9 }])("rejects unsafe split %j before writing", async changes => {
+  const f = fixture({ revision: "initial", snapshot: { period, rows: [row], outstandingCents: 100000 } });
+  await expect(savePledgeAllocation({ ...f, operation: "allocate", input: { key: row.key, salaryAmount: "100", reason: "Test split", ...changes } })).rejects.toThrow();
+  expect(f.db).toHaveBeenCalledTimes(1);
+});
+it("holds changed-source splits, supports reapproval, and never silently applies them to a later FY", async () => {
+  const f = fixture({ revision: "initial", snapshot: { period, rows: [row], outstandingCents: 100000 } });
+  const state = await savePledgeAllocation({ ...f, operation: "allocate", input: { key: row.key, salaryAmount: "250", reason: "Approved" } });
+  for (const patch of [{ fundName: "Different fund" }, { dueDate: "2027-01-01" }, { scheduledCents: 110000 }, { outstandingCents: 110000 }]) {
+    const view = publicBudgetPledgeState({ ...state, snapshot: { ...state.snapshot, rows: [{ ...row, ...patch }] } });
+    expect(view.snapshot).toMatchObject({ countableCents: 0, allocationsNeedingReview: 1 });
+  }
+  const later = publicBudgetPledgeState({ ...state, snapshot: { ...state.snapshot, period: { startsOn: "2027-07-01" } } });
+  expect(later.rows[0].allocation).toBeNull();
+  const adjusted = await savePledgeAdjustment({ ...f, revision: state.revision, operation: "adjust", input: { key: row.key, amount: "600", reason: "Exclude campaign expenses" } });
+  expect(publicBudgetPledgeState(adjusted).snapshot.allocationsNeedingReview).toBe(1);
+  const approved = await savePledgeAllocation({ ...f, revision: adjusted.revision, operation: "allocate", input: { key: row.key, salaryAmount: "100", reason: "Reapprove new eligible amount" } });
+  expect(publicBudgetPledgeState(approved).rows[0]).toMatchObject({ salaryAllocationCents: 10000, revenueAllocationCents: 50000 });
+});
+it("rejects a split during refresh, outside the current FY, or without a positive eligible amount", async () => {
+  for (const changes of [{ job: { status: "paused" } }, { snapshot: { period: { ...period, endsOn: "2028-06-30" }, rows: [row] } },
+    { snapshot: { period, rows: [{ ...row, outstandingCents: 0 }] } }]) {
+    const f = fixture({ revision: "initial", snapshot: { period, rows: [row] }, ...changes });
+    await expect(savePledgeAllocation({ ...f, operation: "allocate", input: { key: row.key, salaryAmount: "0", reason: "Test" } })).rejects.toThrow();
+    expect(f.db).toHaveBeenCalledTimes(1);
+  }
 });
