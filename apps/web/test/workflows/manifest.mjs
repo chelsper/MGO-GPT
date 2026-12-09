@@ -283,6 +283,7 @@ export const workflowGroups = {
     "src/app/api/reports/fy-revenue-goals/export/route.test.js",
     "src/app/api/reports/fy-revenue-goals/targets/route.test.js",
     "src/app/reports/dashboards/fy-revenue-goals/GoalSettings.test.jsx",
+    "src/app/reports/dashboards/fy-revenue-goals/useSavedRevenueSync.test.jsx",
     "src/app/reports/dashboards/fy-revenue-goals/RevenueExcelExport.test.jsx",
     "src/utils/revenueAttention.test.js",
     "src/utils/revenueSourceChange.test.js",

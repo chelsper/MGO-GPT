@@ -7,6 +7,7 @@ import UnrestrictedGoalProgress from "./UnrestrictedGoalProgress";
 import { UnrestrictedProjectionReview } from "./ProjectionReview";
 import styles from "./revenue.module.css";
 import RevenueScenarios from "./RevenueScenarios";
+import { revenuePledgedCoverage } from "@/utils/revenueGoalDisplay";
 
 const refreshed = snapshot => snapshot?.refreshedAt && Number.isFinite(Date.parse(snapshot.refreshedAt))
   ? `Saved ${new Date(snapshot.refreshedAt).toLocaleString()}` : "No saved query total";
@@ -16,6 +17,7 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
   if (!config) return null;
   const goal = unrestrictedRevenueGoal(config, reinvestmentSnapshot, cashSnapshot, now, cashFundNames, savings);
   const expected = projectedRevenueGoal(config, goal, pledgeSnapshot, opportunityForecast, comparison);
+  const coverage = revenuePledgedCoverage(config, goal, expected).unrestricted;
   const hasSavings = goal.savings.available && (goal.savings.operating.totalCents > 0 || goal.savings.salary.totalCents > 0);
   const complete = goal.totalCents !== null;
   const pending = !goal.activeFiscalYear ? `${config.label} configuration needs updating` : goal.overflow ? "Total needs review" : "Awaiting source totals";
@@ -24,17 +26,19 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       <h2 id="unrestricted-goal-heading">Unrestricted revenue goal</h2><p>Budget-relieving cash and {EXISTING_CASH_LABEL}{hasSavings && ", plus realized operating savings"}{goal.salary && ", after the salary allocation"}.</p></div></header>
     <dl className={styles.goalTarget}><div><dt>Annual goal</dt><dd>{revenueMoney(config.cents)}</dd></div></dl>
     <dl className={styles.goalMetrics}>
-      <div><dt>Counted toward goal</dt><dd className={styles.goalTotal}>{complete ? revenueMoney(goal.totalCents) : <span className={styles.goalPending}>{pending}</span>}</dd></div>
-      <div><dt>Remaining to goal</dt><dd>{complete ? revenueMoney(goal.remainingCents) : <span className={styles.goalPending}>{pending}</span>}</dd>
-        {goal.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(goal.aboveGoalCents)} above goal</p>}</div>
+      <div><dt>Counted + pledged</dt><dd className={styles.goalTotal}>{coverage ? revenueMoney(coverage.totalCents) : <span className={styles.goalPending}>{complete ? "Awaiting pledge allocation" : pending}</span>}</dd></div>
+      <div><dt>Remaining after pledges</dt><dd>{coverage ? revenueMoney(coverage.remainingCents) : <span className={styles.goalPending}>Awaiting totals</span>}</dd>
+        {coverage?.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(coverage.aboveGoalCents)} above goal including pledges</p>}</div>
       <div><dt>Projected year-end total</dt><dd>{expected.totalCents !== null ? revenueMoney(expected.totalCents) : <span className={styles.goalPending}>Awaiting projection</span>}</dd>
         {expected.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(expected.aboveGoalCents)} projected above goal</p>}</div>
     </dl>
-    {complete ? <UnrestrictedGoalProgress config={config} goal={goal} /> : <p role="status" className={styles.goalNotice}>{!goal.activeFiscalYear
+    <dl className={styles.coverageBasis}><div><dt>Counted toward goal</dt><dd>{revenueMoney(goal.totalCents)}</dd></div>
+      <div><dt>Pledged toward this goal</dt><dd>{revenueMoney(coverage?.pledgedCents)}</dd></div></dl>
+    {complete ? <UnrestrictedGoalProgress config={config} goal={goal} coverage={coverage} /> : <p role="status" className={styles.goalNotice}>{!goal.activeFiscalYear
       ? `These fixed entries and the ${revenueMoney(config.cents)} target apply to ${config.label} only. Update the fiscal-year configuration before combining them with another year's query totals.`
       : goal.overflow ? "A source amount exceeds the supported reporting range. The combined total has not been calculated."
       : `Waiting for saved ${goal.missing.join(" and ")} totals. The full goal total and remaining amount will appear once all required sources are available.`}</p>}
-    <p className={styles.help}>The year-end projection adds pledge installments due, opportunity forecasts, expected operating savings, and FY26-based estimates for the rest of FY27, not received cash.</p>
+    <p className={styles.help}>The year-end projection includes the counted and pledged amounts above, then adds opportunity forecasts, expected operating savings, and FY26-based estimates. Pledges are included once, not added again.</p>
     <details className={styles.goalDetails}><summary>View unrestricted breakdown</summary>
     <UnrestrictedProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} />
     <div className={styles.projectionNotes}>
@@ -42,7 +46,7 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
       {expected.salaryExpectedCents > 0 && <p className={styles.help}>{revenueMoney(expected.salaryExpectedCents)} of pledge installments allocated separately to salaries.</p>}
       {expected.opportunityExpectedCents === null && <p role="status">The combined projection is waiting for saved opportunity installments to be checked against the current pledge list.</p>}
       <p className={styles.help}>{expected.totalCents === null ? "The projection appears once cash totals and verified installments for this fiscal year are available. " : ""}
-        Pledge installments are added only in this projection, not the headline total. Expected amounts are not cash already received. Query 31076 · {refreshed(pledgeSnapshot)}. After payments arrive, use Refresh all dashboard sources to update cash and installments together.</p>
+        Pledge installments appear in both the headline and projection, counted once in each. They are not cash already received. Query 31076 · {refreshed(pledgeSnapshot)}. After payments arrive, use Refresh all dashboard sources to update cash and installments together.</p>
       {hasSavings && <p className={styles.help}>Expected salary savings reduce projected salary need, but do not release received Impact Fund cash until realized.</p>}
     </div>
     <div className={styles.goalBreakdown}>

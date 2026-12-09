@@ -5,14 +5,20 @@ import { revenueMoney } from "@/utils/fyRevenueGoals";
 import styles from "./revenue.module.css";
 import { revenueReviewTarget } from "@/utils/revenueAttention";
 
-export default function OpportunityInstallmentsPanel({ pledgeRevision, managementMode = true, onChange, onRefreshBlockedChange, onEditingChange }) {
+export default function OpportunityInstallmentsPanel({ pledgeRevision, refreshResult, managementMode = true, onChange, onRefreshBlockedChange, onEditingChange }) {
   const [data, setData] = useState(null), [error, setError] = useState("");
   const [busy, setBusy] = useState(true), [editor, setEditor] = useState(null), [reload, setReload] = useState(0);
   const [removal, setRemoval] = useState(null), removing = useRef(false);
   const notify = useRef(onChange), block = useRef(onRefreshBlockedChange);
+  const appliedRefresh = useRef(null);
   notify.current = onChange; block.current = onRefreshBlockedChange;
   useEffect(() => {
     if (removing.current) return;
+    if (refreshResult && appliedRefresh.current !== refreshResult) {
+      appliedRefresh.current = refreshResult;
+      setData(refreshResult); notify.current(refreshResult.forecast); setError(""); setBusy(false);
+      return;
+    }
     const controller = new AbortController();
     setBusy(true); setError(""); notify.current(null);
     fetch("/api/reports/fy-revenue-goals/opportunity-installments", { cache: "no-store", signal: controller.signal })
@@ -23,7 +29,7 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, managemen
       }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setData(null); } })
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [pledgeRevision, reload]);
+  }, [pledgeRevision, reload, refreshResult]);
   useEffect(() => { block.current?.(Boolean(editor) || Boolean(removal) || busy); return () => block.current?.(false); }, [editor, removal, busy]);
   useEffect(() => { onEditingChange?.(Boolean(editor) || Boolean(removal)); }, [editor, removal, onEditingChange]);
   async function remove(event) {

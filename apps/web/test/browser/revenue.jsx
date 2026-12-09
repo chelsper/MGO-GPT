@@ -74,7 +74,12 @@ export function revenueFixture() {
   if (new URLSearchParams(window.location.search).has('revenueViewer')) {
     for (const value of Object.values(responses)) { value.canManage = false; value.canEditGoals = false; }
   }
-  window.fixture = {requests: [], ...(comparisonMode ? {setTime(value) {
+  window.fixture = {requests: [], updateSavedGoals() {
+    responses[base].goal.cents = 700000000;
+    responses[base].goal.salaryGoal.cents = 60000000;
+    responses[base].goal.fixedContributions[1].cents = 30000000;
+    responses[`${base}/opportunity-installments`].forecast.totalCents = 10000000;
+  }, ...(comparisonMode ? {setTime(value) {
     fixtureTime = RealDate.parse(value);
     document.dispatchEvent(new Event('visibilitychange'));
   }} : {})};

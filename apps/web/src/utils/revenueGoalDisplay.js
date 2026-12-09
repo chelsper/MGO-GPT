@@ -1,5 +1,23 @@
 import { unrestrictedCountedSources, UNRESTRICTED_PROGRESS_LABELS } from "./unrestrictedGoalProgress";
 
+// Pledges are already allocated by the projection model. Never add forecasts here.
+export function goalPledgedCoverage(target, counted, pledged) {
+  if (![target, counted, pledged].every(Number.isSafeInteger) || target <= 0 || pledged < 0) return null;
+  const total = BigInt(counted) + BigInt(pledged), remaining = BigInt(target) - total;
+  const values = { totalCents: Number(total), remainingCents: Number(remaining > 0n ? remaining : 0n),
+    aboveGoalCents: Number(remaining < 0n ? -remaining : 0n) };
+  return Object.values(values).every(Number.isSafeInteger) ? { ...values, pledgedCents: pledged } : null;
+}
+
+export function revenuePledgedCoverage(config, goal, expected) {
+  const allocated = goal.activeFiscalYear && (!goal.salary || Number.isSafeInteger(expected.salaryExpectedCents));
+  return {
+    unrestricted: allocated ? goalPledgedCoverage(config.cents, goal.totalCents, expected.expectedCents) : null,
+    salary: allocated && goal.salary && !goal.salary.overflow ? goalPledgedCoverage(goal.salary.targetCents,
+      goal.salary.countedCents ?? goal.salary.allocatedCents, expected.salaryExpectedCents) : null,
+  };
+}
+
 // The screen and PDF share these allocations; neither recalculates source amounts.
 export function unrestrictedProjectionRows(config, goal, expected) {
   const current = value => goal.activeFiscalYear ? value : null;

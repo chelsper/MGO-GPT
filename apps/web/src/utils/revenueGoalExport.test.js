@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { revenueGoalExport, revenueExportStamp } from "./revenueGoalExport";
 import { revenueExportFixture, exportTime } from "../../test/fixtures/revenueExport.mjs";
+import { goalPledgedCoverage, revenuePledgedCoverage } from "./revenueGoalDisplay";
 const block = (report, title) => report.blocks.find(b => b.title === title);
 const amount = (report, title, label) => block(report, title).rows.find(r => r.label === label)?.cents;
 
@@ -8,12 +9,53 @@ it("matches both goals, full 10% salary allocation and distinct forecast scenari
   const input = revenueExportFixture(), before = structuredClone(input), report = revenueGoalExport(input, exportTime);
   expect(report.warning).toBe(""); expect(input).toEqual(before);
   expect(amount(report, "Unrestricted revenue goal", "Counted toward goal")).toBe(81000000);
+  expect(amount(report, "Unrestricted revenue goal", "Counted + pledged")).toBe(91000000);
+  expect(amount(report, "Unrestricted revenue goal", "Remaining after pledges")).toBe(559000000);
+  expect(amount(report, "Salary funding goal", "Counted + pledged")).toBe(70000000);
+  expect(amount(report, "Salary funding goal", "Remaining after pledges")).toBe(15000000);
   expect(amount(report, "Unrestricted revenue goal", "Projected year-end total")).toBe(123000000);
   expect(amount(report, "Salary funding goal", "Counted toward goal")).toBe(50000000);
   expect(amount(report, "Salary funding goal", "Projected year-end total")).toBe(85000000);
   expect(block(report, "Unrestricted year-end scenarios").rows.map(r => r.cents)).toEqual([110000000, 123000000, 128000000]);
   expect(report.blocks.flatMap(b => b.rows).find(r => r.label === "Gift re-investment allocated to salaries").cents).toBe(10000000);
   expect(report.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.pdf");
+});
+
+it.each(["pledges", "history"])("withholds both combined headlines when %s needed for salary allocation is missing", key => {
+  const input = revenueExportFixture();
+  if (key === "pledges") input.pledgeData = null;
+  else input.samePeriodData.cash.snapshot = null;
+  const report = revenueGoalExport(input, exportTime);
+  for (const title of ["Unrestricted revenue goal", "Salary funding goal"]) {
+    expect(amount(report, title, "Counted + pledged")).toBeNull();
+    expect(amount(report, title, "Remaining after pledges")).toBeNull();
+    expect(amount(report, title, "Counted toward goal")).not.toBeNull();
+  }
+});
+it("shows verified pledged coverage without waiting on an opportunity forecast", () => {
+  const input = revenueExportFixture(); input.opportunityForecast = null;
+  const report = revenueGoalExport(input, exportTime);
+  expect(amount(report, "Unrestricted revenue goal", "Counted + pledged")).toBe(91000000);
+  expect(amount(report, "Unrestricted revenue goal", "Projected year-end total")).toBeNull();
+});
+it("recomputes both PDF headlines and pledge allocation using changed targets and manual entries", () => {
+  const input = revenueExportFixture(); input.data.goal.cents = 700000000;
+  input.data.goal.salaryGoal.cents = 55000000;
+  input.data.goal.fixedContributions[1].cents += 10000000;
+  const report = revenueGoalExport(input, exportTime);
+  // The existing allocation sends the historical gift-tax estimate to salaries first.
+  expect(amount(report, "Salary funding goal", "Pledged toward this goal")).toBe(0);
+  expect(amount(report, "Unrestricted revenue goal", "Counted + pledged")).toBe(121000000);
+  expect(amount(report, "Unrestricted revenue goal", "Remaining after pledges")).toBe(579000000);
+  expect(amount(report, "Salary funding goal", "Annual goal")).toBe(55000000);
+});
+it("handles zero pledges, negative adjustments, surplus, unsafe sums and wrong-year coverage", () => {
+  expect(goalPledgedCoverage(100, 80, 0)).toMatchObject({ totalCents: 80, remainingCents: 20 });
+  expect(goalPledgedCoverage(100, -20, 130)).toMatchObject({ totalCents: 110, remainingCents: 0, aboveGoalCents: 10 });
+  expect(goalPledgedCoverage(100, Number.MAX_SAFE_INTEGER, 1)).toBeNull();
+  expect(goalPledgedCoverage(100, 80, null)).toBeNull();
+  expect(goalPledgedCoverage(100, 80, -1)).toBeNull();
+  expect(revenuePledgedCoverage({ cents: 100 }, { activeFiscalYear: false, totalCents: 80 }, { expectedCents: 20 }).unrestricted).toBeNull();
 });
 it("keeps expected manual entries in counted totals, with status labels and distinct savings", () => {
   const report = revenueGoalExport(revenueExportFixture(), exportTime);

@@ -200,7 +200,8 @@ it("keeps a newly saved entry when a slower source refresh returns older savings
 it("combines cached snapshots, keeping expected receipts separate without running NXT queries", async () => {
   render(<Page />);
   await waitFor(() => expect(goal().getByText("$3,530,000.00")).toBeVisible());
-  expect(goal().getByText("Remaining to goal").nextElementSibling).toHaveTextContent("$2,970,000.00");
+  expect(goal().getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$2,870,000.00");
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,630,000.00");
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,630,000.00");
   expect(fetch).toHaveBeenCalledTimes(3);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([API, CASH_API, PLEDGE_API]);
@@ -222,7 +223,7 @@ it("automatically updates the roll-up after either source refresh, without reloa
   show("Funding Details");
   fireEvent.click(screen.getByRole("button", { name: "Refresh re-investment totals", exact: true }));
   show("Overview");
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "23.5% of salary goal; $200,000.00 allocated toward $850,000.00"));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "23.5% of salary goal; $200,000.00 counted and $0.00 pledged toward $850,000.00. Pledged amounts are not received cash."));
   expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,630,000.00");
   expect(fetch.mock.calls[4][0]).toBe(API); expect(fetch).toHaveBeenCalledTimes(5);
 });
@@ -257,13 +258,13 @@ it("shows separate salary progress and routes Impact Fund cash and installments 
   fetch.mockImplementation(async url=>json(url===CASH_API?impactCash:url===PLEDGE_API?impactPledges:initialRevenue));
   render(<Page/>);
   const salary = within(await screen.findByRole("region", {name:"Salary funding goal"}));
-  await waitFor(()=>expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "82.4% of salary goal; $700,000.00 allocated toward $850,000.00"));
+  await waitFor(()=>expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "100% of salary goal; $700,000.00 counted and $150,000.00 pledged toward $850,000.00. Pledged amounts are not received cash."));
   expect(goal().getByText("$3,530,000.00")).toBeVisible();
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,780,000.00");
   fireEvent.click(screen.getByText("View unrestricted breakdown"));
   fireEvent.click(screen.getByText("View salary breakdown"));
-  expect(goal().getByText("$250,000.00")).toBeVisible();
-  expect(salary.getAllByText("$150,000.00")).toHaveLength(2);
+  expect(goal().getByText("Pledged toward this goal").nextElementSibling).toHaveTextContent("$250,000.00");
+  expect(salary.getByText("Pledged toward this goal").nextElementSibling).toHaveTextContent("$150,000.00");
   show("Funding Details");
   expect(screen.getByText(/Cash toward the unrestricted goal: \$500,000.00/)).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(3);
@@ -272,18 +273,20 @@ it("shows separate salary progress and routes Impact Fund cash and installments 
   fireEvent.click(screen.getByRole("button",{name:"Refresh cash totals"}));
   show("Overview");
   await waitFor(()=>expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow","100"));
-  expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,680,000.00");
+  await waitFor(() => expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,680,000.00"));
   expect(salary.getByText("$150,000.00")).toBeVisible();
 });
-it("refreshes expected installments without modifying cash received or its progress bar", async () => {
+it("refreshes pledged installments in the headline and bar without modifying counted cash", async () => {
   render(<Page />); await waitFor(() => expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,630,000.00"));
-  const cashProgress = goal().getByRole("progressbar").getAttribute("aria-valuetext");
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,630,000.00");
   fetch.mockResolvedValueOnce(json({ ...initialPledges, snapshot: { ...initialPledges.snapshot, outstandingCents: 20000000, fundTotals: pledgeFunds(20000000) } }));
   show("Funding Details");
   fireEvent.click(screen.getByRole("button", { name: "Refresh pledge installments" }));
   show("Overview");
   await waitFor(() => expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,730,000.00"));
-  expect(goal().getByText("$3,530,000.00")).toBeVisible(); expect(goal().getByRole("progressbar")).toHaveAttribute("aria-valuetext", cashProgress);
+  expect(goal().getByText("$3,530,000.00")).toBeVisible();
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,730,000.00");
+  expect(goal().getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("Pledged: $200,000.00"));
   expect(fetch.mock.calls[3][0]).toBe(PLEDGE_API);
 });
 it("uses the adjusted installment total instead of the NXT balance without changing cash", async () => {
@@ -291,7 +294,7 @@ it("uses the adjusted installment total instead of the NXT balance without chang
   render(<Page />); await waitFor(() => expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,605,000.00"));
   expect(goal().getByText("$3,530,000.00")).toBeVisible();
   fireEvent.click(screen.getByText("View unrestricted breakdown"));
-  expect(goal().getByText("$75,000.00")).toBeVisible();
+  expect(goal().getByText("Pledged toward this goal").nextElementSibling).toHaveTextContent("$75,000.00");
 });
 it("rolls a manual receipt immediately into both projections without refreshing either NXT query", async () => {
   const config = { ...UNRESTRICTED_GOAL_CONFIG, manual: { revision: null, entries: UNRESTRICTED_GOAL_CONFIG.fixedContributions.map(item => ({ ...item, archived: false, origin: "initial", receivedDate: null, reason: "Existing" })), history: [], historyCount: 0 } };
@@ -325,7 +328,7 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
   const assertTotals = () => {
     expect(goal().getByText("$501,000.00")).toBeVisible();
     expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$601,000.00");
-    expect(goal().getByText("Remaining to goal").nextElementSibling).toHaveTextContent("$5,999,000.00");
+    expect(goal().getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$5,899,000.00");
   };
   const receiptLegend = () => within(document.querySelector('[aria-label="Sources counted toward goal"]'));
   const statusAmount = label => receiptLegend().getByText(label).nextElementSibling.querySelector("span").textContent;
@@ -374,8 +377,86 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
 });
 
 const allButton = () => screen.getByRole("button", { name: "Refresh all dashboard sources" });
+it("saving both annual goals immediately reallocates cash and pledges across both cards and funding details", async () => {
+  const config = { ...initialRevenue.goal, manual: { revision: "manual-one", entries: initialRevenue.goal.fixedContributions, history: [] } };
+  const cash = { ...initialCash, snapshot: { ...initialCash.snapshot, receivedCents: 110000000,
+    groups: initialCash.snapshot.groups.map(group => group.key === "impact" ? { ...group, receivedCents: 60000000 } : group) } };
+  const pledges = { ...initialPledges, snapshot: { ...initialPledges.snapshot, outstandingCents: 40000000, countableCents: 40000000,
+    fundTotals: [{ fundName: "Future. Made. Impact Fund", countableCents: 30000000 }, ...pledgeFunds(10000000)] } };
+  fetch.mockImplementation(async url => json(url === CASH_API ? cash : url === PLEDGE_API ? pledges : { ...initialRevenue, goal: config, canEditGoals: true }));
+  render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,780,000.00");
+  show("Manage Entries");
+  fireEvent.click(screen.getByRole("button", { name: "Edit annual goals" }));
+  fireEvent.change(screen.getByLabelText("Unrestricted annual goal"), { target: { value: "7000000" } });
+  fireEvent.change(screen.getByLabelText("Salary annual goal"), { target: { value: "600000" } });
+  fireEvent.change(screen.getByLabelText("Reason for change"), { target: { value: "Fictional revised budget" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fetch.mockResolvedValueOnce(json({ goal: { ...config, cents: 700000000, salaryGoal: { ...config.salaryGoal, cents: 60000000 } } }));
+  fireEvent.click(screen.getByRole("button", { name: "Save annual goals" }));
+  await screen.findByText(/Goals saved/); show("Overview");
+  expect(goal().getByText("Annual goal").nextElementSibling).toHaveTextContent("$7,000,000.00");
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$4,030,000.00");
+  expect(goal().getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$2,970,000.00");
+  expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$4,030,000.00");
+  const salary = within(screen.getByRole("region", { name: "Salary funding goal" }));
+  expect(salary.getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$600,000.00");
+  expect(salary.getByText("Pledged toward this goal").nextElementSibling).toHaveTextContent("$0.00");
+  expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  show("Funding Details");
+  expect(screen.getByText(/Cash toward the unrestricted goal: \$600,000.00/)).toBeVisible();
+  expect(fetch.mock.calls.filter(([, options]) => options.method)).toHaveLength(1);
+  expect(fetch.mock.calls.at(-1)[0]).toBe(`${API}/targets`);
+});
+it("reloads changed saved goals, manual entries and panel data without refreshing NXT", async () => {
+  render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
+  const updated = { ...initialRevenue, goal: { ...initialRevenue.goal, cents: 700000000,
+    fixedContributions: [...initialRevenue.goal.fixedContributions, { key: "new", label: "Fictional new prior-year allocation", cents: 10000000 }] } };
+  updated.goal.manual = { revision: "updated", entries: updated.goal.fixedContributions, history: [], historyCount: 0 };
+  const opportunities = { forecast: { entries: [], totalCents: 0, period: initialPledges.snapshot.period, activeFiscalYear: true,
+    pledgeRefreshedAt: initialPledges.snapshot.refreshedAt } };
+  fetch.mockImplementation(async url => json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : url.endsWith("opportunity-installments") ? opportunities : updated));
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved totals" }));
+  await screen.findByText(/Saved totals are up to date/);
+  expect(goal().getByText("Annual goal").nextElementSibling).toHaveTextContent("$7,000,000.00");
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,730,000.00");
+  expect(goal().getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,270,000.00");
+  show("Funding Details"); expect(screen.getByRole("row", { name: /Fictional new prior-year allocation/ })).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(7); expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
+});
 const zeroComparison = { canManage: true, revision: "comparison-one", source: { queryName: "Fictional comparison", columns: {}, confirmed: true },
   snapshot: { period: { startsOn: "2025-07-01", endsOn: "2026-06-30" }, coverageStartsOn: "2025-07-01", days: [], refreshedAt: "2026-10-19T12:00:00Z" } };
+it("restores comparison estimates with saved totals after lost-access recovery", async () => {
+  const revenue = { ...initialRevenue, samePeriod: { tax: { ...zeroComparison, snapshot: { ...zeroComparison.snapshot,
+    days: [{ date: "2025-12-08", cents: 100000000 }] } }, cash: zeroComparison } };
+  const saved = async url => json(url === CASH_API ? initialCash : url === PLEDGE_API ? initialPledges : revenue);
+  fetch.mockImplementation(saved);
+  render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
+  const before = within(screen.getByRole("region", { name: "Salary funding goal" })).getByText("Projected year-end total").nextElementSibling.textContent;
+  expect(before).toBe("$200,000.00");
+  fetch.mockResolvedValueOnce(json({}, 401));
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved totals" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Unrestricted revenue goal" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved totals" }));
+  await waitFor(() => expect(allButton()).toBeEnabled());
+  expect(screen.getByRole("region", { name: "FY26-based estimates" })).toBeVisible();
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByText("Projected year-end total").nextElementSibling.textContent).toBe(before));
+  expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
+});
+it("lets a read-only viewer reload saved configuration when no source existed on opening", async () => {
+  const revenue = { ...initialRevenue, canManage: false, source: null, snapshot: null };
+  fetch.mockImplementation(async url => json(url === CASH_API ? { ...initialCash, canManage: false } : url === PLEDGE_API ? { ...initialPledges, canManage: false } : revenue));
+  render(<Page />);
+  const reload = await screen.findByRole("button", { name: "Reload saved totals" });
+  await waitFor(() => expect(reload).toBeEnabled());
+  fetch.mockImplementation(async url => json(url === CASH_API ? { ...initialCash, canManage: false } : url === PLEDGE_API ? { ...initialPledges, canManage: false }
+    : url.endsWith("opportunity-installments") ? { forecast: { entries: [], totalCents: 0, period: initialPledges.snapshot.period,
+      activeFiscalYear: true, pledgeRefreshedAt: initialPledges.snapshot.refreshedAt } } : { ...initialRevenue, canManage: false }));
+  fireEvent.click(reload); await screen.findByText(/Saved totals are up to date/);
+  expect(goal().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,630,000.00");
+  expect(screen.queryByRole("button", { name: "Refresh all dashboard sources" })).toBeNull();
+  expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
+});
 it("keeps a savings draft across views without refetching or exposing edits in Funding Details", async () => {
   render(<Page />); await waitFor(() => expect(allButton()).toBeEnabled());
   show("Manage Entries");

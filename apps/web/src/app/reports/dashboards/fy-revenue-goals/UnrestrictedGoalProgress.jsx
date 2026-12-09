@@ -4,18 +4,18 @@ import styles from "./revenue.module.css";
 
 const percent = value => `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value)}%`;
 
-export default function UnrestrictedGoalProgress({ config, goal }) {
-  const breakdown = unrestrictedGoalProgress(config.cents, goal);
+export default function UnrestrictedGoalProgress({ config, goal, coverage }) {
+  const breakdown = unrestrictedGoalProgress(config.cents, goal, coverage);
   if (!breakdown) return <p className={styles.help}>The progress breakdown is unavailable. Review the saved totals below.</p>;
   const visible = breakdown.amounts;
   const description = visible.map(item => `${labels[item.key]}: ${revenueMoney(item.cents)}`).join("; ");
   return <div className={styles.segmentedProgress}>
     <div className={styles.segmentedTrack} role="progressbar" aria-label="Unrestricted revenue goal progress"
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={breakdown.progress}
-      aria-valuetext={`${percent(breakdown.percent)} of goal; ${revenueMoney(goal.totalCents)} counted toward ${revenueMoney(config.cents)}. ${description}. Prior-year funds are not new gifts received this year. Operating savings are costs avoided, not cash.`}>
+      aria-valuetext={`${percent(breakdown.percent)} of goal; ${revenueMoney(coverage?.totalCents ?? goal.totalCents)} ${coverage ? "counted + pledged" : "counted"} toward ${revenueMoney(config.cents)}. ${description}. Prior-year funds are not new gifts received this year. Operating savings are costs avoided, not cash.${coverage ? " Pledged amounts are unpaid installments due this fiscal year." : ""}`}>
       {breakdown.segments.filter(item => item.width > 0).map(item => <span key={item.key} data-status={item.key} aria-hidden="true" style={{ width: `${item.width}%` }} />)}
     </div>
-    <p className={styles.progressCaption}><strong>{percent(breakdown.percent)} counted toward goal</strong><span>Goal: {revenueMoney(config.cents)}</span></p>
+    <p className={styles.progressCaption}><strong>{percent(breakdown.percent)} {coverage ? "counted + pledged" : "counted toward goal"}</strong><span>Goal: {revenueMoney(config.cents)}</span></p>
     <dl className={styles.progressLegend} aria-label="Sources counted toward goal">
       {visible.map(item => <div key={item.key} data-status={item.key}>
         <dt><span className={styles.progressSwatch} data-status={item.key} aria-hidden="true" />{labels[item.key]}</dt>
@@ -25,6 +25,7 @@ export default function UnrestrictedGoalProgress({ config, goal }) {
       </div>)}
     </dl>
     <p className={styles.help}>Prior-year funds are unused funds approved by Finance for this goal, not new gifts this year. Operating savings are costs avoided, not cash.</p>
+    {coverage && <p className={styles.help}>Pledged amounts are unpaid installments due this fiscal year, after adjustments and salary allocation. They are not received cash.</p>}
     {breakdown.netOnly && <p className={styles.help}>This-year cash includes a negative adjustment. The bar shows net progress instead of colored source segments; the exact amounts are listed above.</p>}
     {goal.aboveGoalCents > 0 && <p className={styles.help}>The bar stops at the annual goal, with this-year cash counted first. The amounts above include the full surplus.</p>}
   </div>;
