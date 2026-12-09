@@ -24,7 +24,14 @@ it("keeps the optional outline within the existing project limit and explains no
   expect(INSTRUCTIONS_OUTLINE).toContain("No action needed (app only)");
   expect(INSTRUCTIONS_OUTLINE).toContain("If confirmation is pending, check the saved action instead of entering it again.");
   expect(INSTRUCTIONS_OUTLINE).toContain("Gift, pledge, and recent action details appear in the briefing.");
+  expect(INSTRUCTIONS_OUTLINE).toContain("Look for Saved to NXT");
+  expect(INSTRUCTIONS_OUTLINE).toContain("Save draft (not sent to NXT)");
   expect(INSTRUCTIONS_OUTLINE).not.toMatch(/check contact preferences/i);
+});
+it("updates old button names in displayed instructions without changing saved text", () => {
+  const original = "Choose Save & submit NXT action or Save outcome only. Ask Pat about next steps.";
+  expect(callerInstructionsText(original)).toBe("Choose Save to NXT or Save draft (not sent to NXT). Ask Pat about next steps.");
+  expect(original).toContain("Save & submit NXT action");
 });
 it("updates known stock instructions without removing a manager's specific caution or rewriting saved text", () => {
   const original = "Complete your year-end calls by December 31. Review the giving, pledge, and last-contact details on each card, and check current contact preferences in NXT before calling. Thank them for supporting JU. Do not call until Pat confirms a time.";

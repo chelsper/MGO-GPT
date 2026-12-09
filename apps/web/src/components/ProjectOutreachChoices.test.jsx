@@ -102,7 +102,7 @@ it("retains separate drafts and submits only the explicitly selected path", asyn
   expect(screen.getByLabelText("Recorded interaction outcome")).toHaveValue("voicemail");
   expect(screen.getByLabelText(/I reviewed the action/)).toBeChecked();
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting"]);
-  change(); choose("Record outreach"); choose("Save outcome only");
+  change(); choose("Record outreach"); choose("Save draft (not sent to NXT)");
   await screen.findByRole("alert");
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting", "record"]);
   expect(requests[2].result).toMatchObject({outcome:"reached",notes:"Unsaved fictional outreach",stage:"complete"});
@@ -137,7 +137,7 @@ it("allows all three read-only previews but no data entry, provider lookups or w
   await open({previewUserId:8});
   choose("Record outreach");
   expect(screen.getByLabelText("Notes")).toBeDisabled();
-  expect(screen.getByRole("button", {name:"Save & submit NXT action"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Save to NXT"})).toBeDisabled();
   change(); choose("Already recorded in NXT");
   expect(screen.queryByRole("button", {name:"Show my recent NXT actions"})).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/system record ID/)).not.toBeInTheDocument();

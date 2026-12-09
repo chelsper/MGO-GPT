@@ -1,0 +1,30 @@
+import { OUTREACH_EVENT_STATUSES, outreachConfirmationTime, outreachEventStatus, outreachPendingEvent } from "@/utils/outreachStatus";
+import { noActionNeeded } from "@/utils/projectOutreach";
+import styles from "./projectOutreach.module.css";
+
+export default function OutreachSaveStatus({ task, event, attempted = false, busy = false, send = true, practice = false }) {
+  const selected = attempted ? event : task.events?.find(item => item?.id);
+  const closed = !attempted && noActionNeeded(task);
+  const status = !closed && selected && (attempted && send && selected.state === "draft"
+    ? OUTREACH_EVENT_STATUSES.verification : outreachEventStatus(selected));
+  const earlier = outreachPendingEvent(task.events?.filter(item => item?.id !== selected?.id));
+  let label = closed ? "No outreach needed" : "No outreach saved here yet";
+  let description = closed ? "Your reason is saved here. No NXT action was created for this decision." : "After your call, choose Record outreach.";
+  let tone = "neutral";
+  if (status) { label = status.label; description = status.description; tone = status.key === "verification" ? "waiting" : status.key === "draft" ? "neutral" : "confirmed"; }
+  if (attempted && !selected) { label = "Save not yet confirmed"; description = "Please check the saved work before trying again. Do not enter this action again."; tone = "waiting"; }
+  if (busy && attempted) { label = send ? "Saving to NXT..." : "Saving your draft..."; description = "Please wait. You do not need to press Save again."; tone = "waiting"; }
+  if (practice) {
+    label = busy && attempted ? "Saving practice result..." : status || closed ? "Practice result saved" : "Practice only";
+    description = "No real NXT action is created in practice.";
+    tone = "neutral";
+  }
+  const time = !practice && !busy && !closed && outreachConfirmationTime(selected);
+  return <section className={styles.saveStatus} data-tone={tone} aria-label="NXT save status">
+    <strong>{label}</strong><p>{description}</p>
+    {time && <small>Confirmed {time}</small>}
+    {!practice && !busy && earlier && <p className={styles.earlierSave}>{earlier.state === "draft"
+      ? "An earlier activity is still a draft and has not been sent to NXT."
+      : "An earlier NXT save still needs checking. Please do not enter it again."}</p>}
+  </section>;
+}

@@ -3,11 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import Panel from "./ProjectOutreachPanel";
 import { report, saved, snapshot } from "../../test/fixtures/projectOutreach";
 
-let state, source, posts, reads, failSubmit, omitEvent, observers;
+let state, source, posts, reads, failSubmit, omitEvent, observers, submitMode, failVerify, finishSubmit;
 beforeEach(() => {
   state = structuredClone(saved); source = structuredClone(snapshot);
   state.tasks.push({ ...state.tasks[0], id: "33333333-3333-4333-8333-333333333333", constituentId: "456", name: "Fictional Blake", events: [] });
   posts = []; reads = []; failSubmit = false; omitEvent = false; observers = [];
+  submitMode = ""; failVerify = false; finishSubmit = null;
   vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
     if (options.method !== "POST") {
       reads.push(url);
@@ -34,8 +35,14 @@ beforeEach(() => {
     }
     if (["submit", "verify"].includes(body.operation)) {
       const event = state.tasks.flatMap(task => task.events).find(item => item.id === body.eventId);
+      if (body.operation === "verify" && failVerify) return Response.json({ error: "durable receipt database ERROR 409 system record ID" }, { status: 409 });
+      if (body.operation === "submit" && submitMode === "slow") await new Promise(resolve => { finishSubmit = resolve; });
+      if (body.operation === "submit" && submitMode === "false_confirmation") return Response.json({ state: "confirmed" });
       event.state = body.operation === "submit" && failSubmit ? "review" : "confirmed";
       event.actionId = "900";
+      if (submitMode === "no_id") event.actionId = null;
+      event.confirmedAt = event.state === "confirmed" ? "2026-12-09T19:34:00Z" : null;
+      if (body.operation === "submit" && submitMode === "lost_response") throw new Error("Failed to fetch / internal transport");
       return Response.json({ state: event.state });
     }
     throw new Error("Unexpected fictional operation");
@@ -69,6 +76,8 @@ it("shows both full briefings, contacts and three actions immediately without a 
   expect(card().queryByText(/System ID/)).not.toBeInTheDocument();
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(posts).toEqual([]);
+  expect(card().getByText("Person 1 of 2")).toBeVisible();
+  expect(card("Fictional Blake").getByText("Person 2 of 2")).toBeVisible();
 });
 
 it("opens one form in its card, keeps other cards visible and protects drafts from filtering and switching", async () => {
@@ -95,12 +104,12 @@ it("opens one form in its card, keeps other cards visible and protects drafts fr
 it("saves on the same card without losing the open-work filter, then offers an explicit next-person jump", async () => {
   await mount();
   const original = screen.getByRole("article", { name: "Fictional Avery" });
-  record(); fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
+  record(); fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
   const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
   expect(confirmation).toHaveFocus();
   const recent = card().getByRole("region", { name: "Recent outreach" });
   expect(within(recent).getByText("Reached")).toBeVisible();
-  expect(within(recent).getByText(/Saved in app only/)).toBeVisible();
+  expect(within(recent).getByText(/Draft saved - not sent to NXT/)).toBeVisible();
   expect(screen.getByRole("article", { name: "Fictional Avery" })).toBe(original);
   expect(screen.getByLabelText("Status")).toHaveValue("open");
   expect(posts.map(body => body.operation)).toEqual(["record"]);
@@ -113,7 +122,7 @@ it("saves on the same card without losing the open-work filter, then offers an e
 
 it("submits exactly once only after explicit confirmation, and does not auto-open the next form", async () => {
   await mount(); record();
-  const submit = screen.getByRole("button", { name: "Save & submit NXT action" });
+  const submit = screen.getByRole("button", { name: "Save to NXT" });
   fireEvent.click(submit); fireEvent.click(submit);
   await card().findByRole("region", { name: "Saved assignment confirmation" });
   expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
@@ -121,31 +130,36 @@ it("submits exactly once only after explicit confirmation, and does not auto-ope
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
 });
 
-it("keeps an uncertain submission on its card until the same saved event is verified", async () => {
+it("checks an uncertain submission once without creating another action", async () => {
   failSubmit = true; await mount(); record();
-  fireEvent.click(screen.getByRole("button", { name: "Save & submit NXT action" }));
-  await screen.findByRole("alert");
-  fireEvent.click(screen.getByRole("button", { name: "Reload saved status" }));
-  const recovery = await card().findByRole("region", { name: "Saved outcome verification" });
-  await waitFor(() => expect(within(recovery).getByRole("button", { name: "Verify existing action only" })).toBeEnabled());
-  expect(within(recovery).getByRole("button", { name: "Finish reviewing saved outcome" })).toBeDisabled();
-  expect(card("Fictional Blake").getByRole("button", { name: "Record outreach", exact: true })).toBeDisabled();
-  fireEvent.click(within(recovery).getByRole("button", { name: "Verify existing action only" }));
-  await waitFor(() => expect(within(recovery).getByRole("button", { name: "Finish reviewing saved outcome" })).toBeEnabled());
-  fireEvent.click(within(recovery).getByRole("button", { name: "Finish reviewing saved outcome" }));
-  expect(card().getByRole("region", { name: "Saved assignment confirmation" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(within(confirmation).getByText("Saved to NXT")).toBeVisible();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(posts.map(body => body.operation)).toEqual(["record", "submit", "verify"]);
+});
+
+it("confirms a new save clearly while keeping an older draft visible", async () => {
+  state.tasks[0].events = [{ id: "old-draft", actorId: 8, state: "draft", result: {
+    outcome: "voicemail", actionDate: "2026-11-19", notes: "Earlier fictional call", stage: "follow_up", nextDate: "2026-11-20",
+  } }];
+  await mount(); record();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(within(confirmation).getByText("Saved to NXT")).toBeVisible();
+  expect(within(confirmation).getByText("An earlier activity is still a draft and has not been sent to NXT.")).toBeVisible();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+  expect(state.tasks[0].events[1].state).toBe("draft");
 });
 
 it("does not claim a save or offer replacement actions when the receipt is missing", async () => {
   omitEvent = true; await mount(); record();
-  fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
-  await screen.findByRole("alert");
-  expect(card().getByRole("region", { name: "Saved outcome verification" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
+  expect(await card().findByRole("region", { name: "Saved outcome verification" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Saved assignment confirmation" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Reload saved status" }));
+  fireEvent.click(card().getByRole("button", { name: "Check saved work" }));
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-  expect(card().getByRole("button", { name: "Finish reviewing saved outcome" })).toBeDisabled();
+  expect(card().getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
   expect(card("Fictional Blake").getByRole("button", { name: "Record outreach", exact: true })).toBeDisabled();
   expect(posts).toHaveLength(1);
 });
@@ -155,7 +169,7 @@ it("keeps a removed assignment's open draft visible but unsaveable", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Reload saved outreach" }));
   await screen.findByText(/This assignment or its saved status changed/);
   expect(screen.getByLabelText("Notes")).toHaveValue("Fictional conversation");
-  expect(screen.getByRole("button", { name: "Save outcome only" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save draft (not sent to NXT)" })).toBeDisabled();
   expect(posts).toEqual([]);
 });
 
@@ -165,10 +179,10 @@ it("pauses historical submission controls while a new outcome draft is open", as
   } }];
   await mount(); record();
   fireEvent.click(card().getByText("1 recorded outcome(s)"));
-  expect(card().getByRole("button", { name: "Submit this saved outcome to NXT" })).toBeDisabled();
+  expect(card().getByRole("button", { name: "Save this draft to NXT" })).toBeDisabled();
   vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
-  expect(card().getByRole("button", { name: "Submit this saved outcome to NXT" })).toBeEnabled();
+  expect(card().getByRole("button", { name: "Save this draft to NXT" })).toBeEnabled();
   expect(posts).toEqual([]);
 });
 
@@ -197,7 +211,7 @@ it("shows full inline read-only previews without calls, clipboard actions or NXT
   expect(await card().findByText(/lifetime giving/)).toBeVisible();
   fireEvent.click(card().getByRole("button", { name: "Record outreach", exact: true }));
   expect(card().getByLabelText("Notes")).toBeDisabled();
-  expect(card().getByRole("button", { name: "Save & submit NXT action" })).toBeDisabled();
+  expect(card().getByRole("button", { name: "Save to NXT" })).toBeDisabled();
   expect(card("Fictional Blake").getByRole("heading", { name: "Fictional Blake" })).toBeVisible();
   expect(screen.queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Copy / })).not.toBeInTheDocument();
@@ -216,8 +230,72 @@ it("navigates to the correct page for the next person without starting an outcom
   source.tableRows = state.tasks.map(task => [task.constituentId, task.name, "", ""]);
   await mount(); fireEvent.click(screen.getByRole("button", { name: "Go to next person" }));
   expect(await screen.findByText("Page 2 of 2")).toBeVisible();
+  expect(screen.getByText("Person 26 of 26")).toBeVisible();
   await waitFor(() => expect(screen.getByRole("heading", { name: "Fictional Person 25" })).toHaveFocus());
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  expect(posts).toEqual([]);
+});
+
+it("shows saving during a slow request and keeps the same person's controls locked", async () => {
+  submitMode = "slow"; await mount(); record();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  await waitFor(() => expect(finishSubmit).toBeTypeOf("function"));
+  expect(card().getAllByText("Saving to NXT...").length).toBeGreaterThan(0);
+  expect(card().queryByText("Saved to NXT")).not.toBeInTheDocument();
+  expect(card("Fictional Blake").getByRole("button", { name: "Record outreach", exact: true })).toBeDisabled();
+  await act(async () => finishSubmit());
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(within(confirmation).getByText("Saved to NXT")).toBeVisible();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+});
+it("recognizes a lost success response from saved status without creating or checking another action", async () => {
+  submitMode = "lost_response"; await mount(); record();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(within(confirmation).getByText("Saved to NXT")).toBeVisible();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+  expect(screen.queryByText(/internal transport/)).not.toBeInTheDocument();
+});
+it("does not trust a successful response without matching saved confirmation", async () => {
+  submitMode = "false_confirmation"; await mount(); record();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("We could not confirm this save");
+  expect(within(card().getByRole("region", { name: "Saved outcome verification" })).getByText("NXT save not yet confirmed")).toBeVisible();
+  expect(card().queryByText("Saved to NXT")).not.toBeInTheDocument();
+  expect(card().queryByRole("region", { name: "Saved assignment confirmation" })).not.toBeInTheDocument();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+});
+it("keeps unresolved saves visible, hides technical failures, and never repeats a create after reload", async () => {
+  failSubmit = true; failVerify = true; await mount(); record();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  await screen.findByRole("alert");
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit", "verify"]);
+  expect(card().queryByText("Saved to NXT")).not.toBeInTheDocument();
+  expect(screen.queryByText(/durable receipt|database ERROR|system record ID/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Check saved work", exact: true }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(card().getAllByText("NXT save not yet confirmed").length).toBeGreaterThan(0);
+  expect(card().queryByRole("textbox", { name: /ID/ })).not.toBeInTheDocument();
+  expect(card().getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit", "verify"]);
+  expect(card().getByText(/ask Advancement Services to check it/)).toBeVisible();
+});
+it("leaves missing NXT identifiers for checking instead of guessing or creating a replacement", async () => {
+  failSubmit = true; submitMode = "no_id"; await mount(); record();
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  await waitFor(() => expect(card().getByRole("button", { name: "Check NXT again" })).toBeEnabled());
+  expect(card().queryByText("Saved to NXT")).not.toBeInTheDocument();
+  expect(card().queryByRole("textbox", { name: /ID/ })).not.toBeInTheDocument();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+});
+it("restores clear NXT status when the caller returns, without making a write", async () => {
+  state.tasks[0].events = [{ id: "saved", state: "confirmed", confirmedAt: "2026-12-09T19:34:00Z", actorId: 8,
+    result: { outcome: "no_answer", actionDate: "2026-12-09", notes: "Earlier call" } }];
+  const view = await mount();
+  expect(card().getByText("Saved to NXT")).toBeVisible();
+  view.unmount(); await mount();
+  expect(card().getByText("Saved to NXT")).toBeVisible();
   expect(posts).toEqual([]);
 });
 

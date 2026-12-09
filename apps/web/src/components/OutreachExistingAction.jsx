@@ -38,7 +38,7 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
           new Set(value.actions.map(a => a.id)).size !== value.actions.length)
         throw new Error("The recent-action list was incomplete. Please try again. Nothing was linked.");
       setRecent({ ...value, contextKey });
-    } catch (e) { setError(e.message); }
+    } catch { setError("We could not load your recent NXT actions. Please try again. Nothing was changed."); }
     finally { lock.current = false; setWorking(""); }
   }
   async function check(id = target.actionId) {
@@ -50,7 +50,7 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
       if (value?.action?.id !== id || value.action.constituentId !== task.constituentId ||
           !/^[a-f0-9]{64}$/.test(value.fingerprint || "")) throw new Error("The check returned incomplete action details. Nothing was linked.");
       setChecked({ ...value, contextKey });
-    } catch (e) { setError(e.message); if (e.status === 409 || e.status === 403) setRecent(null); }
+    } catch (e) { setError("We could not check this NXT action. Please choose it again, or ask Advancement Services for help."); if (e.status === 409 || e.status === 403) setRecent(null); }
     finally { lock.current = false; setWorking(""); }
   }
   async function link() {
@@ -59,14 +59,14 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
     try { await onLink(body); }
     catch (e) {
       if ([400, 403, 409, 413, 422].includes(e.status)) { setAttempt(null); setChecked(null); setRecent(null); setConfirmed(false); }
-      setError(e.message);
+      setError("We could not confirm this change. Please check the saved work above before trying again. Do not enter the action again.");
     } finally { lock.current = false; setWorking(""); }
   }
   if (attempt) return <section className={styles.brief} aria-label="Existing action link status">
     <h3>{verifiedExistingLink(saved, attempt) ? OUTREACH_EVENT_STATUSES.linked.label : "Link not yet confirmed"}</h3>
     <p>{verifiedExistingLink(saved, attempt)
       ? "The selected NXT action is linked to this assignment. No new action was created."
-      : "The link may still be saving. Reload saved outreach above before continuing. Do not enter a replacement outcome or submit another NXT action."}</p>
+      : "We have not confirmed this change yet. Please check the saved work above. Do not enter the action again."}</p>
     {error && <p role="alert">{error}</p>}
     <button type="button" disabled={disabled || !verifiedExistingLink(saved, attempt)} onClick={() => onContinue(attempt)}>
       {guided ? "Continue to next person" : "Return to assignments"}
@@ -103,7 +103,7 @@ export default function OutreachExistingAction({ task, saved, busy, unavailable,
         </ul>
       </>}
     </section>}
-    {working && <p role="status">{working === "recent" ? "Reading NXT actions for this constituent only. No changes are being made." : "Checking the selected action in NXT. Nothing has been linked yet."}</p>}
+    {working && <p role="status">{working === "recent" ? "Loading recent NXT actions..." : "Checking this NXT action..."}</p>}
     {error && <p role="alert">{error}</p>}
     {currentCheck && <section className={styles.brief} aria-label="Verified action details">
       <h4 ref={detailsHeading} tabIndex={-1}>{checked.action.summary || "Completed NXT action"}</h4>

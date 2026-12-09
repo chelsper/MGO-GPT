@@ -109,11 +109,11 @@ it("saves locally and keeps the unfinished NXT update reachable without another 
   fireEvent.change(screen.getByLabelText("Next step"), { target: { value: "complete" } });
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Fictional completed conversation" } });
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
-  fireEvent.click(screen.getByRole("button", { name: "Save outcome only" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
   await screen.findByRole("region", { name: "Saved assignment confirmation" });
   expect(writes.map(body => body.operation)).toEqual(["record"]);
   fireEvent.change(screen.getByLabelText("Status"), { target: { value: "nxt" } });
-  expect(screen.getByRole("button", { name: "Submit this saved outcome to NXT" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save this draft to NXT" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Go to next person" })).toBeDisabled();
 });
 it("opens only the caller's unfinished NXT work even after reassignment", async () => {
@@ -122,10 +122,10 @@ it("opens only the caller's unfinished NXT work even after reassignment", async 
   state.tasks.push({ ...state.tasks[0], id: "other", constituentId: "456", name: "Fictional Blake", events: [{ id: "other-event", actorId: 9, result, state: "draft" }] });
   window.history.replaceState({}, "", `/project-outreach/${report.key}?from=tasks&focus=nxt`);
   mount();
-  expect(await screen.findByRole("button", { name: "Verify existing action only" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Check NXT again" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Record outreach" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Fictional Blake" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Submit this saved outcome to NXT" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Save this draft to NXT" })).not.toBeInTheDocument();
   expect(writes).toEqual([]);
 });
 it("does not expose old saved work while the list reload is failing", async () => {
@@ -144,13 +144,10 @@ it("stops after uncertain NXT submission and keeps verification separate from ne
   fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Fictional completed conversation"}});
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
-  fireEvent.click(screen.getByRole("button", { name:"Save & submit NXT action" }));
-  await screen.findByRole("alert");
-  expect(writes.map(body=>body.operation)).toEqual(["record","submit"]);
-  fireEvent.click(screen.getByRole("button", { name:"Reload saved status" }));
-  await screen.findByRole("button", { name:"Verify existing action only" });
-  expect(screen.queryByRole("button", { name:"Submit this saved outcome to NXT" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name:"Finish reviewing saved outcome" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name:"Save to NXT" }));
+  await screen.findByRole("button", { name:"Check NXT again" });
+  expect(screen.queryByRole("button", { name:"Save this draft to NXT" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name:"Continue", exact:true })).toBeDisabled();
   expect(writes.map(body=>body.operation)).toEqual(["record","submit"]);
 });
 it("keeps connection help personal even for a manager using the caller view", async () => {
@@ -160,9 +157,9 @@ it("keeps connection help personal even for a manager using the caller view", as
     {id:9,name:"Another staff connection",connection:"reconnect",fundraiserMapped:false},
   ]};
   mount(); await screen.findByRole("button",{name:"Record outreach"});
-  fireEvent.click(screen.getByText("Help & saved connection status"));
-  fireEvent.click(screen.getByText(/Setup & readiness/));
-  expect(screen.getByRole("heading",{name:"Your NXT setup"})).toBeInTheDocument();
+  expect(screen.getByText(/Need help\? Contact Advancement Services/)).toBeInTheDocument();
+  expect(screen.queryByText("Help & saved connection status")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading",{name:"Your NXT setup"})).not.toBeInTheDocument();
   expect(screen.queryByText("Another staff connection")).not.toBeInTheDocument();
   expect(screen.queryByRole("link",{name:"Admin account setup"})).not.toBeInTheDocument();
   expect(screen.getByRole("button",{name:"Go to next person"})).toBeEnabled();

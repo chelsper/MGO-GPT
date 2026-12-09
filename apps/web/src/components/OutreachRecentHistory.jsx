@@ -24,7 +24,7 @@ function recentEvents(events) {
 
 function statusLabel(event, practice) {
   const status = outreachEventStatus(event);
-  if (!practice) return status.key === "verification" ? "NXT confirmation needs checking" : status.label;
+  if (!practice) return status.label;
   return { draft: "Saved in practice only", confirmed: "Practice submission simulated", linked: "Example action linked",
     verification: "Practice confirmation needs checking" }[status.key];
 }
@@ -58,7 +58,7 @@ export default function OutreachRecentHistory({ task, today, practice = false, s
         <small>{event.actorName || "Staff member"} / {statusLabel(event, practice)}</small>
       </li>)}
     </ol>
-    {pending && <p className={styles.help}>Check the saved NXT status below before submitting another action.{practice ? " This is a practice simulation." : ""}</p>}
+    {pending && <p className={styles.help}>An earlier NXT save still needs checking. Please do not enter it again.{practice ? " This is practice only." : ""}</p>}
     <div className={styles.recentHistoryFooter}>
       <small>{events.length > 3 ? "Showing the latest 3 activities. " : ""}Newest interaction first.</small>
       {showHistory && <button type="button" onClick={openHistory}>View notes &amp; full history</button>}

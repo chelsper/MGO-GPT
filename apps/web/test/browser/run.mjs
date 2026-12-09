@@ -89,12 +89,12 @@ try{
   const ops=()=>evaluate(`window.fixture.requests.filter(r=>r.body).map(r=>r.body.operation)`);
   async function prepare(followUp=false){
     await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
-    await check(`${button('Save & submit NXT action')}.disabled`,'Submit must require confirmation');
+    await check(`${button('Save to NXT')}.disabled`,'Submit must require confirmation');
     await clickNode(`${first}.querySelector('input[value="reached"]')`);
     if(followUp)await click('Tomorrow');else await field('form select','complete');
     await field('form textarea','Fictional test call; no live record changed.');
     await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
-    await waitFor(`!${button('Save outcome only')}.disabled`);
+    await waitFor(`!${button('Save draft (not sent to NXT)')}.disabled`);
   }
   async function confirmation(){await waitFor(`!!${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);await check(`document.activeElement.getAttribute('aria-label')==='Saved assignment confirmation'`,'Saved confirmation focus');}
   async function finish(name,width){
@@ -716,7 +716,7 @@ try{
       assert.deepEqual(await ops(),[],'Reading contact types triggered a write or lookup');
     }
     await finish('labeled-phone-and-email-types-with-readonly-preview',width);
-    await load(width);await evaluate(`${first}.scrollIntoView({block:'start'})`);
+    await load(width);await evaluate(`${first}.querySelector('[aria-label="Donor briefing"]').scrollIntoView({block:'center'})`);
     await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
     for(const text of ['Fictional Business','$1,000,000.00','Lunch to discuss scholarship plans','3 active pledges','Confirm January scholarship payments.'])await check(`${first}.innerText.includes(${JSON.stringify(text)})`,`Missing detail ${text}`);
     await check(`!document.body.innerText.includes('Open call details')`,'Old work screen still required');
@@ -736,7 +736,7 @@ try{
       const history=`${first}.querySelector('[aria-label="Recent outreach"]')`;
       await check(`${history}.querySelectorAll('li').length===3`,'Recent history must show at most three activities');
       await check(`${history}.querySelector('li').innerText.includes('Dec 2, 2026 / Left voicemail')`,'Backdated entry sorted before actual latest interaction');
-      for(const text of ['4 saved activities in this project','Next follow-up: Dec 3, 2026','Due today','Saved in app only','Existing NXT action linked','Check the saved NXT status below'])await check(`${history}.innerText.includes(${JSON.stringify(text)})`,`Missing history context: ${text}`);
+      for(const text of ['4 saved activities in this project','Next follow-up: Dec 3, 2026','Due today','Draft saved - not sent to NXT','Already in NXT','An earlier NXT save still needs checking'])await check(`${history}.innerText.includes(${JSON.stringify(text)})`,`Missing history context: ${text}`);
       await check(`!document.querySelector('article[aria-label="Fictional Blake"] [aria-label="Recent outreach"]')`,'Mixed different people\'s histories');
       await evaluate(`${history}.scrollIntoView({block:'center'})`);await shot(`history-${preview?'preview-':''}${width}`);
       await click('View notes & full history');
@@ -746,7 +746,7 @@ try{
     }
     await finish('visible-outreach-history-and-readonly-preview',width);
 
-    await load(width);await prepare(true);await click('Save outcome only');await confirmation();
+    await load(width);await prepare(true);await click('Save draft (not sent to NXT)');await confirmation();
     assert.deepEqual(await ops(),['record']);
     await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events[0].state==='draft'`,'Local follow-up not saved');
     await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Next-person focus');
@@ -759,13 +759,13 @@ try{
       await check(`${first}.querySelector('form textarea').value===${JSON.stringify(note)}`,'Retry note not filled');
       await check(`${first}.querySelector('form select').value==='follow_up'&&!${first}.querySelector('form select').checkVisibility()`,'Retry completion options not tucked away');
       await check(`${first}.innerText.includes('This person will stay on your follow-up list')`,'Retry status unclear');
-      await check(`${button('Save outcome only')}.disabled`,'Retry saved without date and confirmation');
+      await check(`${button('Save draft (not sent to NXT)')}.disabled`,'Retry saved without date and confirmation');
       assert.deepEqual(await ops(),[]);
       await click('Tomorrow');
-      await check(`${button('Save outcome only')}.disabled`,'Retry saved without confirmation');
+      await check(`${button('Save draft (not sent to NXT)')}.disabled`,'Retry saved without confirmation');
       await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
       await shot(`quick-retry-${outcome}-${width}`);
-      await click(outcome==='no_answer'?'Save outcome only':'Save & submit NXT action');await confirmation();
+      await click(outcome==='no_answer'?'Save draft (not sent to NXT)':'Save to NXT');await confirmation();
       assert.deepEqual(await ops(),outcome==='no_answer'?['record']:['record','submit']);
       await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events.length===1`,'Missed call did not stay open or recorded twice');
       await check(`window.fixture.state.tasks[0].events[0].result.outcome===${JSON.stringify(outcome)}&&window.fixture.state.tasks[0].events[0].result.notes===${JSON.stringify(note)}`,'Saved retry differs from reviewed outcome');
@@ -776,7 +776,7 @@ try{
     }
 
     await load(width);await prepare();
-    await evaluate(`(()=>{const b=${button('Save & submit NXT action')};b.click();b.click();})()`);await confirmation();
+    await evaluate(`(()=>{const b=${button('Save to NXT')};b.click();b.click();})()`);await confirmation();
     assert.deepEqual(await ops(),['record','submit']);
     await check(`window.fixture.state.tasks[0].events.length===1&&window.fixture.state.tasks[0].events[0].state==='confirmed'`,'Duplicate submission');
     await check(`document.querySelectorAll('article').length===2 && !${first}.querySelector('form')`,'Save left assignment card');
@@ -804,28 +804,46 @@ try{
     await check(`window.fixture.state.tasks[0].events[0].result.source==='nxt_existing'`,'Existing action not linked');
     await finish('last-three-review-link-existing',width);
 
-    await load(width,'uncertain');await prepare();await click('Save & submit NXT action');await waitFor(`!!document.querySelector('[role="alert"]')`);
-    await click('Reload saved status','document');await waitFor(`!!${first}.querySelector('[aria-label="Saved outcome verification"]')`);
-    await waitFor(`!${button('Verify existing action only')}.disabled`);
-    await check(`${button('Finish reviewing saved outcome')}.disabled`,'Unconfirmed outcome offered continue');
-    await click('Verify existing action only');await waitFor(`!${button('Finish reviewing saved outcome')}.disabled`);
-    await click('Finish reviewing saved outcome');await confirmation();
+    await load(width,'uncertain');await prepare();await click('Save to NXT');await confirmation();
+    await check(`${first}.querySelector('[aria-label="NXT save status"]').innerText.includes('Saved to NXT')`,'Verified save not clearly shown');
     assert.deepEqual(await ops(),['record','submit','verify']);
     await finish('uncertain-submit-verify-without-duplicate',width);
 
-    await load(width,'save_failure');await prepare();await click('Save outcome only');await waitFor(`!!document.querySelector('[role="alert"]')`);
+    await load(width,'confirmation_failure');await prepare();await click('Save to NXT');await waitFor(`!!document.querySelector('[role="alert"]')`);
+    await check(`!${first}.innerText.includes('system record ID')&&!document.body.innerText.includes('durable receipt')`,'Technical recovery message exposed');
+    await click('Check saved work','document');await waitFor(`!document.querySelector('[role="alert"]')`);
+    await check(`${button('Continue')}.disabled`,'Unconfirmed save offered continue');
+    await check(`${first}.querySelector('[aria-label="NXT save status"]').innerText.includes('NXT save not yet confirmed')`,'Uncertain save claimed success');
+    assert.deepEqual(await ops(),['record','submit','verify']);
+    await evaluate(`${first}.scrollIntoView({block:'start'})`);await shot(`outreach-unconfirmed-${width}`);
+    await finish('plain-language-unconfirmed-save-no-repeat',width);
+
+    await load(width,'lost_response');await prepare();await click('Save to NXT');await confirmation();
+    await check(`${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes('Saved to NXT')`,'Lost response did not recover saved success');
+    assert.deepEqual(await ops(),['record','submit']);
+    await finish('lost-response-recovers-without-new-action',width);
+
+    await load(width);await prepare();await click('Save to NXT');await confirmation();
+    await click('Reload saved outreach','document');await waitFor(`!document.querySelector('[aria-busy="true"]')`);
+    await check(`${first}.querySelector('[aria-label="NXT save status"]').innerText.includes('Saved to NXT')`,'Reload lost NXT confirmation');
+    await check(`${first}.innerText.includes('Person 1 of 2')&&document.querySelector('article[aria-label="Fictional Blake"]').innerText.includes('Person 2 of 2')`,'Card numbering unclear');
+    assert.deepEqual(await ops(),['record','submit']);
+    await evaluate(`${first}.scrollIntoView({block:'start'})`);await shot(`outreach-confirmed-${width}`);
+    await finish('numbered-cards-persist-confirmed-nxt-status',width);
+
+    await load(width,'save_failure');await prepare();await click('Save draft (not sent to NXT)');await waitFor(`!!document.querySelector('[role="alert"]')`);
     await check(`${first}.querySelector('textarea').value.includes('Fictional test call')`,'Failure discarded notes');
     await check(`!${first}.querySelector('[aria-label="Saved assignment confirmation"]')`,'False save confirmation');
     assert.deepEqual(await ops(),['record']);await finish('rejected-save-keeps-draft',width);
 
-    await load(width,'missing_receipt');await prepare();await click('Save outcome only');await waitFor(`!!${first}.querySelector('[aria-label="Saved outcome verification"]')`);
-    await click('Reload saved status','document');await waitFor(`!document.querySelector('[role="alert"]')`);
-    await check(`${button('Finish reviewing saved outcome')}.disabled`,'Missing receipt accepted');
+    await load(width,'missing_receipt');await prepare();await click('Save draft (not sent to NXT)');await waitFor(`!!${first}.querySelector('[aria-label="Saved outcome verification"]')`);
+    await click('Check saved work');await waitFor(`!document.querySelector('[role="alert"]')`);
+    await check(`${button('Continue')}.disabled`,'Missing receipt accepted');
     assert.deepEqual(await ops(),['record']);await finish('missing-receipt-no-replacement',width);
 
     await load(width);await prepare();await evaluate(`window.fixture.state.tasks[0].removed={reason:'Fictional concurrent removal'}`);
     await click('Reload saved outreach','document');await waitFor(`${first}.innerText.includes('This assignment or its saved status changed')`);
-    await check(`${first}.querySelector('textarea').value.includes('Fictional test call')&&${button('Save outcome only')}.disabled`,'Removed assignment writable or draft lost');
+    await check(`${first}.querySelector('textarea').value.includes('Fictional test call')&&${button('Save draft (not sent to NXT)')}.disabled`,'Removed assignment writable or draft lost');
     assert.deepEqual(await ops(),[]);await finish('concurrent-removal-stops-save',width);
 
     await load(width,'',true);await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
@@ -848,7 +866,7 @@ try{
     await call('Page.navigate',{url:origin+'/?practice=1'});
     first=`document.querySelector('article[aria-label="Practice Avery"]')`;
     await waitFor(`!!${first}`);
-    await evaluate(`${first}.scrollIntoView({block:'start'})`);
+    await evaluate(`${first}.querySelector('[aria-label="Donor briefing"]').scrollIntoView({block:'center'})`);
     await waitFor(`${first}.innerText.includes('Example lifetime giving')`);
     await shot('practice-'+width);
     await check(`!document.querySelector('a[href^="tel:"],a[href*="blackbaud"]')`,'Practice has live call/profile link');
@@ -856,8 +874,8 @@ try{
     await clickNode(`${first}.querySelector('input[value="reached"]')`);
     await field('form select','complete');await field('form textarea','Fictional practice call');
     await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
-    await click('Save & simulate NXT submission');await confirmation();
-    await check(`${first}.innerText.includes('No app history or NXT records changed')`,'Practice save misleading');
+    await click('Save practice action');await confirmation();
+    await check(`${first}.innerText.includes('No real NXT action is created in practice.')`,'Practice save misleading');
     assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice used live client transport');
     await click('Restart practice','document');
     await waitFor(`!!${button('Record outreach')} && !${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);
@@ -883,7 +901,7 @@ try{
       await check(`${first}.querySelector('form textarea').value.includes(${JSON.stringify(outcome==='no_answer'?'no answer':'left voicemail')})`,'Practice retry note missing');
       await click('Tomorrow');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
       const retryDate=await evaluate(`${button('Tomorrow')}.title`);
-      await click(outcome==='no_answer'?'Save practice outcome only':'Save & simulate NXT submission');await confirmation();
+      await click(outcome==='no_answer'?'Save practice draft':'Save practice action');await confirmation();
       await check(`${first}.innerText.includes('Follow-up needed')&&${first}.innerText.includes(${JSON.stringify('Due ' + retryDate)})`,'Practice missed call completed the assignment');
       await check(`${first}.querySelector('[aria-label="Recent outreach"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'Saved in practice only':'Practice submission simulated')})`,'Practice history implied a real NXT save');
       assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice retry used live transport');
@@ -903,7 +921,7 @@ try{
     await check(`${toolbar}.innerText.includes('Fictional Avery')`,'Sticky toolbar has no person context');
     await shot('sticky-'+width);
     await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
-    await click('Go to open activity');
+    await click('Go to my notes');
     await check(`document.activeElement.hasAttribute('data-outreach-editor')`,'Jump did not focus editor');
     await check(`${first}.querySelector('form').getBoundingClientRect().top>=${toolbar}.getBoundingClientRect().bottom`,'Sticky bar covers editor');
     await click('Cancel');
@@ -919,7 +937,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,124,'Incomplete browser scenario suite');
+  assert.equal(results.length,130,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

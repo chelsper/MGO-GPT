@@ -204,7 +204,7 @@ export function createProjectOutreachStore(db = sql) {
         [c.report.key, c.origin],
       );
       const events = await query(
-        `SELECT e.id,e.task_id,e.actor_id,e.result,e.state,e.action_id,e.created_at,u.name AS actor_name
+        `SELECT e.id,e.task_id,e.actor_id,e.result,e.state,e.action_id,e.created_at,e.updated_at,u.name AS actor_name
         FROM project_outreach_events e JOIN project_outreach_tasks t ON t.id=e.task_id JOIN users u ON u.id=e.actor_id
         WHERE t.project_key=$1 AND t.origin=$2 ORDER BY e.created_at DESC,e.id DESC LIMIT 10001`,
         [c.report.key, c.origin],
@@ -275,6 +275,7 @@ export function createProjectOutreachStore(db = sql) {
               state: e.state,
               actionId: e.action_id,
               createdAt: e.created_at,
+              confirmedAt: e.state === "confirmed" ? e.updated_at : null,
             })),
         })),
       };

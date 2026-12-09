@@ -39,7 +39,10 @@ export function callerInstructionsText(instructions) {
   ).replace(
     "Read Before you call and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Check contact preferences in NXT and coordinate with other staff when needed.",
     "Read the donor briefing and the notes for this person. Gift, pledge, and recent action details appear in the briefing. Coordinate with other staff when needed.",
-  );
+  ).replaceAll("Save & submit NXT action", "Save to NXT")
+    .replaceAll("Save, submit & next", "Save to NXT")
+    .replaceAll("Save outcome only", "Save draft (not sent to NXT)")
+    .replaceAll("Save & next (local only)", "Save draft (not sent to NXT)");
 }
 export const INSTRUCTIONS_OUTLINE = `Purpose
 Thank the constituent for their support and discuss their plans and appropriate next steps for this project.
@@ -51,7 +54,7 @@ During the conversation
 Use the talking points, listen, and agree on a next step. The list may not include very recent payments.
 
 After contacting
-Choose Record outreach, add your notes and any follow-up date, then save. Choose Already recorded in NXT if you entered it there first. If confirmation is pending, check the saved action instead of entering it again.
+Choose Record outreach, add your notes and any follow-up date, then choose Save to NXT. Look for Saved to NXT on the person's card. Save draft (not sent to NXT) keeps your notes here only. Choose Already recorded in NXT if you entered it there first. If confirmation is pending, check the saved action instead of entering it again.
 
 If no outreach is needed
 Choose No action needed (app only) and explain why. This does not record a call or create an NXT action.`;

@@ -81,7 +81,7 @@ it("shows manager-only saved progress and performs no write or provider request"
   ).toBeEnabled();
   expect(
     screen.getByRole("button", {
-      name: "Fictional Caller: Saved in app only, 1 action",
+      name: "Fictional Caller: Draft saved - not sent to NXT, 1 action",
     }),
   ).toBeEnabled();
   expect(
@@ -126,17 +126,17 @@ it("opens NXT follow-through by author even when the person was reassigned", asy
   await open();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Fictional Caller: Saved in app only, 1 action",
+      name: "Fictional Caller: Draft saved - not sent to NXT, 1 action",
     }),
   );
   expect(shownNames()).toEqual(["Fictional Blake"]);
   fireEvent.click(screen.getByText("2 recorded outcome(s)"));
   expect(
-    screen.getByRole("button", { name: "Submit this saved outcome to NXT" }),
+    screen.getByRole("button", { name: "Save this draft to NXT" }),
   ).toBeEnabled();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Fictional Caller: Needs NXT verification, 1 action",
+      name: "Fictional Caller: NXT save not yet confirmed, 1 action",
     }),
   );
   expect(shownNames()).toEqual(["Fictional Blake"]);
@@ -147,15 +147,15 @@ it("does not let a manager submit another caller's actions", async () => {
   await open();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Fictional Caller: Saved in app only, 1 action",
+      name: "Fictional Caller: Draft saved - not sent to NXT, 1 action",
     }),
   );
   fireEvent.click(screen.getByText("2 recorded outcome(s)"));
   expect(
-    screen.queryByRole("button", { name: "Submit this saved outcome to NXT" }),
+    screen.queryByRole("button", { name: "Save this draft to NXT" }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Verify existing action only" }),
+    screen.queryByRole("button", { name: "Check NXT again" }),
   ).not.toBeInTheDocument();
 });
 it("clears assignment selection when changing a drill-down, without assigning anyone", async () => {
