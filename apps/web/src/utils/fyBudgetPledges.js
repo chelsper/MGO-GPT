@@ -45,23 +45,36 @@ export function installmentDate(value) {
 }
 export const installmentDateLabel = day => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
+export function pledgeAllocationBasis(snapshot, countableCents, impactName) {
+  const funds = snapshot?.fundTotals;
+  if (!Array.isArray(funds)) return countableCents === 0 ? { manualSalaryCents: 0, manualRevenueCents: 0, automaticImpactCents: 0 } : null;
+  let total = 0n, salary = 0n, revenue = 0n, impact = 0n;
+  for (const fund of funds) {
+    const explicit = ["manualSalaryCents", "manualRevenueCents", "automaticCents"].some(key => Object.hasOwn(fund, key));
+    const values = explicit ? [fund.manualSalaryCents, fund.manualRevenueCents, fund.automaticCents] : [0, 0, fund.countableCents];
+    if (typeof fund.fundName !== "string" || !fund.fundName.trim() || !Number.isSafeInteger(fund.countableCents) ||
+      !values.every(value => Number.isSafeInteger(value) && value >= 0) || values.reduce((sum, value) => sum + BigInt(value), 0n) !== BigInt(fund.countableCents)) return null;
+    total += BigInt(fund.countableCents); salary += BigInt(values[0]); revenue += BigInt(values[1]);
+    if (normalizeBudgetFundName(fund.fundName) === normalizeBudgetFundName(impactName)) impact += BigInt(values[2]);
+  }
+  return Number.isSafeInteger(countableCents) && total === BigInt(countableCents)
+    ? { manualSalaryCents: Number(salary), manualRevenueCents: Number(revenue), automaticImpactCents: Number(impact) } : null;
+}
+
 export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportunities) {
   const samePeriod = snapshot?.period?.startsOn === config.startsOn && snapshot?.period?.endsOn === config.endsOn;
   const countable = snapshot && Object.hasOwn(snapshot, "countableCents") ? snapshot.countableCents : snapshot?.outstandingCents;
   const countableCents = samePeriod && Number.isSafeInteger(countable) && countable >= 0 && countable <= snapshot.outstandingCents ? countable : null;
   let expected = countableCents, salaryExpectedCents = null, salarySavingsExpectedCents = 0;
+  const allocation = pledgeAllocationBasis(snapshot, countableCents, cashGoal.salary?.fundName);
   const operatingSavingsExpectedCents = cashGoal.savings?.available === false ? null : cashGoal.savings?.operating?.expectedCents || 0;
   if (config.salaryGoal) {
     const salary = cashGoal.salary;
-    const funds = snapshot?.fundTotals;
-    const validFunds = Array.isArray(funds) && funds.every(fund => typeof fund.fundName === "string" && fund.fundName.trim() &&
-      Number.isSafeInteger(fund.countableCents) && fund.countableCents >= 0);
-    const reconciled = validFunds && countableCents !== null && funds.reduce((sum, fund) => sum + BigInt(fund.countableCents), 0n) === BigInt(countableCents);
-    if (countableCents !== null && Number.isSafeInteger(salary?.remainingCents) && (reconciled || countableCents === 0)) {
-      const impact = countableCents === 0 ? 0 : Number(funds.reduce((sum, fund) => sum +
-        (normalizeBudgetFundName(fund.fundName) === normalizeBudgetFundName(salary.fundName) ? BigInt(fund.countableCents) : 0n), 0n));
-      salarySavingsExpectedCents = Math.min(salary.remainingCents, salary.expectedSavingsCents || 0);
-      salaryExpectedCents = Math.min(Math.max(0, salary.remainingCents - salarySavingsExpectedCents), Math.max(0, impact + Math.min(0, salary.receivedCents)));
+    if (countableCents !== null && Number.isSafeInteger(salary?.remainingCents) && allocation) {
+      const remaining = Math.max(0, salary.remainingCents - allocation.manualSalaryCents);
+      salarySavingsExpectedCents = Math.min(remaining, salary.expectedSavingsCents || 0);
+      salaryExpectedCents = allocation.manualSalaryCents + Math.min(Math.max(0, remaining - salarySavingsExpectedCents),
+        Math.max(0, allocation.automaticImpactCents + Math.min(0, salary.receivedCents)));
       expected = countableCents - salaryExpectedCents;
     } else expected = null;
   }
@@ -76,5 +89,5 @@ export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportuniti
       totalCents = Number(total); remainingCents = Number(remaining > 0n ? remaining : 0n); aboveGoalCents = Number(remaining < 0n ? -remaining : 0n);
     }
   }
-  return { expectedCents: expected, countableCents, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
+  return { expectedCents: expected, countableCents, allocation, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
 }

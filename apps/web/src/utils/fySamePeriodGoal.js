@@ -1,5 +1,4 @@
 import { unrestrictedExpectedGoal } from "./fyBudgetPledges";
-import { normalizeBudgetFundName } from "./fyBudgetCash";
 import { opportunityProjectionScenarios } from "./opportunityScenarios";
 import { manualScenarioTotal } from "./manualRevenueContributions";
 
@@ -44,19 +43,20 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
     const salary = goal.salary;
     if (base.salaryExpectedCents === null || !Number.isSafeInteger(salary?.remainingCents)) return waiting;
     salaryTax = config.salaryGoal.includeReinvestment ? tax : 0;
-    const remaining = safe(BigInt(salary.targetCents) - BigInt(salary.countedCents ?? salary.allocatedCents) - BigInt(salaryTax));
+    const manualSalary = base.allocation.manualSalaryCents;
+    const remaining = safe(BigInt(salary.targetCents) - BigInt(salary.countedCents ?? salary.allocatedCents) - BigInt(salaryTax) - BigInt(manualSalary));
     if (remaining === null) return waiting;
     salarySavingsExpectedCents = Math.min(Math.max(0, remaining), salary.expectedSavingsCents || 0);
     const need = Math.max(0, remaining - salarySavingsExpectedCents);
-    const pledgeImpact = (pledges.fundTotals || []).reduce((sum, fund) => sum +
-      (normalizeBudgetFundName(fund.fundName) === normalizeBudgetFundName(salary.fundName) ? BigInt(fund.countableCents) : 0n), 0n);
+    const pledgeImpact = BigInt(base.allocation.automaticImpactCents);
     const available = safe(pledgeImpact + BigInt(comparison.cash.impactCents) + BigInt(Math.min(0, salary.receivedCents)));
     if (available === null) return waiting;
     const allocated = Math.min(need, Math.max(0, available));
     // Expected installments fill the remaining need first; only then use the
     // historical cash estimate. Received allocations never move on a forecast.
-    salaryExpectedCents = Math.min(allocated, Math.max(0, Number(pledgeImpact)));
-    salaryCash = allocated - salaryExpectedCents;
+    const automaticSalary = Math.min(allocated, Math.max(0, Number(pledgeImpact)));
+    salaryExpectedCents = manualSalary + automaticSalary;
+    salaryCash = allocated - automaticSalary;
     expectedCents = base.countableCents - salaryExpectedCents;
   }
   const samePeriodCashCents = safe(BigInt(cash) - BigInt(salaryCash));

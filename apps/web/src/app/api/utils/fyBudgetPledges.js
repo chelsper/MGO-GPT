@@ -148,6 +148,47 @@ export function countableInstallment(row, adjustment) {
   const countableCents = needsReview ? 0 : Math.min(adjustment.approvedCents, Math.max(0, row.outstandingCents - adjustment.excludedCents));
   return { ...row, countableCents, adjustment: { ...adjustment, needsReview } };
 }
+function allocatedInstallment(row, allocation) {
+  if (!allocation) return { ...row, allocation: null };
+  const needsReview = row.adjustment?.needsReview || allocation.dueDate !== row.dueDate || allocation.fundName !== row.fundName ||
+    allocation.scheduledCents !== row.scheduledCents || allocation.adjustmentApprovedCents !== (row.adjustment?.approvedCents ?? null) ||
+    !Number.isSafeInteger(allocation.eligibleCents) || allocation.eligibleCents <= 0 || !Number.isSafeInteger(allocation.salaryCents) ||
+    allocation.salaryCents < 0 || allocation.salaryCents > allocation.eligibleCents || row.countableCents > allocation.eligibleCents;
+  const countableCents = needsReview ? 0 : row.countableCents;
+  // Round salaries to the nearest cent; the remainder guarantees exact reconciliation.
+  const salaryAllocationCents = needsReview ? 0 : Number((BigInt(countableCents) * BigInt(allocation.salaryCents) + BigInt(allocation.eligibleCents) / 2n) / BigInt(allocation.eligibleCents));
+  return { ...row, eligibleBeforeAllocationCents: row.countableCents, countableCents, salaryAllocationCents, revenueAllocationCents: countableCents - salaryAllocationCents,
+    allocation: { ...allocation, needsReview: Boolean(needsReview) } };
+}
+export async function savePledgeAllocation({ operation, input, revision, user, db = sql, now = new Date() }) {
+  const previous = await readBudgetPledgeState(db), period = getStandingsPeriods(now).fiscalYear;
+  if (revision !== previous.revision) throw revenueError("Pledge data changed. Reload saved installments before splitting this amount.", 409);
+  if (previous.job) throw revenueError("Finish the saved balance refresh before splitting an installment.", 409);
+  if (!previous.snapshot || previous.snapshot.period.startsOn !== period.startsOn || previous.snapshot.period.endsOn !== period.endsOn)
+    throw revenueError("Refresh installments for the current fiscal year first.", 409);
+  if (!["allocate", "reset-allocation"].includes(operation) || !input || Array.isArray(input) ||
+    Object.keys(input).some(key => !["key", "salaryAmount", "reason"].includes(key))) throw revenueError("Invalid installment allocation.");
+  const saved = previous.snapshot.rows.find(row => row.key === input.key);
+  if (!saved) throw revenueError("This unpaid installment was not found. Reload the saved list.", 409);
+  const key = adjustmentKey(period, saved), row = countableInstallment(saved, previous.adjustments?.[key]);
+  const reason = adjustmentReason(input.reason), allocations = { ...previous.allocations }, before = allocations[key] || null;
+  let after = null;
+  if (operation === "allocate") {
+    if (row.adjustment?.needsReview || !Number.isSafeInteger(row.countableCents) || row.countableCents <= 0)
+      throw revenueError("Review the eligible amount first. Only a positive eligible unpaid balance can be split.", 409);
+    const salaryCents = adjustmentAmount(input.salaryAmount);
+    if (salaryCents > row.countableCents) throw revenueError("The salary portion cannot exceed the eligible unpaid amount.");
+    after = { salaryCents, eligibleCents: row.countableCents, adjustmentApprovedCents: row.adjustment?.approvedCents ?? null,
+      dueDate: row.dueDate, fundName: row.fundName, scheduledCents: row.scheduledCents,
+      reason, updatedAt: now.toISOString(), updatedBy: String(user.name || `User ${user.id}`).slice(0, 200) };
+    allocations[key] = after;
+  } else {
+    if (!before) throw revenueError("This installment already uses automatic allocation.", 409);
+    delete allocations[key];
+  }
+  const history = adjustmentAudit(previous.adjustmentHistory, { operation, before: { key, value: before }, after: { key, value: after }, reason, user, now });
+  return save(previous, { allocations, adjustmentHistory: history }, user, db);
+}
 export async function savePledgeAdjustment({ operation, input, revision, user, db = sql, now = new Date() }) {
   const previous = await readBudgetPledgeState(db), period = getStandingsPeriods(now).fiscalYear;
   if (revision !== previous.revision) throw revenueError("Pledge data changed. Reload saved installments before adjusting this amount.", 409);
@@ -175,17 +216,19 @@ export async function savePledgeAdjustment({ operation, input, revision, user, d
 
 export function publicBudgetPledgeState(state, { page = 1, search = "", exportAll = false } = {}) {
   const { rows: savedRows = [], ...snapshot } = state.snapshot || {};
-  const rows = savedRows.map(row => countableInstallment(row, state.adjustments?.[adjustmentKey(snapshot.period, row)]));
+  const rows = savedRows.map(row => allocatedInstallment(countableInstallment(row, state.adjustments?.[adjustmentKey(snapshot.period, row)]), state.allocations?.[adjustmentKey(snapshot.period, row)]));
   if (state.snapshot) {
     snapshot.countableCents = safeCents(rows.reduce((sum, row) => sum + BigInt(row.countableCents), 0n));
     // Aggregate before search/pagination so goal allocation always uses every installment.
     const funds = new Map();
     for (const row of rows) {
       const key = normalizeBudgetFundName(row.fundName);
-      const fund = funds.get(key) || { fundName: row.fundName, cents: 0n };
-      fund.cents += BigInt(row.countableCents); funds.set(key, fund);
+      const fund = funds.get(key) || { fundName: row.fundName, cents: 0n, salary: 0n, revenue: 0n };
+      fund.cents += BigInt(row.countableCents);
+      fund.salary += BigInt(row.salaryAllocationCents || 0); fund.revenue += BigInt(row.revenueAllocationCents || 0); funds.set(key, fund);
     }
-    snapshot.fundTotals = [...funds.values()].map(({ fundName, cents }) => ({ fundName, countableCents: safeCents(cents) }));
+    snapshot.fundTotals = [...funds.values()].map(({ fundName, cents, salary, revenue }) => ({ fundName, countableCents: safeCents(cents),
+      manualSalaryCents: safeCents(salary), manualRevenueCents: safeCents(revenue), automaticCents: safeCents(cents - salary - revenue) }));
     const months = new Map();
     for (const row of rows) {
       const month = row.dueDate.slice(0, 7);
@@ -194,6 +237,8 @@ export function publicBudgetPledgeState(state, { page = 1, search = "", exportAl
     snapshot.monthlyTotals = [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, cents]) => ({ month, countableCents: safeCents(cents) }));
     snapshot.adjustedCount = rows.filter(row => row.adjustment).length;
     snapshot.adjustmentsNeedingReview = rows.filter(row => row.adjustment?.needsReview).length;
+    snapshot.allocationCount = rows.filter(row => row.allocation).length;
+    snapshot.allocationsNeedingReview = rows.filter(row => row.allocation?.needsReview).length;
   }
   const term = search.trim().toLocaleLowerCase("en-US");
   const matches = term ? rows.filter(row => `${row.name} ${row.fundName} ${row.giftId} ${row.dueDate}`.toLocaleLowerCase("en-US").includes(term)) : rows;

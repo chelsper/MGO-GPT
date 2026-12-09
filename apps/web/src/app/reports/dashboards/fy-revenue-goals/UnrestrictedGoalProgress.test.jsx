@@ -18,7 +18,7 @@ it("shows named, patterned source segments with visible amounts and accessible d
   ]);
   for (const item of bar().children) expect(item).toHaveAttribute("aria-hidden", "true");
   for (const amount of ["$30.00", "$20.00", "$10.00", "$40.00"]) expect(screen.getByText(amount)).toBeVisible();
-  for (const item of document.querySelector('[aria-label="Sources counted toward goal"]').children) {
+  for (const item of document.querySelector('[aria-label="Goal progress sources"]').children) {
     expect([...item.children].map(child => child.tagName)).toEqual(["DT", "DD"]);
     expect(item.querySelector("dd small")).not.toBeNull();
   }

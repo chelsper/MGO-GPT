@@ -17,6 +17,7 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [setup, setSetup] = useState(false), [automatic, setAutomatic] = useState(false);
   const [search, setSearch] = useState(""), [appliedSearch, setAppliedSearch] = useState("");
   const [adjustment, setAdjustment] = useState(null), [savedNotice, setSavedNotice] = useState("");
+  const [allocation, setAllocation] = useState(null);
   const active = useRef(null), working = useRef(false);
   useEffect(() => { onDataChange?.(data); }, [data, onDataChange]);
   useEffect(() => {
@@ -49,12 +50,13 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
         if (operation === "reload") { setAppliedSearch(term); if (!data) setDraft(result.job?.source || result.source || newSource()); }
         else { setDraft(result.job?.source || result.source || newSource()); setSetup(false); setSearch(""); setAppliedSearch(""); }
         if (operation !== "reload" && !(result.job && (result.job.status === "running" || (result.job.status === "paused" && result.job.resumeAfter)))) setAutomatic(false);
-        if (["adjust", "reset-adjustment"].includes(operation)) { setAdjustment(null); setSavedNotice("Saved. Received + expected now uses the counted amount. Cash counted toward goal and NXT are unchanged."); }
+        if (["adjust", "reset-adjustment"].includes(operation)) { setAdjustment(null); setSavedNotice("Saved. Pledged totals now use this eligible amount. Received cash and NXT are unchanged. Review any existing goal split if the eligible amount changed."); }
+        if (["allocate", "reset-allocation"].includes(operation)) { setAllocation(null); setSavedNotice("Saved. Both goals and projections now use this pledge allocation. Received cash and NXT are unchanged."); }
       }
     } catch (e) {
       if (e.name !== "AbortError") {
         setError(e.message); setAutomatic(false);
-        if ([401, 403].includes(e.status)) { setData(null); setDraft(newSource()); setFields(null); setSearch(""); setAppliedSearch(""); setAdjustment(null); }
+        if ([401, 403].includes(e.status)) { setData(null); setDraft(newSource()); setFields(null); setSearch(""); setAppliedSearch(""); setAdjustment(null); setAllocation(null); }
       }
     } finally { working.current = false; if (!controller.signal.aborted) setBusy(false); }
   }
@@ -66,18 +68,21 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
   }, [automatic, busy, data]);
   const snapshot = data?.snapshot, job = data?.job, source = job?.source || data?.source;
   const unsaved = Boolean(source && settings(draft) !== settings(source));
-  const refreshBlocked = busy || automatic || setup || unsaved || Boolean(adjustment) || (!data && !error);
+  const editingEntry = Boolean(adjustment || allocation);
+  const refreshBlocked = busy || automatic || setup || unsaved || editingEntry || (!data && !error);
   useEffect(() => { onRefreshBlockedChange?.(refreshBlocked); }, [refreshBlocked, onRefreshBlockedChange]);
   useEffect(() => { onSourceEditingChange?.(setup || unsaved); }, [setup, unsaved, onSourceEditingChange]);
-  useEffect(() => { onEntryEditingChange?.(Boolean(adjustment)); }, [adjustment, onEntryEditingChange]);
+  useEffect(() => { onEntryEditingChange?.(editingEntry); }, [editingEntry, onEntryEditingChange]);
   const period = getStandingsPeriods().fiscalYear;
   const staleYear = snapshot && (snapshot.period.startsOn !== period.startsOn || snapshot.period.endsOn !== period.endsOn);
+  const salaryDraftCents = allocation && /^[0-9]+([.][0-9]{1,2})?$/.test(allocation.amount) ? Math.round(Number(allocation.amount) * 100) : null;
+  const validSplit = Number.isSafeInteger(salaryDraftCents) && salaryDraftCents >= 0 && salaryDraftCents <= allocation?.eligible;
   return <section className={styles.cashPanel} aria-labelledby="budget-pledge-heading">
     <header className={styles.cashHeader}><div><p className={styles.eyebrow}>PLEDGED · NOT YET RECEIVED</p><h2 id="budget-pledge-heading">Pledge installments due</h2>
       <p className={styles.help}>Query 31076 · Unpaid balances, not cash received</p></div>
       {data?.canManage && <div hidden={!sourceMode} className={styles.cashActions}>
-        {source && <button disabled={busy || automatic || unsaved || Boolean(adjustment)} onClick={() => command("refresh", { input: source })}>{job ? "Start a new pledge refresh" : "Refresh pledge installments"}</button>}
-        <button disabled={busy || automatic || Boolean(adjustment)} aria-expanded={setup} aria-controls="budget-pledge-source" onClick={() => { setSetup(!setup); if (!setup && !fields) command("fields"); }}>{source ? "Manage pledge source" : "Connect pledge query"}</button>
+        {source && <button disabled={busy || automatic || unsaved || editingEntry} onClick={() => command("refresh", { input: source })}>{job ? "Start a new pledge refresh" : "Refresh pledge installments"}</button>}
+        <button disabled={busy || automatic || editingEntry} aria-expanded={setup} aria-controls="budget-pledge-source" onClick={() => { setSetup(!setup); if (!setup && !fields) command("fields"); }}>{source ? "Manage pledge source" : "Connect pledge query"}</button>
       </div>}</header>
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved pledge status</button></div>}
     {savedNotice && <p role="status">{savedNotice}</p>}
@@ -95,8 +100,9 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
         <p>{snapshot ? `${snapshot.installmentCount.toLocaleString()} unpaid installments across ${snapshot.pledgeCount.toLocaleString()} pledges · ${snapshot.period.label} · Last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}`
           : "Connect the query to include verified unpaid installments in Pledged this FY."}</p></div>
       {snapshot && <p><strong>{revenueMoney(snapshot.countableCents ?? snapshot.outstandingCents)} {goalConfig?.salaryGoal ? "eligible across both goals before salary allocation" : "counted toward goal"}</strong> · {snapshot.adjustedCount || 0} adjusted installments. The original unpaid balance stays visible above.</p>}
-      {goalConfig?.salaryGoal && <p className={styles.help}>Count toward goal sets the eligible pledged amount before allocation. Future. Made. Impact Fund installments fill the remaining salary goal first. Only the excess and other funds enter the unrestricted outlook; these pledged amounts are not received cash.</p>}
+      {goalConfig?.salaryGoal && <p className={styles.help}>Count toward goal sets the eligible unpaid amount; exclude any portion for other campaign expenses there. Use Split between goals to choose the salary portion and send the remainder to unrestricted revenue. Without a saved split, Impact Fund installments follow the automatic salary-first rule. Fund names and NXT records stay unchanged.</p>}
       {snapshot?.adjustmentsNeedingReview > 0 && <p className={styles.goalNotice} role="status">{snapshot.adjustmentsNeedingReview} adjusted installments changed fund, due date, or scheduled amount. They count as $0 until you review their adjustments below.</p>}
+      {snapshot?.allocationsNeedingReview > 0 && <p className={styles.goalNotice} role="status">{snapshot.allocationsNeedingReview} goal splits need review because their source or approved amount changed. These installments count as $0 until you review the split or restore automatic allocation.</p>}
       {staleYear && <p role="status" className={styles.goalNotice}>These saved installments belong to {snapshot.period.label}, not {period.label}. They are not included in the current-year projection. Update the query for this fiscal year and refresh.</p>}
       <p className={styles.help}>The total uses each installment's remaining NXT balance. Paid or written-off balances are not added again. Only due dates from {installmentDateLabel(snapshot?.period.startsOn || period.startsOn)} through {installmentDateLabel(snapshot?.period.endsOn || period.endsOn)} are included.</p>
       {snapshot && <details id="revenue-pledge-adjustments" className={styles.details}><summary>View names, amounts, funds, and due dates</summary>
@@ -113,10 +119,27 @@ export default function BudgetPledgePanel({ goalConfig, managementMode = true, s
             <td><strong>{revenueMoney(row.countableCents ?? row.outstandingCents)}</strong>
               {row.adjustment && <small>{row.adjustment.reason}<br />{row.adjustment.updatedBy} · {new Date(row.adjustment.updatedAt).toLocaleDateString()}
                 {row.adjustment.needsReview && <span className={styles.editNotice}>Source details changed. Review this adjustment.</span>}</small>}
-              {data.canManage && managementMode && <button aria-label={`Adjust ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || Boolean(adjustment) || setup || staleYear}
-                onClick={() => setAdjustment({ key: row.key, name: row.name, maximum: row.outstandingCents, amount: ((row.countableCents ?? row.outstandingCents) / 100).toFixed(2), reason: "", hasAdjustment: Boolean(row.adjustment) })}>Adjust</button>}
+              {row.allocation && <small>{row.allocation.needsReview ? "Goal split needs review" : `Salary: ${revenueMoney(row.salaryAllocationCents)} / Revenue: ${revenueMoney(row.revenueAllocationCents)}`}<br />{row.allocation.reason}<br />{row.allocation.updatedBy} · {new Date(row.allocation.updatedAt).toLocaleDateString()}</small>}
+              {!row.allocation && goalConfig?.salaryGoal && <small>Automatic goal allocation</small>}
+              {data.canManage && managementMode && <button aria-label={`Adjust ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || editingEntry || setup || staleYear}
+                onClick={() => setAdjustment({ key: row.key, name: row.name, maximum: row.outstandingCents, amount: ((row.eligibleBeforeAllocationCents ?? row.countableCents ?? row.outstandingCents) / 100).toFixed(2), reason: "", hasAdjustment: Boolean(row.adjustment) })}>Adjust</button>}
+              {data.canManage && managementMode && goalConfig?.salaryGoal && <button aria-label={`Split between goals: ${row.name || `pledge ${row.giftId}`}`} disabled={busy || automatic || Boolean(job) || editingEntry || setup || staleYear}
+                onClick={() => setAllocation({ key: row.key, name: row.name, eligible: row.eligibleBeforeAllocationCents ?? row.countableCents ?? row.outstandingCents,
+                  amount: row.allocation && !row.allocation.needsReview ? (row.salaryAllocationCents / 100).toFixed(2) : "", reason: "", hasAllocation: Boolean(row.allocation) })}>Split between goals</button>}
             </td></tr>)}</tbody>
         </table></div>
+        {allocation && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Pledge goal allocation"
+          onSubmit={e => { e.preventDefault(); if (validSplit) command("allocate", { input: { key: allocation.key, salaryAmount: allocation.amount, reason: allocation.reason } }); }}>
+          <fieldset disabled={busy}><legend>Split between goals: {allocation.name}</legend>
+            <p>Eligible unpaid amount: <strong>{revenueMoney(allocation.eligible)}</strong>. This is pledged funding, not received cash.</p>
+            <div className={styles.formGrid}><label>Amount for salary goal<input autoFocus required inputMode="decimal" maxLength={16} pattern="[0-9]+([.][0-9]{1,2})?" value={allocation.amount} onChange={e => setAllocation({ ...allocation, amount: e.target.value })} /></label>
+              <div>Amount for unrestricted revenue goal<output aria-label="Amount for unrestricted revenue goal">{revenueMoney(validSplit ? allocation.eligible - salaryDraftCents : null)}</output></div>
+              <label>Reason for this split<input required maxLength={500} value={allocation.reason} onChange={e => setAllocation({ ...allocation, reason: e.target.value })} /></label></div>
+            <p className={styles.help}>Enter $0 for salaries to send the entire eligible amount to revenue. The same percentage split is kept as the unpaid balance falls, rounded to cents. Your split takes priority over automatic salary allocation, even if it puts salaries above goal. It does not change funds or payments in NXT; received cash continues to follow its recorded fund breakdown.</p>
+            <div className={styles.cashActions}><button className={styles.primary} disabled={!validSplit || !allocation.reason.trim() || allocation.eligible <= 0}>Save goal split</button>
+              {allocation.hasAllocation && <button type="button" disabled={!allocation.reason.trim()} onClick={() => command("reset-allocation", { input: { key: allocation.key, reason: allocation.reason } })}>Use automatic allocation</button>}
+              <button type="button" onClick={() => setAllocation(null)}>Cancel split</button></div>
+          </fieldset></form>}
         {adjustment && data.canManage && <form hidden={!managementMode} className={`${styles.setup} ${styles.adjustmentForm}`} aria-label="Installment adjustment" onSubmit={e => { e.preventDefault(); command("adjust", { input: { key: adjustment.key, amount: adjustment.amount, reason: adjustment.reason } }); }}>
           <fieldset disabled={busy}><legend>Count toward goal: {adjustment.name}</legend><p>Unpaid installment balance: {revenueMoney(adjustment.maximum)}. This changes pledged funding only, not received cash.</p>
             <div className={styles.formGrid}><label>Amount counted toward goal<input autoFocus required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={adjustment.amount} onChange={e => setAdjustment({ ...adjustment, amount: e.target.value })} /></label>

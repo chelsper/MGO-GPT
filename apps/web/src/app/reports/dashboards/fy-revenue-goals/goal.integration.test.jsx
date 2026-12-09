@@ -223,7 +223,7 @@ it("automatically updates the roll-up after either source refresh, without reloa
   show("Funding Details");
   fireEvent.click(screen.getByRole("button", { name: "Refresh re-investment totals", exact: true }));
   show("Overview");
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "23.5% of salary goal; $200,000.00 counted and $0.00 pledged toward $850,000.00. Pledged amounts are not received cash."));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Salary funding goal" })).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "23.5% of salary goal; $200,000.00 counted, $0.00 pledged, and $0.00 expected salary savings toward $850,000.00. Pledged amounts are not received cash; expected savings are not yet realized."));
   expect(goal().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,630,000.00");
   expect(fetch.mock.calls[4][0]).toBe(API); expect(fetch).toHaveBeenCalledTimes(5);
 });
@@ -258,7 +258,7 @@ it("shows separate salary progress and routes Impact Fund cash and installments 
   fetch.mockImplementation(async url=>json(url===CASH_API?impactCash:url===PLEDGE_API?impactPledges:initialRevenue));
   render(<Page/>);
   const salary = within(await screen.findByRole("region", {name:"Salary funding goal"}));
-  await waitFor(()=>expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "100% of salary goal; $700,000.00 counted and $150,000.00 pledged toward $850,000.00. Pledged amounts are not received cash."));
+  await waitFor(()=>expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "100% of salary goal; $700,000.00 counted, $150,000.00 pledged, and $0.00 expected salary savings toward $850,000.00. Pledged amounts are not received cash; expected savings are not yet realized."));
   expect(goal().getByText("$3,530,000.00")).toBeVisible();
   expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,780,000.00");
   fireEvent.click(screen.getByText("View unrestricted breakdown"));
@@ -330,7 +330,7 @@ it("reclassifies a manual item without changing either roll-up or refreshing NXT
     expect(goal().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$601,000.00");
     expect(goal().getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$5,899,000.00");
   };
-  const receiptLegend = () => within(document.querySelector('[aria-label="Sources counted toward goal"]'));
+  const receiptLegend = () => within(document.querySelector('[aria-label="Goal progress sources"]'));
   const statusAmount = label => receiptLegend().getByText(label).nextElementSibling.querySelector("span").textContent;
   expect(statusAmount("Prior-Year Funds")).toBe("$1,000.00");
   expect(statusAmount("This-Year Cash")).toBe("$500,000.00");

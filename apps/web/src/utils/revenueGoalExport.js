@@ -5,7 +5,7 @@ import { samePeriodEstimates } from "./fySamePeriod";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
-import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage } from "./revenueGoalDisplay";
+import { salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 
 export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
@@ -40,6 +40,15 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     coverage.salary, salary.projected), [
     "Impact Fund cash and the configured re-investment allocation support salaries first. Savings are costs avoided, not gifts or payroll payments.",
   ]);
+  const addProgressBreakdown = () => add("Progress bars including expected savings", [
+    ["Unrestricted", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
+    ...(goal.salary ? [["Salary", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : []),
+  ].flatMap(([label, target, covered, savings]) => {
+    const bar = coverageWithExpectedSavings(target, covered, savings);
+    return [{ label: `${label}: expected savings included`, cents: bar ? savings : null },
+      { label: `${label}: counted + pledged + expected savings`, cents: bar?.totalCents ?? null },
+      { label: `${label}: remaining after expected savings`, cents: bar?.remainingCents ?? null }];
+  }), ["Expected savings are not yet realized or cash received. This bar view is a subtotal of the year-end projection, not additional funding or a change to the Counted + pledged headline."]);
   add("Unrestricted year-end scenarios", [
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
@@ -78,7 +87,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   const savings = goal.savings.available ? data.savings?.entries.filter(item => !item.archived) || [] : [];
   add("Operating and salary savings", savings.map(item => ({ label: item.label, cents: item.cents,
     note: `${SAVINGS_CATEGORIES[item.category]} / ${SAVINGS_STATUSES[item.status]}` })),
-  [!goal.savings.available ? "Savings are unavailable; combined totals are held." : !savings.length ? "No active savings entries." : "Realized savings count toward their corresponding goals. Expected savings appear only in projections."]);
+  [!goal.savings.available ? "Savings are unavailable; combined totals are held." : !savings.length ? "No active savings entries." : "Realized savings count toward their corresponding goals. Expected savings appear in the bars and projections, not the Counted + pledged headline."]);
   add("Budget-relieving cash by fund", (cashData?.snapshot?.groups || []).map(group => ({
     label: cashData.source?.fundNames?.[group.key] || BUDGET_CASH_GROUPS.find(item => item.key === group.key)?.label || group.label || "Other scholarships",
     cents: group.receivedCents,
@@ -102,6 +111,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
       : `Prior-year comparison period: ${window.startsOn} through ${window.endsOn}, inclusive. Its start advances daily at midnight Eastern.`] : []),
     "Missing or unverified totals are shown as Awaiting source, never as zero. This summary excludes individual pledge and opportunity lists and edit history.",
   ], true);
+  addProgressBreakdown();
   return { title: FY_REVENUE_TITLE, period: `${config.label} | ${config.startsOn} through ${config.endsOn}`,
     generatedAt: now.toISOString(), filename: `JU-${String(config.label).replace(/[^a-z0-9-]/gi, "")}-Revenue-Goals-${now.toLocaleDateString("en-CA", { timeZone: "America/New_York" })}.pdf`, blocks,
     warning: !goal.activeFiscalYear ? "Fiscal-year settings need updating. Combined totals are unavailable."

@@ -20,6 +20,18 @@ it("matches both goals, full 10% salary allocation and distinct forecast scenari
   expect(report.blocks.flatMap(b => b.rows).find(r => r.label === "Gift re-investment allocated to salaries").cents).toBe(10000000);
   expect(report.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.pdf");
 });
+it("exports the expected-savings bar subtotals separately, with manual goal splits applied once", () => {
+  const input = revenueExportFixture();
+  input.data.savings.entries.push({ category: "operating", status: "expected", cents: 3000000, label: "Fictional expected saving" });
+  input.pledgeData.snapshot.fundTotals[0] = { fundName: "Impact", countableCents: 20000000,
+    manualSalaryCents: 4000000, manualRevenueCents: 16000000, automaticCents: 0 };
+  const report = revenueGoalExport(input, exportTime), bars = "Progress bars including expected savings";
+  expect(amount(report, "Unrestricted revenue goal", "Counted + pledged")).toBe(107000000);
+  expect(amount(report, "Salary funding goal", "Counted + pledged")).toBe(54000000);
+  expect(amount(report, bars, "Unrestricted: counted + pledged + expected savings")).toBe(110000000);
+  expect(amount(report, bars, "Salary: counted + pledged + expected savings")).toBe(56000000);
+  expect(amount(report, bars, "Unrestricted: remaining after expected savings")).toBe(540000000);
+});
 
 it.each(["pledges", "history"])("withholds both combined headlines when %s needed for salary allocation is missing", key => {
   const input = revenueExportFixture();

@@ -55,3 +55,18 @@ it("includes manual conservative/high-end amounts, excludes archived items and u
   expect(sheet.getCell("D8").value).toBe(710000); expect(sheet.getCell("F8").value).toBe(910000);
   expect(JSON.stringify(workbook.getWorksheet("Prior-Year Funds").model)).not.toContain("Archived should not appear");
 });
+it("exports per-installment goal splits and includes expected savings in bar subtotals without double counting", async () => {
+  const input = revenueExportFixture();
+  input.pledgeData.snapshot.fundTotals[0] = { fundName: "Impact", countableCents: 20000000, manualSalaryCents: 4000000, manualRevenueCents: 16000000, automaticCents: 0 };
+  input.pledgeData.rows = [{ name: "Fictional donor", fundName: "Impact", countableCents: 20000000,
+    salaryAllocationCents: 4000000, revenueAllocationCents: 16000000, allocation: { reason: "Approved split" } }];
+  const { workbook } = await exported(input);
+  expect(workbook.getWorksheet("Summary").getCell("E10").value.result).toBe(1070000);
+  expect(workbook.getWorksheet("Summary").getCell("E18").value.result).toBe(540000);
+  const pledged = workbook.getWorksheet("Pledged");
+  expect(pledged.getCell("I7").value).toBe(40000); expect(pledged.getCell("J7").value).toBe(160000);
+  expect(pledged.getCell("K7").value).toBe("Approved split");
+  const allocations = workbook.getWorksheet("Allocations");
+  const rows = []; allocations.eachRow(row => rows.push(row.values));
+  expect(rows.some(row => row[3] === "Salary: counted + pledged + expected savings" && row[4] === 560000)).toBe(true);
+});

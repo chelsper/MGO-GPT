@@ -1,6 +1,6 @@
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { SalaryProjectionReview } from "./ProjectionReview";
-import { salaryGoalDisplay, revenuePledgedCoverage } from "@/utils/revenueGoalDisplay";
+import { salaryGoalDisplay, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 import styles from "./revenue.module.css";
 
 export default function SalaryGoalSummary({ config, goal, expected, comparison }) {
@@ -8,10 +8,13 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
   if (!salary) return null;
   const { counted, ready, projected } = salaryGoalDisplay(goal, expected);
   const coverage = revenuePledgedCoverage(config, goal, expected).salary;
+  const savings = expected.salarySavingsExpectedCents;
+  const bar = coverageWithExpectedSavings(salary.targetCents, coverage, savings);
   const hasSavings = salary.savingsCents > 0 || salary.expectedSavingsCents > 0;
-  const progress = coverage ? coverage.totalCents / salary.targetCents * 100 : 0;
+  const progress = bar ? bar.totalCents / salary.targetCents * 100 : 0;
   const countedWidth = Math.min(100, Math.max(0, counted / salary.targetCents * 100));
   const pledgedWidth = coverage ? Math.min(100 - countedWidth, Math.max(0, coverage.pledgedCents / salary.targetCents * 100)) : 0;
+  const savingsWidth = bar ? Math.min(100 - countedWidth - pledgedWidth, savings / salary.targetCents * 100) : 0;
   const percent = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(progress);
   return <section className={`${styles.goalSummary} ${styles.salarySummary}`} aria-labelledby="salary-goal-heading">
     <header className={styles.goalHeader}><div><p className={styles.eyebrow}>{config.label} · ADDITIONAL GOAL</p>
@@ -26,14 +29,20 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
     </dl>
     <dl className={styles.coverageBasis}><div><dt>Counted toward goal</dt><dd>{revenueMoney(ready ? counted : null)}</dd></div>
       <div><dt>Pledged toward this goal</dt><dd>{revenueMoney(coverage?.pledgedCents)}</dd></div></dl>
-    {coverage && <div className={styles.segmentedProgress}>
+    {bar && <div className={styles.segmentedProgress}>
       <div className={styles.segmentedTrack} role="progressbar" aria-label="Salary funding goal progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, progress))}
-        aria-valuetext={`${percent}% of salary goal; ${revenueMoney(counted)} counted and ${revenueMoney(coverage.pledgedCents)} pledged toward ${revenueMoney(salary.targetCents)}. Pledged amounts are not received cash.`}>
+        aria-valuetext={`${percent}% of salary goal; ${revenueMoney(counted)} counted, ${revenueMoney(coverage.pledgedCents)} pledged, and ${revenueMoney(savings)} expected salary savings toward ${revenueMoney(salary.targetCents)}. Pledged amounts are not received cash; expected savings are not yet realized.`}>
         {counted < 0 ? <span data-status="net" aria-hidden="true" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} /> : <>
           <span data-status="cash" aria-hidden="true" style={{ width: `${countedWidth}%` }} />
-          <span data-status="pledged" aria-hidden="true" style={{ width: `${pledgedWidth}%` }} /></>}
+          <span data-status="pledged" aria-hidden="true" style={{ width: `${pledgedWidth}%` }} />
+          <span data-status="expectedSavings" aria-hidden="true" style={{ width: `${savingsWidth}%` }} /></>}
       </div>
-      <p><strong>{percent}% counted + pledged</strong></p>
+      <p><strong>{percent}% {savings > 0 ? "including pledged funding and expected savings" : "counted + pledged"}</strong></p>
+      <dl className={styles.progressLegend} aria-label="Salary goal progress sources">{[
+        ["cash", "Counted", counted], ["pledged", "Pledged", coverage.pledgedCents],
+        ["expectedSavings", "Expected Salary Savings", savings], ["remaining", "Remaining after expected savings", bar.remainingCents],
+      ].map(([key, label, cents]) => <div key={key}><dt><span className={styles.progressSwatch} data-status={key} aria-hidden="true" />{label}</dt><dd>{revenueMoney(cents)}</dd></div>)}</dl>
+      {savings > 0 && <p className={styles.help}>The bar includes expected salary savings allocated to this goal. These costs have not yet been avoided; they are outside the Counted + pledged headline and included once in the year-end projection.</p>}
     </div>}
     {coverage?.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(coverage.aboveGoalCents)} above the salary goal including pledges.</p>}
     <p className={styles.help}>Pledged amounts are unpaid installments allocated to salaries. The projection includes them once, then adds expected salary savings and FY26-based estimates. Only excess Impact Fund cash supports the unrestricted goal.</p>

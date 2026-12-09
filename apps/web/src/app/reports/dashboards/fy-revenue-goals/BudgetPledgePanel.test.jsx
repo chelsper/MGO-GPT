@@ -109,7 +109,7 @@ it("places a counted column beside the balance and saves an adjustment without r
   fireEvent.change(screen.getByLabelText("Reason for this adjustment"), { target: { value: "Half eligible" } });
   const updated = { ...saved, snapshot: { ...snapshot, countableCents: 25000 }, rows: [{ ...rows[0], countableCents: 20000 }, rows[1]] };
   fetch.mockResolvedValueOnce(json(updated)); fireEvent.click(screen.getByRole("button", { name: "Save counted amount" }));
-  await screen.findByText(/Saved. Received \+ expected/);
+  await screen.findByText(/Saved. Pledged totals/);
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ operation: "adjust", revision: "one", input: { key: "1:11", amount: "200", reason: "Half eligible" } });
   expect(screen.getByText("$450.00")).toBeVisible(); expect(screen.getByText("$200.00")).toBeVisible(); expect(onDataChange).toHaveBeenLastCalledWith(updated);
 });
@@ -122,4 +122,42 @@ it("offers a full-balance reset with a reason and leaves the draft intact on con
   fetch.mockResolvedValueOnce(json({ error: "Pledge data changed." }, 409)); fireEvent.click(screen.getByRole("button", { name: "Use full unpaid balance" }));
   await screen.findByRole("alert"); expect(screen.getByLabelText("Reason for this adjustment")).toHaveValue("Full balance qualifies");
   expect(JSON.parse(fetch.mock.calls[1][1].body).operation).toBe("reset-adjustment");
+});
+it("previews the remainder, validates the split, protects drafts and saves only in the app", async () => {
+  const blocked = vi.fn(), changed = vi.fn();
+  render(<BudgetPledgePanel goalConfig={{ salaryGoal: {} }} onEntryEditingChange={blocked} onDataChange={changed} />);
+  await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
+  fireEvent.click(screen.getByRole("button", { name: "Split between goals: Fictional Donor" }));
+  expect(blocked).toHaveBeenLastCalledWith(true);
+  expect(screen.getByRole("button", { name: "Refresh pledge installments" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Amount for salary goal"), { target: { value: "401" } });
+  fireEvent.change(screen.getByLabelText("Reason for this split"), { target: { value: "Approved salary portion" } });
+  expect(screen.getByRole("button", { name: "Save goal split" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Amount for salary goal"), { target: { value: "100" } });
+  expect(screen.getByLabelText("Amount for unrestricted revenue goal")).toHaveTextContent("$300.00");
+  fetch.mockResolvedValueOnce(json({ error: "Pledge data changed." }, 409));
+  fireEvent.click(screen.getByRole("button", { name: "Save goal split" }));
+  await screen.findByRole("alert"); expect(screen.getByLabelText("Amount for salary goal")).toHaveValue("100");
+  fetch.mockResolvedValueOnce(json({ ...saved, revision: "two" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save goal split" }));
+  await screen.findByText(/Both goals and projections now use/);
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ operation: "allocate", revision: "one", input: { key: "1:11", salaryAmount: "100", reason: "Approved salary portion" } });
+  expect(screen.queryByRole("form", { name: "Pledge goal allocation" })).toBeNull();
+  expect(blocked).toHaveBeenLastCalledWith(false); expect(changed).toHaveBeenLastCalledWith({ ...saved, revision: "two" });
+});
+it("can restore automatic allocation with a reason, and hides split controls from viewers", async () => {
+  fetch.mockResolvedValueOnce(json({ ...saved, rows: [{ ...rows[0], countableCents: 40000, salaryAllocationCents: 10000,
+    revenueAllocationCents: 30000, allocation: { reason: "Original split", updatedBy: "Admin", updatedAt: "2026-10-19" } }] }));
+  const view = render(<BudgetPledgePanel goalConfig={{ salaryGoal: {} }} />);
+  await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
+  fireEvent.click(screen.getByRole("button", { name: "Split between goals: Fictional Donor" }));
+  expect(screen.getByRole("button", { name: "Use automatic allocation" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Reason for this split"), { target: { value: "Use default policy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Use automatic allocation" }));
+  await screen.findByText(/Both goals and projections now use/);
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ operation: "reset-allocation", input: { key: "1:11", reason: "Use default policy" } });
+  view.unmount(); fetch.mockResolvedValue(json({ ...saved, canManage: false }));
+  render(<BudgetPledgePanel goalConfig={{ salaryGoal: {} }} />); await screen.findByText("$450.00");
+  fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
+  expect(screen.queryByRole("button", { name: /Split between goals/ })).toBeNull();
 });

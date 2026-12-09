@@ -8,6 +8,7 @@ import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
   const attentionMode = new URLSearchParams(window.location.search).has('attention');
+  const allocationMode = new URLSearchParams(window.location.search).has('pledgeAllocation');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode || attentionMode) {
@@ -46,6 +47,13 @@ export function revenueFixture() {
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
   responses[`${base}/budget-pledges`].snapshot.monthlyTotals = [{month:`${year}-01`,countableCents:30000000}];
+  if (allocationMode) {
+    savingsEntries.push({key:'expected-operating',label:'Fictional planned savings',cents:3000000,category:'operating',status:'expected',reason:'Planned reduction'});
+    const list = responses[`${base}/budget-pledges`];
+    list.rows = [{key:'1:11',giftId:'1',name:'Fictional Split Donor',fundName:'Future. Made. Impact Fund',dueDate:`${year}-01-01`,
+      outstandingCents:20000000,countableCents:20000000,scheduledCents:20000000}];
+    list.matchedCount = 1;
+  }
   if (new URLSearchParams(window.location.search).has('insights')) {
     entries[1].expectedDate = '2027-01-15'; savingsEntries[1].date = '2027-02-01';
     responses[base].lastRefreshChange = {from:'2026-11-24T12:00:00Z',to:refreshedAt,beforeCents:8000000,afterCents:10000000,deltaCents:2000000};
@@ -85,6 +93,16 @@ export function revenueFixture() {
   }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (allocationMode && url === `${base}/budget-pledges` && options.method === 'POST') {
+      const command = JSON.parse(options.body), list = responses[url], row = list.rows[0];
+      if (command.operation !== 'allocate' || command.revision !== list.revision || command.input?.key !== row.key ||
+        command.input.salaryAmount !== '40000' || command.input.reason !== 'Approved fictional split') throw new Error('Unexpected fictional allocation command');
+      list.revision = 'pledge-two';
+      row.salaryAllocationCents = 4000000; row.revenueAllocationCents = 16000000;
+      row.allocation = {reason:command.input.reason,updatedBy:'Fictional Admin',updatedAt:refreshedAt};
+      list.snapshot.fundTotals[0] = {fundName:row.fundName,countableCents:20000000,manualSalaryCents:4000000,manualRevenueCents:16000000,automaticCents:0};
+      return Response.json(list);
+    }
     if (options.method && options.method !== 'GET') throw new Error('Revenue fixture blocks all writes and refreshes');
     // Workbook contents are independently tested with ExcelJS; this fixture tests the browser handoff only.
     if (url === `${base}/export`) return new Response(new Uint8Array([80,75,3,4]), { headers: {
