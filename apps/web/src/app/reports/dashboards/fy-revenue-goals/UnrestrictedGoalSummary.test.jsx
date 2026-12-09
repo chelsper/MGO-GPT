@@ -12,7 +12,7 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
   fireEvent.click(screen.getByText("View salary breakdown"));
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,355,000.00");
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,145,000.00");
-  expect(screen.getByText("$6,500,000.00")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("$6,500,000.00")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Salary funding obligation" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
   expect(screen.getByText("$425,000.00 allocated to salaries instead.")).toBeVisible();
   expect(screen.queryByText("$3,825,000.00")).not.toBeInTheDocument();
@@ -30,7 +30,7 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
 it("does not show a misleading full total or progress when a query is missing", () => {
   render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={snapshots.reinvestmentSnapshot} now={now} />);
   fireEvent.click(screen.getByText("View unrestricted breakdown"));
-  expect(screen.getByRole("status")).toHaveTextContent("Waiting for saved budget-relieving cash totals");
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByRole("status")).toHaveTextContent("Waiting for saved budget-relieving cash totals");
   expect(screen.getAllByText("Awaiting source totals")).toHaveLength(1);
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
@@ -61,7 +61,7 @@ it("keeps all prior-year funds separate from this-year cash without changing the
 });
 it("keeps FY27 labeled and requires a new configuration rather than carrying cash forward", () => {
   render(<UnrestrictedGoalSummary config={config} {...snapshots} now={new Date("2027-07-02T12:00:00Z")} />);
-  expect(screen.getByRole("status")).toHaveTextContent("apply to FY27 only");
+  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByRole("status")).toHaveTextContent("apply to FY27 only");
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.queryByText("$3,355,000.00")).not.toBeInTheDocument();
 });

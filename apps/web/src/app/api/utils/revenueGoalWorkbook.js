@@ -7,6 +7,7 @@ import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
 import { goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
+import { revenueFundingStatement, FUNDING_SECTIONS } from "@/utils/revenueFundingStatement";
 
 const money = value => Number.isSafeInteger(value) ? value / 100 : null;
 const primitive = value => value == null ? null : typeof value === "number" ? value : String(value);
@@ -86,6 +87,38 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       if (typeof remaining === "number") summary.getCell(remainingRow, column).value = { formula: `MAX(0,${letter}${goalRow}-${letter}${totalRow})`, result: remaining };
     }
     for (const row of [offset + 10, offset + 13]) summary.getRow(row).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FF183F35" } };
+  }
+  const statements = revenueFundingStatement(config, goal, expected);
+  const statementRows = statements.flatMap(group => group.rows.map(row => [group.label, row.label,
+    ...REVENUE_SCENARIOS.map(key => money(row.values[key])), row.note || FUNDING_SECTIONS.find(section => section.key === row.section)?.note || "Goal comparison, not additional funding"]));
+  const statement = sheet("Funding Statement", "Funding statement by goal and source", ["Goal", "Funding line", ...REVENUE_SCENARIOS.map(key => SCENARIO_LABELS[key]), "Explanation"], statementRows, [2, 3, 4],
+    "Counted + pledged + projected = year-end total. Subtotals are not extra funding. Blank amounts await a source; they are not zero. Each scenario is an alternative.");
+  statement.autoFilter = undefined;
+  let statementOffset = 7;
+  for (const group of statements) {
+    const positions = new Map(group.rows.map((row, index) => [row.key, statementOffset + index]));
+    for (const row of group.rows) {
+      const number = positions.get(row.key);
+      for (const column of [4, 5, 6]) {
+        const cell = statement.getCell(number, column), letter = statement.getColumn(column).letter;
+        if (typeof cell.value !== "number") continue;
+        if (row.components) {
+          const refs = row.components.map(key => `${letter}${positions.get(key)}`).join(",");
+          cell.value = { formula: `IF(COUNT(${refs})=${row.components.length},SUM(${refs}),"")`, result: cell.value };
+        } else if (["remaining", "above"].includes(row.key)) {
+          const target = `${letter}${positions.get("target")}`, total = `${letter}${positions.get("total")}`;
+          cell.value = { formula: `IF(COUNT(${target},${total})=2,MAX(0,${row.key === "remaining" ? `${target}-${total}` : `${total}-${target}`}),"")`, result: cell.value };
+        }
+      }
+      if (row.kind === "subtotal" || row.kind === "total") {
+        statement.getRow(number).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FF183F35" } };
+        for (let column = 2; column <= 7; column++) statement.getCell(number, column).border = {
+          top: { style: "thin", color: { argb: "FF77998B" } },
+          ...(row.kind === "total" ? { bottom: { style: "double", color: { argb: "FF006B57" } } } : {}),
+        };
+      }
+    }
+    statementOffset += group.rows.length;
   }
   sheet("Prior-Year Funds", EXISTING_CASH_LABEL, ["Item", "Receipt status", "Conservative", "Expected", "High-end", "Receipt date", "Expected date", "Source / approval note"],
     (config.manual?.entries || config.fixedContributions || []).filter(item => !item.archived).map(item => [item.label,

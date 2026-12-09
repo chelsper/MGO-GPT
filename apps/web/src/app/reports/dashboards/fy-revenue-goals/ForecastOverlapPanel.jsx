@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import { applyForecastOverlaps, editForecastOverlap, overlapBucketKey, overlapOpportunityBasis } from "@/utils/revenueForecastOverlaps";
@@ -9,6 +9,7 @@ export default function ForecastOverlapPanel({ config, comparison, opportunityFo
   const [draft, setDraft] = useState(null), [operation, setOperation] = useState("save"), [revision, setRevision] = useState(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const active = useRef(null), working = useRef(false);
+  const reasonHelpId = useId(), saveHelpId = useId();
   useEffect(() => { onBlocked?.(busy || Boolean(draft)); }, [busy, draft, onBlocked]);
   useEffect(() => () => active.current?.abort(), []);
   if (!config) return null;
@@ -25,6 +26,10 @@ export default function ForecastOverlapPanel({ config, comparison, opportunityFo
     const checked = applyForecastOverlaps({ ...config, overlaps: { entries: next } }, comparison, opportunityForecast);
     if (operation === "save" && !checked.ready) draftError = checked.error;
   } catch (caught) { draftError = caught.revenueSafe ? caught.message : "Review this overlap before saving."; }
+  const saveHint = !draft ? "" : busy ? "Saving your reviewed overlap..." : error ? "The save is not confirmed. Follow the recovery instructions below."
+    : stale ? "Saved details changed. Cancel and reload before saving." : draftError || (!draft.reason.trim()
+      ? "Add a reason for this change to enable saving."
+      : !draft.confirmed ? "Check the confirmation box after your final edit to enable saving." : "Ready to save. This changes the app forecast only, not NXT.");
   function begin(row, action = "save") {
     setError(""); setNotice(""); setOperation(action); setRevision(config.manual?.revision ?? null);
     setDraft(row ? { key: row.key, nxtOpportunityId: row.nxtOpportunityId, date: row.date, fundName: row.fundName,
@@ -34,7 +39,7 @@ export default function ForecastOverlapPanel({ config, comparison, opportunityFo
   const update = values => setDraft(previous => ({ ...previous, ...values, confirmed: false }));
   async function save(event) {
     event.preventDefault();
-    if (working.current || !editingAllowed || stale || error || draftError || !draft?.confirmed) return;
+    if (working.current || !editingAllowed || stale || error || draftError || !draft?.confirmed || !draft.reason.trim()) return;
     const controller = new AbortController(); active.current = controller; working.current = true; setBusy(true);
     try {
       const response = await fetch("/api/reports/fy-revenue-goals/forecast-overlaps", { method: "POST", cache: "no-store", signal: controller.signal,
@@ -86,13 +91,15 @@ export default function ForecastOverlapPanel({ config, comparison, opportunityFo
           const bucket = buckets.find(row => overlapBucketKey(row) === overlapBucketKey(draft));
           update({ opportunityBasis: opportunity ? overlapOpportunityBasis(opportunity) : "", bucketCents: bucket?.cents ?? null });
         }}>Review using current selected amounts</button>}
-        <label>Reason for this change<textarea required maxLength={500} value={draft.reason} onChange={event => update({ reason: event.target.value })} /></label>
+        <label>Reason for this change<textarea className={styles.overlapReason} required maxLength={500} aria-describedby={reasonHelpId} value={draft.reason} onChange={event => update({ reason: event.target.value })} /></label>
+        <p id={reasonHelpId} className={styles.help}>Required. {operation === "archive" ? "Briefly explain why this overlap deduction should be removed." : "Briefly explain why the same funding is represented in both places."} After changing any field, check the confirmation box again.</p>
+        <RevenueChangePreview change={{ kind: "overlap", operation, draft, revision }} unavailable={error || (stale ? "Saved details changed. Cancel and reload before reviewing the preview." : "")} />
         <label className={styles.check}><input type="checkbox" checked={draft.confirmed} onChange={event => setDraft({ ...draft, confirmed: event.target.checked })} />
           {operation === "archive" ? "Remove this deduction from the estimate and keep its history." : "I reviewed the source gift and confirmed this portion is also represented by the selected opportunity."}</label>
-        <button className={styles.primary} disabled={!draft.confirmed || !draft.reason.trim() || Boolean(draftError)}>{busy ? "Saving..." : operation === "archive" ? "Confirm removal" : "Save reviewed overlap"}</button>
+        <p id={saveHelpId} role="status" className={styles.help}>{saveHint}</p>
+        <button className={styles.primary} aria-describedby={saveHelpId} disabled={!draft.confirmed || !draft.reason.trim() || Boolean(draftError)}>{busy ? "Saving..." : operation === "archive" ? "Confirm removal" : "Save reviewed overlap"}</button>
       </fieldset>
       {(error || stale) && <p role="alert">{error || "Saved goals or entries changed. Cancel and reopen this edit after reloading saved totals."}</p>}
-      <RevenueChangePreview change={{ kind: "overlap", operation, draft, revision }} unavailable={error || (stale ? "Saved details changed. Cancel and reload before reviewing the preview." : "")} />
       <button type="button" disabled={busy} onClick={() => { setDraft(null); setError(""); }}>Cancel</button>
     </form>}
     {!!config.overlaps?.history?.length && <details><summary>Overlap change history</summary><ul>{config.overlaps.history.map((event, index) => <li key={index}>

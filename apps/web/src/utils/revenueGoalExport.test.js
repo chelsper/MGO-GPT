@@ -73,16 +73,16 @@ it("keeps expected manual entries in counted totals, with status labels and dist
   const report = revenueGoalExport(revenueExportFixture(), exportTime);
   expect(block(report, "Prior-Year Funds Available").rows.map(r => r.note)).toEqual(["Received", "Expected"]);
   expect(block(report, "Operating and salary savings").rows.map(r => r.note)).toEqual(["Operating savings / Realized", "Salary savings / Expected"]);
-  expect(amount(report, "1. Already counted", "This-Year Cash")).toBe(50000000);
-  expect(amount(report, "1. Already counted", "Prior-Year Funds")).toBe(30000000);
-  expect(amount(report, "1. Already counted", "Operating Savings")).toBe(1000000);
+  expect(amount(report, "1. Counted", "This-year cash after salary allocation")).toBe(50000000);
+  expect(amount(report, "1. Counted", "Prior-year funds approved by Finance")).toBe(30000000);
+  expect(amount(report, "1. Counted", "Realized operating savings")).toBe(1000000);
 });
 it("keeps PDF source totals unchanged when prior-year receipt statuses change", () => {
   const input = revenueExportFixture();
   const before = revenueGoalExport(input, exportTime);
   input.data.goal.fixedContributions[1].status = "received";
   const after = revenueGoalExport(input, exportTime);
-  expect(block(after, "1. Already counted")).toEqual(block(before, "1. Already counted"));
+  expect(block(after, "1. Counted")).toEqual(block(before, "1. Counted"));
   expect(block(after, "Unrestricted revenue goal")).toEqual(block(before, "Unrestricted revenue goal"));
   expect(block(after, "Prior-Year Funds Available").rows.map(r => r.note)).toEqual(["Received", "Received"]);
 });

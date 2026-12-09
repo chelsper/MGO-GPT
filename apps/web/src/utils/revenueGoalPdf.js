@@ -47,18 +47,23 @@ export async function renderRevenueGoalPdf(report) {
     const label = wrap(item.label, font, 10, 326);
     const notes = item.note ? wrap(item.note, regular, 8, 326) : [];
     const value = wrap(item.text ?? (Number.isSafeInteger(item.cents) ? revenueMoney(item.cents) : "Awaiting source"), font, 10, 178);
-    const height = Math.max(label.length * 14 + notes.length * 11, value.length * 14) + 10;
+    const height = Math.max(label.length * 14 + notes.length * 11, value.length * 14) + 10 + (item.kind === "total" ? 6 : 0);
     return { font, label, notes, value, height };
   }
   function row(item) {
     const { font, label, notes, value, height } = rowLayout(item);
     if (height > 610) throw new Error("A report entry is too long for one PDF row.");
     if (y - height < bottom) newPage();
+    if (item.kind === "subtotal" || item.kind === "total") {
+      page.drawLine({ start: { x: left, y: y + 12 }, end: { x: right, y: y + 12 }, thickness: item.kind === "total" ? 1.2 : 0.7, color: green });
+    }
     label.forEach((text, i) => page.drawText(text, { x: left, y: y - i * 14, size: 10, font, color: ink }));
     notes.forEach((text, i) => page.drawText(text, { x: left, y: y - label.length * 14 - i * 11, size: 8, font: regular, color: muted }));
     value.forEach((text, i) => page.drawText(text, { x: right - font.widthOfTextAtSize(text, 10), y: y - i * 14, size: 10, font, color: item.emphasis ? green : ink }));
     y -= height;
-    page.drawLine({ start: { x: left, y: y + 10 }, end: { x: right, y: y + 10 }, thickness: 0.3, color: rule });
+    const ruleY = y + (item.kind === "total" ? 16 : 10);
+    page.drawLine({ start: { x: left, y: ruleY }, end: { x: right, y: ruleY }, thickness: 0.3, color: rule });
+    if (item.kind === "total") page.drawLine({ start: { x: left, y: ruleY - 3 }, end: { x: right, y: ruleY - 3 }, thickness: 0.7, color: green });
   }
   newPage();
   paragraph(`Exported ${revenueExportStamp(report.generatedAt)} | Internal planning report`, { size: 8 });

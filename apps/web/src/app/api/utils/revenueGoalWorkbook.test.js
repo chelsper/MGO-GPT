@@ -8,6 +8,10 @@ import { editForecastOverlap } from "@/utils/revenueForecastOverlaps";
 import { revenueGoalExport } from "@/utils/revenueGoalExport";
 import { previewGoalTotals } from "@/utils/revenueChangePreview";
 import { parseComparisonPercentages } from "@/utils/comparisonPercentages";
+import { revenueFundingStatement } from "@/utils/revenueFundingStatement";
+import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
+import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
+import { samePeriodEstimates } from "@/utils/fySamePeriod";
 
 async function exported(input = revenueExportFixture()) {
   const result = await revenueGoalWorkbook(input, exportTime);
@@ -35,7 +39,7 @@ it("reconciles reviewed overlaps across screen math, PDF and workbook and preser
 it("exports all categories/scenarios with correct formulas, frozen headings, numeric amounts and supporting tabs", async () => {
   const input = revenueExportFixture(), original = structuredClone(input), { workbook, result } = await exported(input);
   expect(input).toEqual(original); expect(result.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.xlsx");
-  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Funding Statement", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
   const sheet = workbook.getWorksheet("Summary");
   expect(sheet.getCell("B2").value).toBe("Revenue for P+L and Campaign Goals");
   expect(sheet.getCell("D13").value).toEqual({ formula: "SUM(D8:D9,D12)", result: 1100000 });
@@ -112,4 +116,33 @@ it("exports per-installment goal splits and includes expected savings in bar sub
   const allocations = workbook.getWorksheet("Allocations");
   const rows = []; allocations.eachRow(row => rows.push(row.values));
   expect(rows.some(row => row[3] === "Salary: counted + pledged + expected savings" && row[4] === 560000)).toBe(true);
+});
+it.each([false, true])("reconciles every Funding Statement line and formula with the screen and PDF (missing opportunity: %s)", async missing => {
+  const input = revenueExportFixture();
+  input.data.goal.fixedContributions[0].conservativeCents = 0;
+  input.data.goal.fixedContributions[0].highEndCents = 20000000;
+  if (missing) input.opportunityForecast = null;
+  const config = input.data.goal;
+  const goal = unrestrictedRevenueGoal(config, input.data.snapshot, input.cashData.snapshot, exportTime, input.cashData.source.fundNames, input.data.savings);
+  const expected = projectedRevenueGoal(config, goal, input.pledgeData.snapshot, input.opportunityForecast, samePeriodEstimates(input.samePeriodData, exportTime, config.salaryGoal.fundName));
+  const groups = revenueFundingStatement(config, goal, expected), pdf = revenueGoalExport(input, exportTime);
+  const { workbook } = await exported(input), sheet = workbook.getWorksheet("Funding Statement");
+  let offset = 7;
+  for (const group of groups) {
+    const start = pdf.blocks.findIndex(block => block.title === `${group.label}: funding statement`);
+    const pdfRows = pdf.blocks.slice(start + 1, start + 5).flatMap(block => block.rows);
+    expect(pdfRows.map(row => [row.label, row.cents])).toEqual(group.rows.map(row => [row.label, row.values.expected]));
+    for (const row of group.rows) {
+      expect(sheet.getCell(offset, 3).value).toBe(row.label);
+      ['conservative','expected','highEnd'].forEach((key, i) => {
+        const cell = sheet.getCell(offset, i + 4);
+        expect(cell.formula ? cell.result : cell.value).toBe(row.values[key] === null ? null : row.values[key] / 100);
+        if (row.components && row.values[key] !== null) expect(cell.formula).toMatch(/^IF\(COUNT\(/);
+        if (row.values[key] === null) expect(cell.formula).toBeUndefined();
+      });
+      if (row.kind === 'total') expect(sheet.getCell(offset, 5).border.bottom.style).toBe('double');
+      offset++;
+    }
+  }
+  expect(sheet.views[0]).toMatchObject({ state: 'frozen', ySplit: 6 });
 });

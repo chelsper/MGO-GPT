@@ -30,7 +30,7 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
     <section className={`${styles.projectionGroup} ${styles.obligationCoverage}`} aria-label="Salary obligation coverage">
       <h3>Funding the salary obligation</h3>
       <p className={styles.help}>Any uncovered salary obligation must come from the operating budget, outside this report.</p>
-      <dl>{salaryObligationRows(config, goal, expected).slice(1).map(row => <div key={row.label}>
+      <dl>{salaryObligationRows(config, goal, expected).filter(row => row.emphasis).map(row => <div key={row.label}>
         <dt>{{ "Impact Fund cash allocated to salaries": "Impact Fund cash applied", "Gift re-investment allocated to salaries": "Gift re-investment applied", "Realized salary savings": "Realized salary savings applied" }[row.label] || row.label}{row.note && <small>{row.note}</small>}</dt><dd>{row.emphasis ? <strong>{revenueMoney(row.cents)}</strong> : revenueMoney(row.cents)}</dd>
       </div>)}</dl>
       <p className={styles.help}>Savings reduce the funding need but are not cash repayments. This report does not track transfers to Finance.</p>

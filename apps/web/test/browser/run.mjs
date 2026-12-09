@@ -237,6 +237,28 @@ try{
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
   for (const width of [1280,390,320]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1'});
+    first=`document.querySelector('[aria-label="Funding scenarios"]')`;
+    await waitFor(`${first}?.innerText.includes('$1,230,000.00')`);
+    const statement=`${first}.querySelector('article[aria-label="Unrestricted revenue goal statement"]')`;
+    const amount=key=>`${statement}.querySelector('[data-statement-row="${key}"] td').textContent`;
+    const reads=await evaluate('window.fixture.requests.length');
+    await check(`${amount('counted-subtotal')}==='$810,000.00'&&${amount('covered')}==='$910,000.00'&&${amount('projected-subtotal')}==='$320,000.00'`,'Statement subtotals do not reconcile');
+    await evaluate(`${first}.scrollIntoView({block:'start'})`); await shot('funding-statement-'+width);
+    await field('select','conservative'); await check(`${amount('total')}==='$1,100,000.00'`,'Conservative statement is incorrect');
+    await field('select','highEnd'); await check(`${amount('total')}==='$1,280,000.00'`,'High-end statement is incorrect');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`);
+    await clickNode(`${statement}.querySelector('a[href="#manual-cash-heading"]')`);
+    await waitFor(`!document.querySelector('#manual-cash-heading').closest('[hidden]')`);
+    await clickNode(revenueNav('overview'));
+    await check(`${first}.querySelector('select').value==='highEnd'&&${first}.querySelector('input[type="checkbox"]').checked`,'Statement options lost during source navigation');
+    await field('select','expected');
+    await evaluate(`${statement}.querySelector('[data-statement-row="total"]').scrollIntoView({block:'center'})`); await shot('funding-statement-totals-'+width);
+    await check(`window.fixture.requests.length===${reads}&&window.fixture.requests.every(r=>r.method==='GET')`,'Statement viewing made a request or write');
+    await finish('funding-statement-scenarios-subtotals-and-source-navigation',width);
+  }
+  for (const width of [1280,390,320]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&percentages=1'});
     await waitFor(`document.body.innerText.includes('$1,230,000.00')`);
     await clickNode(revenueNav('manage'));
@@ -284,7 +306,11 @@ try{
     await click('Add reviewed overlap');
     await field('select:nth-of-type(1)','901');
     await field('label:nth-child(2) select',JSON.stringify(['2025-12-08','other']));
-    await field('input[inputmode="decimal"]','40000'); await field('textarea','Reviewed fictional gift');
+    await field('input[inputmode="decimal"]','40000');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`);
+    await check(`${button('Save reviewed overlap')}.disabled&&${first}.innerText.includes('Add a reason for this change to enable saving.')`,'Missing overlap reason must be explained beside Save');
+    await field('textarea','Reviewed fictional gift');
+    await check(`!${first}.querySelector('input[type="checkbox"]').checked&&${first}.innerText.includes('Check the confirmation box after your final edit')`,'Editing must explain the cleared confirmation');
     const preview=`${first}.querySelector('[data-revenue-preview="overlap"]')`;
     await check(`${preview}.textContent.includes('$1,190,000.00')`,'Overlap preview does not reconcile');
     await clickNode(revenueNav('overview'));
@@ -853,7 +879,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,117,'Incomplete browser scenario suite');
+  assert.equal(results.length,120,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
