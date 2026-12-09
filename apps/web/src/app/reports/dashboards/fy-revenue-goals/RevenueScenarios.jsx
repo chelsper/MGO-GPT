@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
-import { REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
+import { REVENUE_SCENARIOS, SCENARIO_LABELS, revenueScenarioBreakdown } from "@/utils/revenueScenarioBreakdown";
+import { CONTINGENCY_NOTE, contingencyFundingComparison } from "@/utils/contingencyFunding";
 import { revenueFundingStatement, FUNDING_SECTIONS } from "@/utils/revenueFundingStatement";
 import { comparisonPercentageExplanation } from "@/utils/comparisonPercentages";
 import styles from "./revenue.module.css";
 
 const amount = value => Number.isSafeInteger(value) ? revenueMoney(value) : "Awaiting source";
-export default function RevenueScenarios({ config, goal, expected }) {
+export default function RevenueScenarios({ config, goal, expected, contingency }) {
   const [scenario, setScenario] = useState("expected"), [explain, setExplain] = useState(false);
+  const [withContingency, setWithContingency] = useState(false);
   const groups = revenueFundingStatement(config, goal, expected);
+  const fallback = contingencyFundingComparison(revenueScenarioBreakdown(config, goal, expected), contingency, config.startsOn);
   return <section className={`${styles.cashPanel} ${styles.fundingStatement}`} aria-label="Funding scenarios">
     <h2>Funding statement</h2>
     <p>Read down each goal: <strong>counted + pledged + projected = year-end total.</strong> Subtotals explain the total; do not add them again.</p>
@@ -39,6 +42,19 @@ export default function RevenueScenarios({ config, goal, expected }) {
         </table>
       </div>
     </article>)}</div>
+    <section className={styles.contingencyComparison} aria-label="Contingency funding comparison">
+      <h3>Contingency Funding</h3><p>{CONTINGENCY_NOTE}</p>
+      <label className={styles.check}><input type="checkbox" checked={withContingency} onChange={event => setWithContingency(event.target.checked)} />With contingency funding</label>
+      {withContingency && <>
+        <p role="status">Showing the {SCENARIO_LABELS[scenario]} fallback comparison only. The main statement and headlines remain unchanged.</p>
+        <div className={styles.statementGrid}>{fallback.map(group => <article key={group.key}><h4>{group.label}</h4><table className={styles.statementTable}>
+          <caption>{SCENARIO_LABELS[scenario]} with contingency funding</caption><thead><tr><th scope="col">Funding line</th><th scope="col">Amount</th></tr></thead><tbody>
+            {[["mainCents", "Main plan year-end total"], ["contingencyCents", "Additional contingency funding"], ["combinedCents", "Year-end total with contingency"], ["remainingCents", "Remaining with contingency"], ["aboveCents", "Above goal with contingency"]].map(([key, label]) => <tr key={key} data-kind={key === "combinedCents" ? "total" : "line"}><th scope="row">{label}</th><td>{amount(group.scenarios[scenario][key])}</td></tr>)}
+          </tbody></table></article>)}</div>
+        <p className={styles.help}>Funds apply only to their selected goal. Salary contingency does not automatically release Impact Fund cash to revenue. This view does not approve or use any funds.</p>
+      </>}
+      <p><a href="#contingency-funding">View contingency entries and conditions</a>. Authorized staff can add or edit them in <a href="#revenue-manage">Manage Entries</a>.</p>
+    </section>
     <details><summary>How to read this statement</summary>
       <p>Counted includes current funding, Finance-approved prior-year funds, and realized savings. It is not all cash received this year. Pledged means unpaid installments due this fiscal year. Projected means future giving estimates and expected savings.</p>
       <p>Expected is the working estimate. {comparisonPercentageExplanation(config)} Opportunities and prior-year funds use their own entered scenario amounts.</p>

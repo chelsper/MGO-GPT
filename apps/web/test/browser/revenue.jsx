@@ -7,6 +7,7 @@ import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
 import { samePeriodEstimates } from '@/utils/fySamePeriod';
 import { editForecastOverlap } from '@/utils/revenueForecastOverlaps';
 import { comparisonPercentages, parseComparisonPercentages } from '@/utils/comparisonPercentages';
+import { contingencyDraftValues, contingencyFundingTotals } from '@/utils/contingencyFunding';
 
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
@@ -14,6 +15,7 @@ export function revenueFixture() {
   const allocationMode = new URLSearchParams(window.location.search).has('pledgeAllocation');
   const overlapMode = new URLSearchParams(window.location.search).has('overlap');
   const percentageMode = new URLSearchParams(window.location.search).has('percentages');
+  const contingencyMode = new URLSearchParams(window.location.search).has('contingency');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode || attentionMode) {
@@ -39,6 +41,7 @@ export function revenueFixture() {
       goal: {...period, cents: 650000000, salaryGoal: {cents: 85000000, fundGroup: 'impact', fundName: 'Future. Made. Impact Fund', includeReinvestment: true},
         fixedContributions: entries, manual: {revision: 'manual-one', entries, history: [], historyCount: 0}},
       savings: {revision: 'savings-one', period, activeFiscalYear: true, entries: savingsEntries, totals: manualSavingsTotals(savingsEntries), history: [], historyCount: 0},
+      contingency: {revision: null, period, activeFiscalYear: true, entries: [], totals: contingencyFundingTotals([]), history: [], historyCount: 0},
       snapshot: {receivedCents: 100000000, projectedCents: 10000000, giftCount: 10, rawRows: 10, duplicateRows: 0, refreshedAt}},
     [`${base}/budget-cash`]: {revision: 'cash-one', canManage: true, source: {mode: 'gift', columns: {}, confirmed: true, fundNames: defaultBudgetFundNames()},
       snapshot: {receivedCents: 90000000, giftCount: 9, rawRows: 9, duplicateRows: 0, funds: [], refreshedAt,
@@ -104,6 +107,21 @@ export function revenueFixture() {
   }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (contingencyMode && url === `${base}/contingency`) {
+      const current = responses[base].contingency;
+      if (options.method === 'POST') {
+        const command = JSON.parse(options.body);
+        if (!responses[base].canManage || !['save','archive','restore'].includes(command.operation) || command.revision !== current.revision ||
+          !command.input.reason || (command.operation !== 'archive' && !command.input.confirmed)) throw new Error('Unexpected fictional contingency command');
+        const before = current.entries.find(item => item.key === command.input.key);
+        const after = command.operation === 'save' ? {...contingencyDraftValues(command.input),key:before?.key||'fictional-fallback',archived:false}
+          : {...before,archived:command.operation === 'archive'};
+        current.entries = [...current.entries.filter(item => item.key !== after.key),after]; current.totals = contingencyFundingTotals(current.entries);
+        current.revision = current.revision ? '00000000-0000-0000-0000-000000000002' : '00000000-0000-0000-0000-000000000001';
+        current.history.unshift({operation:command.operation,before,after,by:'Fictional Admin',at:new Date().toISOString(),reason:command.input.reason}); current.historyCount++;
+      }
+      return Response.json({contingency:current,canManage:responses[base].canManage});
+    }
     if (percentageMode && url === `${base}/comparison-percentages` && options.method === 'POST') {
       const command = JSON.parse(options.body), goal = responses[base].goal;
       if (!responses[base].canEditGoals || command.operation !== 'save' || command.revision !== goal.manual.revision || !command.input.confirmed || !command.input.reason)

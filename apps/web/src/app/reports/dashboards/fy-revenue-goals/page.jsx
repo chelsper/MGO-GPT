@@ -8,6 +8,7 @@ import UnrestrictedGoalSummary from "./UnrestrictedGoalSummary";
 import BudgetPledgePanel from "./BudgetPledgePanel";
 import ManualCashPanel from "./ManualCashPanel";
 import ManualSavingsPanel from "./ManualSavingsPanel";
+import ContingencyFundingPanel from "./ContingencyFundingPanel";
 import OpportunityInstallmentsPanel from "./OpportunityInstallmentsPanel";
 import { refreshRevenueSources } from "@/utils/refreshRevenueSources";
 import useRevenueView, { REVENUE_VIEWS } from "./useRevenueView";
@@ -45,6 +46,7 @@ export default function FYRevenueGoalsPage() {
   const [cashRefreshResult, setCashRefreshResult] = useState(null), [pledgeRefreshResult, setPledgeRefreshResult] = useState(null);
   const [cashBlocked, setCashBlocked] = useState(true), [pledgeBlocked, setPledgeBlocked] = useState(true), [manualBlocked, setManualBlocked] = useState(false);
   const [savingsBlocked, setSavingsBlocked] = useState(false);
+  const [contingencyBlocked, setContingencyBlocked] = useState(false);
   const [goalsBlocked, setGoalsBlocked] = useState(false);
   const [overlapBlocked, setOverlapBlocked] = useState(false);
   const [percentagesBlocked, setPercentagesBlocked] = useState(false);
@@ -78,10 +80,12 @@ export default function FYRevenueGoalsPage() {
     setBusy(true); setError("");
     const controller = new AbortController(); active.current = controller;
     const savingsAtStart = data?.savings;
+    const contingencyAtStart = data?.contingency;
     const goalAtStart = data?.goal;
     // A source response must not replace a savings edit completed during its request.
     const acceptData = result => setData(previous => ({ ...result,
       ...(previous && previous.savings !== savingsAtStart ? { savings: previous.savings, savingsError: previous.savingsError } : {}),
+      ...(previous && previous.contingency !== contingencyAtStart ? { contingency: previous.contingency, contingencyError: previous.contingencyError } : {}),
       ...(previous && previous.goal !== goalAtStart ? { goal: previous.goal } : {}) }));
     try {
       if (operation === "reload") {
@@ -111,7 +115,7 @@ export default function FYRevenueGoalsPage() {
   const editing = Boolean(data?.canManage && (setup ?? !data?.source));
   const unsaved = Boolean(data?.source && JSON.stringify(draft) !== JSON.stringify(data.source));
   const comparisonWorking = Object.values(comparisonBlocked).some(Boolean);
-  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || opportunityBlocked || comparisonWorking;
+  const refreshBlocked = busy || editing || unsaved || cashBlocked || pledgeBlocked || manualBlocked || savingsBlocked || contingencyBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || opportunityBlocked || comparisonWorking;
   const savedSync = useSavedRevenueSync({ enabled: Boolean(data), blocked: refreshBlocked || allBusy,
     onData: ([revenue, cash, pledges, opportunities]) => {
       setError(""); setData(revenue); setDraft(revenue.source || initial); setSamePeriodData(revenue.samePeriod);
@@ -176,7 +180,7 @@ export default function FYRevenueGoalsPage() {
       <div hidden={view !== "overview"}>
       <h2 id="revenue-overview" className={styles.viewHeading}>Overview</h2>
       <p className={styles.help}>Your two goals at a glance. <a href="#revenue-funding">Review funding details</a> for the amounts, names, and source dates behind these totals.</p>
-      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} comparison={comparison} now={today} />
+      <UnrestrictedGoalSummary config={data.goal} savings={data.savings ?? null} contingency={data.contingency} reinvestmentSnapshot={snapshot} cashSnapshot={cashData?.snapshot} cashFundNames={cashData?.source?.fundNames} pledgeSnapshot={pledgeData?.snapshot} opportunityForecast={opportunityForecast} comparison={comparison} now={today} />
       <RevenueAttention sources={{ data, cashData, pledgeData, opportunityForecast, comparison }} now={today} canManage={data.canManage}
         checking={allBusy || busy || (!cashData && cashBlocked) || (!pledgeData && pledgeBlocked) || (!opportunityForecast && opportunityBlocked)} />
       <RevenuePlanningInsights sources={{ data, cashData, pledgeData, opportunityForecast, samePeriodData }} now={today}
@@ -184,7 +188,7 @@ export default function FYRevenueGoalsPage() {
       {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={overlap.comparison} config={data.goal} /><a href="#same-period-heading">Review comparison sources</a></section>}
       </div>
       {data.canManage && <div className={styles.openWork} aria-live="polite">
-        {(manualBlocked || savingsBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
+        {(manualBlocked || savingsBlocked || contingencyBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
         {(editing || unsaved || cashEditing || pledgeEditing || comparisonWorking) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
       </div>}
       {data.canManage && <section className={styles.refreshAll} aria-label="Refresh dashboard sources">
@@ -204,7 +208,7 @@ export default function FYRevenueGoalsPage() {
       <div hidden={view === "overview"}>
       <h2 id={managing ? "revenue-manage" : "revenue-funding"} className={styles.viewHeading}>{managing ? "Manage Entries" : "Funding Details"}</h2>
       <p className={styles.help}>{managing
-        ? "Add or update contributions and savings, adjust pledge amounts, and review opportunity forecasts and change history."
+        ? "Add or update prior-year funds, savings, and contingency funding; adjust pledges and review opportunity forecasts and change history."
         : "See what makes up each goal, including received funding and projected amounts."}
         {!managing && data.canManage && <> To make changes, open <a href="#revenue-manage">Manage Entries</a>.</>}</p>
       <fieldset className={styles.refreshLock} disabled={allBusy || savedSync.busy}>
@@ -260,6 +264,8 @@ export default function FYRevenueGoalsPage() {
         onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} /></div>
       <ManualSavingsPanel savings={data.savings} loadError={data.savingsError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setSavingsBlocked}
         onChange={savings => setData(previous => previous ? { ...previous, savings, savingsError: "" } : previous)} />
+      <ContingencyFundingPanel contingency={data.contingency} loadError={data.contingencyError} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setContingencyBlocked}
+        onChange={contingency => setData(previous => previous ? { ...previous, contingency, contingencyError: "" } : previous)} />
       <BudgetPledgePanel goalConfig={data.goal} managementMode={managing} sourceMode={!managing} onDataChange={setPledgeData} refreshResult={pledgeRefreshResult} onRefreshBlockedChange={setPledgeBlocked} onSourceEditingChange={setPledgeEditing} onEntryEditingChange={setPledgeAdjusting} />
       </RevenuePreviewContext.Provider>
       <OpportunityInstallmentsPanel managementMode={managing} pledgeRevision={pledgeData?.revision} refreshResult={opportunityRefreshResult} onChange={setOpportunityForecast} onRefreshBlockedChange={setOpportunityBlocked} onEditingChange={setOpportunityEditing} />

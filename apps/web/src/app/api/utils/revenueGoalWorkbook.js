@@ -8,6 +8,7 @@ import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manual
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
 import { goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 import { revenueFundingStatement, FUNDING_SECTIONS } from "@/utils/revenueFundingStatement";
+import { CONTINGENCY_GOALS, CONTINGENCY_NOTE, contingencyFundingComparison } from "@/utils/contingencyFunding";
 
 const money = value => Number.isSafeInteger(value) ? value / 100 : null;
 const primitive = value => value == null ? null : typeof value === "number" ? value : String(value);
@@ -120,6 +121,29 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     }
     statementOffset += group.rows.length;
   }
+  const fallback = contingencyFundingComparison(revenueScenarioBreakdown(config, goal, expected), data.contingency, config.startsOn);
+  const fallbackRows = fallback.flatMap(group => [
+    ["mainCents", "Main plan year-end total"], ["contingencyCents", "Additional contingency funding"],
+    ["combinedCents", "Year-end total with contingency"], ["remainingCents", "Remaining with contingency"], ["aboveCents", "Above goal with contingency"],
+  ].map(([key, label]) => [group.label, label, ...REVENUE_SCENARIOS.map(scenario => money(group.scenarios[scenario][key]))]));
+  const fallbackSheet = sheet("With Contingency", "Optional fallback comparison", ["Goal", "Funding line", ...REVENUE_SCENARIOS.map(key => SCENARIO_LABELS[key])], fallbackRows, [2, 3, 4],
+    "Not the main plan. Summary and Funding Statement exclude contingency. Each entry supports only its selected goal; no automatic salary-to-revenue reallocation. Blank amounts are unknown, not zero.");
+  fallbackSheet.autoFilter = undefined;
+  fallback.forEach((group, index) => {
+    const start = 7 + index * 5;
+    for (const column of [4, 5, 6]) {
+      const letter = fallbackSheet.getColumn(column).letter, cell = fallbackSheet.getCell(start + 2, column);
+      if (typeof cell.value === "number") cell.value = { formula: `IF(COUNT(${letter}${start}:${letter}${start + 1})=2,SUM(${letter}${start}:${letter}${start + 1}),"")`, result: cell.value };
+    }
+    fallbackSheet.getRow(start + 2).font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FF183F35" } };
+  });
+  const fallbackAvailable = fallback.every(group => group.scenarios.expected.contingencyCents !== null);
+  sheet("Contingency Entries", "Contingency Funding: manual fallback entries", ["Item", "Goal", "Conservative", "Expected", "High-end", "When it could be used", "Last changed", "Reason"],
+    (fallbackAvailable ? data.contingency.entries : []).filter(item => !item.archived).map(item => [item.label, CONTINGENCY_GOALS[item.goal],
+      money(item.conservativeCents ?? item.cents), money(item.cents), money(item.highEndCents ?? item.cents), item.conditions,
+      item.updatedAt ? `${revenueExportStamp(item.updatedAt)} / ${item.updatedBy || ""}` : "", item.reason]), [2, 3, 4],
+    fallbackAvailable ? CONTINGENCY_NOTE : "Contingency entries are unavailable, not zero. The main plan is unaffected.");
+
   sheet("Prior-Year Funds", EXISTING_CASH_LABEL, ["Item", "Receipt status", "Conservative", "Expected", "High-end", "Receipt date", "Expected date", "Source / approval note"],
     (config.manual?.entries || config.fixedContributions || []).filter(item => !item.archived).map(item => [item.label,
       RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)], money(item.conservativeCents ?? item.cents), money(item.cents), money(item.highEndCents ?? item.cents),

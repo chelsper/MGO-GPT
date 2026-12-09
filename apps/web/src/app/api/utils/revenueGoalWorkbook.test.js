@@ -12,12 +12,31 @@ import { revenueFundingStatement } from "@/utils/revenueFundingStatement";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
 import { samePeriodEstimates } from "@/utils/fySamePeriod";
+import { contingencyFixture, contingencyEntry } from "../../../../test/fixtures/contingency.mjs";
 
 async function exported(input = revenueExportFixture()) {
   const result = await revenueGoalWorkbook(input, exportTime);
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
   return { workbook, result };
 }
+it("reconciles fallback funding in PDF and Excel without changing the main plan, with safe text and missing-data handling", async () => {
+  const input = revenueExportFixture();
+  input.data.contingency = contingencyFixture([contingencyEntry, { ...contingencyEntry, key: "salary", goal: "salary", label: '=HYPERLINK("https://example.org")' },
+    { ...contingencyEntry, key: "old", archived: true, label: "Archived reserve" }]);
+  const pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
+  expect(pdf.blocks.find(block => block.title === "Unrestricted revenue goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(123000000);
+  expect(pdf.blocks.find(block => block.title === "Unrestricted revenue: fallback comparison").rows.find(row => row.label === "Year-end total with contingency").cents).toBe(123100000);
+  expect(workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1230000);
+  const fallback = workbook.getWorksheet("With Contingency");
+  expect(fallback.getCell("E9").value).toEqual({ formula: 'IF(COUNT(E7:E8)=2,SUM(E7:E8),"")', result: 1231000 });
+  expect(fallback.getCell("E14").value.result).toBe(851000);
+  expect(workbook.getWorksheet("Contingency Entries").getCell("B8").type).toBe(ExcelJS.ValueType.String);
+  expect(workbook.getWorksheet("Contingency Entries").rowCount).toBe(8);
+  input.data.contingency = null;
+  const held = await exported(input); expect(held.workbook.getWorksheet("With Contingency").getCell("E9").value).toBeNull();
+  expect(held.workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1230000);
+  expect(revenueGoalExport(input, exportTime).blocks.find(block => block.title === "Contingency entries").notes.join(" ")).toContain("unavailable, not zero");
+});
 it("reconciles reviewed overlaps across screen math, PDF and workbook and preserves current funding", async () => {
   const input = revenueExportFixture(), { sources, input: draft } = revenueOverlapFixture();
   input.data.goal = sources.config; input.opportunityForecast = sources.opportunityForecast;
@@ -39,7 +58,7 @@ it("reconciles reviewed overlaps across screen math, PDF and workbook and preser
 it("exports all categories/scenarios with correct formulas, frozen headings, numeric amounts and supporting tabs", async () => {
   const input = revenueExportFixture(), original = structuredClone(input), { workbook, result } = await exported(input);
   expect(input).toEqual(original); expect(result.filename).toBe("JU-FY27-Revenue-Goals-2026-12-07.xlsx");
-  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Funding Statement", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
+  expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(["Summary", "Funding Statement", "With Contingency", "Contingency Entries", "Prior-Year Funds", "Pledged", "Opportunities", "Savings", "Cash Sources", "Comparison Estimates", "Projection Settings", "Forecast Overlaps", "Salary Obligation", "Allocations", "Sources and Notes"]);
   const sheet = workbook.getWorksheet("Summary");
   expect(sheet.getCell("B2").value).toBe("Revenue for P+L and Campaign Goals");
   expect(sheet.getCell("D13").value).toEqual({ formula: "SUM(D8:D9,D12)", result: 1100000 });

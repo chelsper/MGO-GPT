@@ -9,6 +9,7 @@ import { salaryGoalDisplay, salaryObligationRows, revenuePledgedCoverage, covera
 import { revenueFundingStatement, FUNDING_SECTIONS } from "./revenueFundingStatement";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 import { comparisonPercentages, percentageLabel } from "./comparisonPercentages";
+import { CONTINGENCY_GOALS, CONTINGENCY_NOTE, contingencyFundingComparison } from "./contingencyFunding";
 
 export const revenueExportStamp = value => value && Number.isFinite(Date.parse(value))
   ? new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }) + " Eastern"
@@ -75,6 +76,21 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
       })), section.key === "pledged" ? [section.note] : []);
     }
   }
+
+  const contingency = contingencyFundingComparison(revenueScenarioBreakdown(config, goal, expected), data.contingency, config.startsOn);
+  add("With contingency funding (optional)", [], [CONTINGENCY_NOTE, "Expected fallback comparison. Main totals above are unchanged. Funds apply only to their selected goal; salary contingency does not release Impact Fund cash to revenue."], true);
+  for (const group of contingency) add(`${group.label}: fallback comparison`, [
+    { label: "Main plan year-end total", cents: group.scenarios.expected.mainCents },
+    { label: "Additional contingency funding", cents: group.scenarios.expected.contingencyCents },
+    { label: "Year-end total with contingency", cents: group.scenarios.expected.combinedCents, emphasis: true },
+    { label: "Remaining with contingency", cents: group.scenarios.expected.remainingCents },
+    { label: "Above goal with contingency", cents: group.scenarios.expected.aboveCents },
+  ]);
+  const fallbackAvailable = contingency.every(group => group.scenarios.expected.contingencyCents !== null);
+  const fallbackEntries = fallbackAvailable ? data.contingency.entries.filter(item => !item.archived) : [];
+  add("Contingency entries", fallbackEntries.map(item => ({ label: item.label, cents: item.cents,
+    note: `${CONTINGENCY_GOALS[item.goal]} / ${item.conditions}` })), [!fallbackAvailable ? "Contingency funding is unavailable, not zero. Main totals are unaffected."
+    : !fallbackEntries.length ? "No contingency funding entered." : "Expected amounts shown. Excel includes all three scenarios and entry details. Do not add these funds to the main totals."]);
 
   add("Funding detail", [], ["The source amounts below explain the totals. They are not additional amounts to add again."], true);
   add("Historical cash overlap adjustments", [

@@ -10,6 +10,8 @@ export function revenueExportFixture() {
       fixedContributions: [{ key: "receipt", label: "Fictional estate", cents: 10000000, status: "received" },
         { key: "planned", label: "Fictional contribution", cents: 20000000, status: "expected" }],
     }, snapshot: { receivedCents: 100000000, projectedCents: 90000000, refreshedAt },
+    contingency: { period, activeFiscalYear: true, revision: null, entries: [], history: [], historyCount: 0,
+      totals: { unrestricted: { conservative: 0, expected: 0, highEnd: 0 }, salary: { conservative: 0, expected: 0, highEnd: 0 } } },
     savings: { period, entries: [{ key: "saving", label: "Fictional contract savings", cents: 1000000, category: "operating", status: "realized" },
       { key: "vacancy", label: "Fictional salary savings", cents: 2000000, category: "salary", status: "expected" }] } },
     cashData: { source: { fundNames: { impact: "Impact", other: "Other Scholarships" } }, snapshot: { receivedCents: 90000000, refreshedAt,

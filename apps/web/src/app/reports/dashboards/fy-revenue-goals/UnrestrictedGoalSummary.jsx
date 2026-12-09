@@ -13,7 +13,7 @@ const refreshed = snapshot => snapshot?.refreshedAt && Number.isFinite(Date.pars
   ? `Saved ${new Date(snapshot.refreshedAt).toLocaleString()}` : "No saved query total";
 
 const dateLabel = day => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
-export default function UnrestrictedGoalSummary({ config, savings, reinvestmentSnapshot, cashSnapshot, cashFundNames, pledgeSnapshot, opportunityForecast, comparison, now }) {
+export default function UnrestrictedGoalSummary({ config, savings, contingency, reinvestmentSnapshot, cashSnapshot, cashFundNames, pledgeSnapshot, opportunityForecast, comparison, now }) {
   if (!config) return null;
   const goal = unrestrictedRevenueGoal(config, reinvestmentSnapshot, cashSnapshot, now, cashFundNames, savings);
   const expected = projectedRevenueGoal(config, goal, pledgeSnapshot, opportunityForecast, comparison);
@@ -63,5 +63,5 @@ export default function UnrestrictedGoalSummary({ config, savings, reinvestmentS
     </div>
     </details>
   </section><SalaryGoalSummary config={config} goal={goal} expected={expected} comparison={comparison} /></div>
-    <RevenueScenarios config={config} goal={goal} expected={expected} /></>;
+    <RevenueScenarios config={config} goal={goal} expected={expected} contingency={contingency} /></>;
 }

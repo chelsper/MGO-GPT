@@ -213,3 +213,27 @@
 .attention p.attentionAmount { font-weight: 700; color: var(--ink); }
 .page tr[id]:focus, .page aside[id]:focus { outline: 2px solid #16878a; outline-offset: -2px; }
 @media (max-width: 600px) { .attentionList li { align-items: stretch; flex-direction: column; gap: 8px; } .attentionList a { align-self: flex-start; } }
+.contingencyComparison {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px dashed #9b8153;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fffaf0, #fff);
+}
+.contingencyForm fieldset { min-width: 0; }
+.contingencyForm textarea { width: 100%; min-height: 100px; resize: vertical; font: inherit; padding: 12px; border: 1px solid #b7ccc0; border-radius: 8px; }
+.contingencyForm .cashActions { flex-wrap: wrap; }
+.contingencyForm button { max-width: 100%; }
+.contingencyComparison a { display: inline-block; min-height: 44px; align-content: center; }
+.contingencyPreview { margin: 20px 0; padding: 12px; background: #f4f8f6; border: 1px solid var(--line); border-radius: 8px; }
+.contingencyPreview h4 { margin-bottom: 8px; }
+.contingencyPreview dl > div { padding: 12px 0; border-top: 1px solid var(--line); }
+.contingencyPreview dt { font-weight: 700; }
+.contingencyPreview dd { margin: 8px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.contingencyPreview small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin-bottom: 4px; }
+@media (max-width: 500px) {
+  .contingencyComparison { padding: 12px; }
+  .contingencyComparison .statementTable { font-size: 12px; }
+  .contingencyComparison .statementTable thead th:last-child { width: 48%; }
+  .contingencyPreview { padding: 10px; font-size: 13px; }
+}

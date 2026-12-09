@@ -235,6 +235,46 @@ try{
     await shot(`pipeline-absence-${width}`);await finish('pipeline missing query member leaves active totals and retains review history',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
+  for (const width of [320,390,1440]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&contingency=1'});
+    await waitFor(`document.querySelector('[aria-label="Funding scenarios"]')?.innerText.includes('$1,230,000.00')`);
+    const baseline = await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`);
+    const fallback=`document.querySelector('[aria-label="Contingency funding comparison"]')`;
+    await check(`!${fallback}.querySelector('input').checked&&!${fallback}.querySelector('table')`,'Contingency must be off by default');
+    await clickNode(revenueNav('manage')); await click('Add contingency funding','document');
+    first=`document.querySelector('form[aria-label="Contingency funding entry"]')`;
+    await field('input[maxlength="150"]','Fictional backup reserve'); await field('select','unrestricted');
+    await field('input[inputmode="decimal"]','1000'); await field('textarea','Finance approval required'); await field('input[maxlength="500"]','Fictional planning review');
+    await check(`${button('Save contingency funding')}.disabled`,'Save must require confirmation');
+    await clickNode(`${first}.querySelector('input[type="checkbox"]')`);
+    await waitFor(`${first}.querySelector('input[type="checkbox"]').checked`);
+    await check(`${first}.querySelector('[aria-label="Contingency before-save comparison"]').innerText.includes('$1,000.00')`,'Fallback preview missing');
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Contingency form overflows mobile viewport');
+    await shot('revenue-contingency-entry-'+width);
+    await clickNode(revenueNav('overview'));
+    await check(`${button('Download PDF','document')}.disabled&&${button('Reload saved totals','document')}.disabled`,'Open contingency draft must protect exports and reloads');
+    await clickNode(revenueNav('manage')); await check(`${first}.querySelector('input[maxlength="150"]').value==='Fictional backup reserve'`,'Navigation lost contingency draft');
+    await click('Save contingency funding'); await waitFor(`document.querySelector('#contingency-funding').innerText.includes('Contingency funding saved')`);
+    await clickNode(revenueNav('overview')); await clickNode(`${fallback}.querySelector('input')`);
+    await check(`${fallback}.innerText.includes('$1,231,000.00')`,'Fallback total failed to add exactly once');
+    await check(`document.querySelector('[aria-label="Fiscal year goals"]').textContent===${JSON.stringify(baseline)}`,'Contingency changed main goal totals');
+    await evaluate(`${fallback}.scrollIntoView({block:'start'})`); await shot('revenue-contingency-comparison-'+width);
+    await clickNode(`${fallback}.querySelector('a[href="#contingency-funding"]')`);
+    await waitFor(`document.activeElement.id==='contingency-funding'`); await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Contingency detail link opened the wrong view');
+    await clickNode(revenueNav('manage')); await click('Archive contingency: Fictional backup reserve','document');
+    await field('input[maxlength="500"]','No longer needed'); await click('Archive contingency funding');
+    await waitFor(`document.querySelector('#contingency-funding').innerText.includes('No contingency funding entered yet')`);
+    await clickNode(revenueNav('overview')); await check(`${fallback}.innerText.includes('$1,230,000.00')&&!${fallback}.innerText.includes('$1,231,000.00')`,'Archived contingency remained included');
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').every(r=>r.url==='/api/reports/fy-revenue-goals/contingency')`,'Contingency caused another write or NXT refresh');
+    await finish('revenue-contingency-opt-in-save-archive-and-draft-safety',width);
+  }
+  await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&contingency=1&revenueViewer=1#contingency-funding'});
+  await waitFor(`document.querySelector('#contingency-funding')?.checkVisibility()`);
+  await check(`!${button('Add contingency funding','document')}`,'Viewer received contingency editing controls');
+  await clickNode(revenueNav('overview')); await clickNode(`document.querySelector('[aria-label="Contingency funding comparison"] input')`);
+  await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Viewer comparison wrote data');
+  await finish('revenue-contingency-read-only-viewer',1440);
   for (const width of [1280,390,320]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1'});
@@ -879,7 +919,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,120,'Incomplete browser scenario suite');
+  assert.equal(results.length,124,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
