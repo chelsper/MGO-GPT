@@ -241,6 +241,7 @@ try{
     await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&contingency=1'});
     await waitFor(`window.fixture&&!window.fixture.leavingDocument&&document.querySelector('[aria-label="Funding scenarios"]')?.innerText.includes('$1,230,000.00')`);
+    await waitFor(`[...document.querySelectorAll('[aria-labelledby="unrestricted-goal-heading"] dt')].find(el=>el.textContent==='Projected year-end total')?.nextElementSibling.textContent==='$1,230,000.00'`);
     const baseline = await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`);
     const fallback=`document.querySelector('[aria-label="Contingency funding comparison"]')`;
     await check(`!${fallback}.querySelector('input').checked&&!${fallback}.querySelector('table')`,'Contingency must be off by default');
