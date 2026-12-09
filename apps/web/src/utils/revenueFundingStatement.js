@@ -1,6 +1,6 @@
 import { REVENUE_SCENARIOS, revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 import { goalPledgedCoverage, salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
-import { manualScenarioTotal } from "./manualRevenueContributions";
+import { manualFundingSourceTotals } from "./manualRevenueContributions";
 
 export const FUNDING_SECTIONS = [
   { key: "counted", label: "1. Counted", note: "Funding and realized savings already included toward this goal." },
@@ -12,13 +12,13 @@ const sum = values => values.every(Number.isSafeInteger)
   ? safe(Number(values.reduce((total, value) => total + BigInt(value), 0n))) : null;
 const verified = (parts, total) => Number.isSafeInteger(total) && sum(parts) === total ? total : null;
 const labels = {
-  "This-Year Cash": "This-year cash after salary allocation",
+  "This-Year Cash Received": "This-year cash received after campaign funding allocation",
   "Prior-Year Funds": "Prior-year funds approved by Finance",
   "Operating Savings": "Realized operating savings",
   "Pledge installments due": "Unpaid pledge installments",
   "Budget-relieving cash estimate": "Future budget-relieving gifts",
   "Gift tax estimate (10%)": "Future gift re-investment (10%)",
-  "Estimates allocated to salaries": "Future gift estimates allocated to salaries",
+  "Estimates allocated to campaign funding": "Future gift estimates allocated to campaign funding",
 };
 
 // Presentation only: use the existing allocations and verify each subtotal.
@@ -36,9 +36,11 @@ export function revenueFundingStatement(config, goal, expected) {
       const source = salary ? salaryProjectionRows(config, goal, forecast, display.ready)
         : unrestrictedProjectionRows(config, goal, forecast);
       const allocated = goal.activeFiscalYear && (!goal.salary || Number.isSafeInteger(forecast.salaryExpectedCents));
-      const counted = source.countedRows.map((row, index) => ({ ...row,
-        ...(index === 1 && !salary ? { cents: Number.isSafeInteger(row.cents) ? manualScenarioTotal(config.fixedContributions, scenario) : null,
-          note: "Unused funds from earlier years approved by Finance; not new gifts this year. Each scenario uses its entered amount." } : {}),
+      const manualSources = manualFundingSourceTotals(config.fixedContributions, scenario);
+      const counted = source.countedRows.map(row => ({ ...row,
+        ...(!salary && ["priorYear", "otherCurrentYear"].includes(row.key) ? {
+          cents: Number.isSafeInteger(row.cents) ? manualSources[row.key === "priorYear" ? "prior_year" : "other_current_year"] : null,
+          note: `${row.note} Each scenario uses its entered amount.` } : {}),
       }));
       if (!salary && !goal.salary) counted[0].label = "This-year cash";
       const pledged = [{ ...source.expectedRows[0], cents: allocated ? source.expectedRows[0].cents : null }];
@@ -60,13 +62,13 @@ export function revenueFundingStatement(config, goal, expected) {
       const total = verified(Object.values(totals), group.scenarios[scenario].total);
       put("total", "Projected year-end total", "total", "outlook", scenario, total,
         { components: ["counted-subtotal", "pledged-subtotal", "projected-subtotal"], note: "Counted + pledged + projected. Subtotals are not extra funding." });
-      put("target", salary ? "Annual salary obligation" : "Annual revenue goal", "reference", "outlook", scenario, group.targetCents);
+      put("target", salary ? "Annual campaign funding obligation" : "Annual revenue goal", "reference", "outlook", scenario, group.targetCents);
       const gap = total === null ? null : safe(Number(BigInt(group.targetCents) - BigInt(total)));
       put("remaining", "Remaining after projection", "reference", "outlook", scenario, gap === null ? null : Math.max(0, gap),
         { note: salary ? "Any uncovered amount needs operating-budget support outside this report; it is not subtracted from the revenue goal." : "Goal less year-end total, with a minimum of zero." });
       put("above", "Projected above goal", "reference", "outlook", scenario, gap === null ? null : Math.max(0, -gap));
     }
-    return { key: group.key, label: group.key === "salary" ? "Salary funding obligation" : "Unrestricted revenue goal",
+    return { key: group.key, label: group.key === "salary" ? "Campaign funding obligation" : "Unrestricted revenue goal",
       rows: [...rows.values()], targetCents: group.targetCents };
   });
 }

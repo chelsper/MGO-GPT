@@ -4,7 +4,7 @@ import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
 import { comparisonPercentages, scaleComparisonCents, percentageLabel } from "@/utils/comparisonPercentages";
 import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
-import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
+import { contributionReceiptStatus, contributionFundingSource, MANUAL_FUNDING_SOURCES, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
 import { goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 import { revenueFundingStatement, FUNDING_SECTIONS } from "@/utils/revenueFundingStatement";
@@ -60,7 +60,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
   for (const group of revenueScenarioBreakdown(config, goal, expected)) {
     summaryRows.push([group.label, "Annual goal", ...REVENUE_SCENARIOS.map(() => money(group.targetCents)), "Administrator-maintained goal"]);
     for (const [key, label, basis] of [
-      ["counted", "Counted", "Received funding, prior-year funds and realized savings; after salary allocation"],
+      ["counted", "Counted", "Received gifts, Finance-approved manual funding and realized savings; after campaign funding allocation"],
       ["pledged", "Pledged", "Adjusted unpaid FY installments; see Pledged and Allocations"],
       ["covered", "Counted + pledged", "Subtotal of Counted and Pledged, not received cash; do not add again"],
       ["remainingPledged", "Remaining after pledges", "Annual goal less Counted + pledged, minimum zero"],
@@ -127,7 +127,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     ["combinedCents", "Year-end total with contingency"], ["remainingCents", "Remaining with contingency"], ["aboveCents", "Above goal with contingency"],
   ].map(([key, label]) => [group.label, label, ...REVENUE_SCENARIOS.map(scenario => money(group.scenarios[scenario][key]))]));
   const fallbackSheet = sheet("With Contingency", "Optional fallback comparison", ["Goal", "Funding line", ...REVENUE_SCENARIOS.map(key => SCENARIO_LABELS[key])], fallbackRows, [2, 3, 4],
-    "Not the main plan. Summary and Funding Statement exclude contingency. Each entry supports only its selected goal; no automatic salary-to-revenue reallocation. Blank amounts are unknown, not zero.");
+    "Not the main plan. Summary and Funding Statement exclude contingency. Each entry supports only its selected goal; no automatic campaign-to-revenue reallocation. Blank amounts are unknown, not zero.");
   fallbackSheet.autoFilter = undefined;
   fallback.forEach((group, index) => {
     const start = 7 + index * 5;
@@ -144,12 +144,12 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       item.updatedAt ? `${revenueExportStamp(item.updatedAt)} / ${item.updatedBy || ""}` : "", item.reason]), [2, 3, 4],
     fallbackAvailable ? CONTINGENCY_NOTE : "Contingency entries are unavailable, not zero. The main plan is unaffected.");
 
-  sheet("Prior-Year Funds", EXISTING_CASH_LABEL, ["Item", "Receipt status", "Conservative", "Expected", "High-end", "Receipt date", "Expected date", "Source / approval note"],
-    (config.manual?.entries || config.fixedContributions || []).filter(item => !item.archived).map(item => [item.label,
+  for (const [key, title] of Object.entries(MANUAL_FUNDING_SOURCES)) sheet(key === "prior_year" ? "Prior-Year Funds" : "Other Current-Year Revenue", title, ["Item", "Receipt status", "Conservative", "Expected", "High-end", "Receipt date", "Expected date", "Source / approval note"],
+    (config.manual?.entries || config.fixedContributions || []).filter(item => !item.archived && contributionFundingSource(item) === key).map(item => [item.label,
       RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)], money(item.conservativeCents ?? item.cents), money(item.cents), money(item.highEndCents ?? item.cents),
       item.receivedDate, item.expectedDate, item.reason]), [2, 3, 4],
-    "Finance-approved funds raised in an earlier year, counted toward this year's goal. Blank optional scenarios use Expected. Not additional current-year gifts.");
-  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Eligible toward goals", "Adjustment / review", "Pledge reference", "Saved salary portion", "Saved revenue portion", "Goal split / review"],
+    `${key === "prior_year" ? "Unused prior-year funds approved by Finance." : "Other current-year revenue, such as endowment and LINE funding, entered manually."} Counted once toward the goal, not new NXT cash gifts. Blank optional scenarios use Expected.`);
+  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Eligible toward goals", "Adjustment / review", "Pledge reference", "Saved campaign funding portion", "Saved revenue portion", "Goal split / review"],
     (pledgeData?.rows || []).map(item => [item.name, item.fundName, item.dueDate, money(item.outstandingCents), money(item.countableCents),
       item.adjustment?.needsReview ? "Adjustment needs review; excluded until reviewed" : item.adjustment?.reason || "", item.giftId,
       money(item.salaryAllocationCents), money(item.revenueAllocationCents), item.allocation?.needsReview ? "Goal split needs review; excluded until reviewed" : item.allocation?.reason || "Automatic allocation"]), [3, 4, 7, 8],
@@ -159,43 +159,43 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     "App-only annual forecasts checked against saved pledges. Held or changed opportunities remain visible but are excluded from forecast totals.");
   sheet("Savings", "Operating and salary savings", ["Item", "Goal", "Status", "Amount", "Source note"],
     (data.savings?.entries || []).filter(item => !item.archived).map(item => [item.label, item.category, item.status, money(item.cents), item.reason]), [3],
-    "Costs avoided, not cash received. Realized savings are Counted; expected savings are Projected. Salary allocations may cap the amount used.");
+    "Costs avoided, not cash received. Realized savings are Counted; expected savings are Projected. Campaign funding allocations may cap the amount used.");
   sheet("Cash Sources", "Received cash source totals", ["Source / fund", "Gross amount", "Basis"], [
     ["Gift re-investment eligible receipts", money(data.snapshot?.receivedCents), "Query 31074; only the 10% set-aside is allocated"],
     ["Gift re-investment (10%)", money(goal.reinvestmentCents), "Included in the eligible receipts above; do not add twice"],
-    ...(cashData?.snapshot?.funds || cashData?.snapshot?.groups || []).map(item => [item.name || item.label || item.key, money(item.receivedCents), "Query 31075; before salary allocation"]),
+    ...(cashData?.snapshot?.funds || cashData?.snapshot?.groups || []).map(item => [item.name || item.label || item.key, money(item.receivedCents), "Query 31075; before campaign funding allocation"]),
   ], [1], "Source figures are supporting detail, not extra funding. Cash sources retain fund totals, not donor-level gift rows.");
   sheet("Comparison Estimates", "Prior-year-based estimates for the remaining fiscal year", ["Category", "Historical receipts", "Conservative", "Expected", "High-end", "From", "Through"],
     ["tax", "cash"].map(kind => { const item = expected.overlap.comparison?.[kind]; return [kind === "tax" ? "Gift tax (10%)" : "Budget-relieving cash",
       money(item?.receivedCents), money(scaleComparisonCents(item?.cents, rates[kind].conservativeBps)), money(item?.cents),
       money(scaleComparisonCents(item?.cents, rates[kind].highEndBps)), item?.window?.startsOn, item?.window?.endsOn]; }), [1, 2, 3, 4],
-    "Historical receipts are gross. Scenarios use saved percentages after reviewed overlaps and before salary allocation. See Projection Settings. Expected stays at 100%; gift tax first takes 10% of eligible receipts.");
+    "Historical receipts are gross. Scenarios use saved percentages after reviewed overlaps and before campaign funding allocation. See Projection Settings. Expected stays at 100%; gift tax first takes 10% of eligible receipts.");
   sheet("Projection Settings", "Historical projection percentages", ["Estimate", "Conservative", "Expected", "High-end", "Last changed", "Reason"],
     ["tax", "cash"].map(kind => [kind === "tax" ? "Gift tax" : "Budget-relieving cash", percentageLabel(rates[kind].conservativeBps), "100%", percentageLabel(rates[kind].highEndBps),
       config.comparisonPercentages?.updatedAt ? `${config.comparisonPercentages.updatedBy} / ${revenueExportStamp(config.comparisonPercentages.updatedAt)}` : "Default settings",
       config.comparisonPercentages?.reason || "Original 80% Conservative / 100% High-end"]), [],
     "Applies only to net historical estimates, not to received funding, pledges, savings or entered opportunity amounts. Refunds retain their sign. Percentages do not write to NXT.");
   sheet("Forecast Overlaps", "Reviewed historical cash overlaps", ["Opportunity / item", "Historical date", "Fund", "Reviewed amount", "Deduction now", "Status / explanation"], [
-    ["Historical cash estimate before adjustments", null, null, null, money(expected.overlap.grossCents), "Before salary allocation"],
+    ["Historical cash estimate before adjustments", null, null, null, money(expected.overlap.grossCents), "Before campaign funding allocation"],
     ["Less reviewed overlap", null, null, null, money(expected.overlap.deductionCents === null ? null : -expected.overlap.deductionCents), expected.overlap.error || "Reviewed portions replaced by opportunity scenarios"],
     ["Net historical cash estimate", null, null, null, money(expected.overlap.netCents), "Allocated between goals; not extra funding"],
     ...expected.overlap.rows.map(item => [item.label, item.date, item.fundName, money(item.cents), money(expected.overlap.ready ? item.appliedCents : null), `${item.status}. ${item.reason || ""}`]),
   ], [3, 4], "The first three rows reconcile the estimate. Detail deductions below are positive amounts removed, not additional funding. Expired or uncounted opportunities have no deduction. NXT is unchanged.");
-  if (goal.salary) sheet("Salary Obligation", "Salary funding obligation", ["Source / obligation", "Amount", "Explanation"],
+  if (goal.salary) sheet("Campaign Funding Obligation", "Campaign funding obligation", ["Source / obligation", "Amount", "Explanation"],
     salaryObligationRows(config, goal, expected).map(row => [row.label, money(row.cents), row.note || "Current funding rules preserved"]), [1],
     "Any uncovered obligation requires operating-budget support outside this report. Savings are not cash repayments. Future pledges and estimates are not yet available funding; transfers to Finance are not tracked.");
   const allocations = [];
   for (const key of REVENUE_SCENARIOS) {
     const item = expected.scenarios[key];
-    for (const [label, value] of [["Unrestricted pledged", item.expectedCents], ["Salary pledged", item.salaryExpectedCents],
+    for (const [label, value] of [["Unrestricted pledged", item.expectedCents], ["Campaign funding pledged", item.salaryExpectedCents],
       ["Unrestricted budget cash estimate", item.samePeriodCashCents], ["Unrestricted gift tax estimate", item.samePeriodTaxCents],
-      ["Salary estimates", item.salarySamePeriodCents], ["Unrestricted opportunity forecast", item.opportunityExpectedCents],
+      ["Campaign funding estimates", item.salarySamePeriodCents], ["Unrestricted opportunity forecast", item.opportunityExpectedCents],
       ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings used", item.salarySavingsExpectedCents]])
       allocations.push([SCENARIO_LABELS[key], label, money(value)]);
   }
   const coverage = revenuePledgedCoverage(config, goal, expected);
   for (const [label, target, covered, savings] of [["Unrestricted", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
-    ...(goal.salary ? [["Salary", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : [])]) {
+    ...(goal.salary ? [["Campaign funding", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : [])]) {
     const bar = coverageWithExpectedSavings(target, covered, savings);
     allocations.push(["Expected / bar subtotal", `${label}: counted + pledged + expected savings`, money(bar?.totalCents)]);
     allocations.push(["Expected / bar remainder", `${label}: remaining after expected savings`, money(bar?.remainingCents)]);

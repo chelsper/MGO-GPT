@@ -10,7 +10,7 @@ const pledges = (impact, other = 0) => ({ period: config, outstandingCents: impa
   fundTotals: [{ fundName: "Future. Made. Impact Fund", countableCents: impact }, { fundName: "Other Scholarship", countableCents: other }] });
 
 it.each([[0,10000000,0], [65000000,75000000,0], [74999999,84999999,0], [75000000,85000000,0],
-  [75000001,85000000,1], [100000000,85000000,25000000]])("allocates %i cents salary-first without double counting", (impact, salary, excess) => {
+  [75000001,85000000,1], [100000000,85000000,25000000]])("allocates %i cents campaign-funding-first without double counting", (impact, salary, excess) => {
   const goal = cash(impact);
   expect(config.cents).toBe(650000000);
   expect(goal.salary).toMatchObject({ targetCents: 85000000, allocatedCents: salary, remainingCents: 85000000 - salary, excessCents: excess });
@@ -26,7 +26,7 @@ it.each([undefined, {}, [], [{key:"other",receivedCents:1}], [{key:"impact",rece
   expect(goal.totalCents).toBeNull(); expect(goal.salary.allocatedCents).toBeNull();
   expect(goal.missing).toContain("Impact Fund allocation");
 });
-it("reopens the salary need after a reduction and preserves negative source adjustments", () => {
+it("reopens the campaign funding need after a reduction and preserves negative source adjustments", () => {
   expect(cash(70000000).salary.remainingCents).toBe(5000000);
   const negative = cash(-10000);
   expect(negative.salary).toMatchObject({ allocatedCents: 10000000, remainingCents: 75000000, excessCents: 0 });
@@ -68,7 +68,7 @@ it("distinguishes zero expected receipts from unknown data and rejects a differe
   expect(unrestrictedExpectedGoal(config, {...cash(0),activeFiscalYear:false}, pledges(1000)).totalCents).toBeNull();
 });
 
-it("keeps the entire 10% set-aside in salaries even when it exceeds the salary goal", () => {
+it("keeps the entire 10% set-aside in salaries even when it exceeds the campaign funding goal", () => {
   const goal = unrestrictedRevenueGoal(config, { receivedCents: 900000000 },
     { receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }, now);
   expect(goal.salary).toMatchObject({ allocatedCents: 90000000, impactAllocatedCents: 0, remainingCents: 0, aboveGoalCents: 5000000 });

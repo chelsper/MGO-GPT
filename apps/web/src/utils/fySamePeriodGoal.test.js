@@ -14,15 +14,15 @@ it("adds historical estimates to projections only and releases expected Impact i
     expectedCents: 25000, samePeriodCashCents: 30000, samePeriodTaxCents: 0, totalCents: 159000, remainingCents: 491000 });
   expect(goal).toEqual(original);
 });
-it("uses historical Impact cash only for salary need not met by expected installments", () => {
+it("uses historical Impact cash only for campaign funding need not met by expected installments", () => {
   const result = projectedRevenueGoal(config, goal, { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000 }] }, opportunities, comparison);
   expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 30000, samePeriodCashCents: 15000, totalCents: 159000 });
 });
-it("keeps the entire gift tax with salaries even above the salary goal", () => {
+it("keeps the entire gift tax with salaries even above the campaign funding goal", () => {
   const result = projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, tax: { cents: 40000 } });
   expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 40000, salarySavingsExpectedCents: 0, samePeriodCashCents: 30000, totalCents: 174000 });
 });
-it("adds both estimates to unrestricted when no salary allocation applies", () => {
+it("adds both estimates to unrestricted when no campaign funding allocation applies", () => {
   expect(projectedRevenueGoal({ ...config, salaryGoal: null }, { ...goal, salary: null }, pledges, opportunities, comparison)).toMatchObject({
     samePeriodTaxCents: 15000, samePeriodCashCents: 30000, totalCents: 189000 });
 });
@@ -35,7 +35,7 @@ it("handles signed estimates without allocating a refund as received cash", () =
   const result = projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, tax: { cents: -1000 }, cash: { cents: -5000, impactCents: -5000 } });
   expect(result).toMatchObject({ salaryExpectedCents: 15000, salarySamePeriodCents: -1000, samePeriodCashCents: -5000, totalCents: 124000 });
 });
-it("recalculates conservative historical estimates and salary allocations as well as opportunities", () => {
+it("recalculates conservative historical estimates and campaign funding allocations as well as opportunities", () => {
   const original = structuredClone(goal);
   const result = projectedRevenueGoal(config, goal, pledges, { ...opportunities, conservativeTotalCents: 0, highEndTotalCents: 10000 }, comparison);
   expect(result).toMatchObject({ totalCents: 159000, conservativeTotalCents: 147000, highEndTotalCents: 166000,
@@ -87,7 +87,7 @@ it("honors manual salary/revenue splits across funds and all scenarios without r
   }
   expect(goal).toEqual(original);
 });
-it("does not cap an explicit salary allocation at the goal or transfer its excess to revenue", () => {
+it("does not cap an explicit campaign funding allocation at the goal or transfer its excess to revenue", () => {
   const snapshot = { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000, manualSalaryCents: 40000, manualRevenueCents: 0, automaticCents: 0 }] };
   const result = projectedRevenueGoal(config, goal, snapshot, opportunities, comparison);
   expect(result).toMatchObject({ salaryExpectedCents: 40000, expectedCents: 0, salarySavingsExpectedCents: 0, salarySamePeriodCents: 15000 });

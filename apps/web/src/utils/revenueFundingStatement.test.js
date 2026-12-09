@@ -38,6 +38,17 @@ it("reconciles every category, subtotal and goal in all three scenarios without 
   expect(value(salary, "total")).toBe(85000000);
   expect(revenue.rows.filter(row => row.kind === "line").reduce((sum, row) => sum + row.values.expected, 0)).toBe(123000000);
 });
+it("splits prior-year funds from other current-year revenue in every scenario without changing either goal", () => {
+  const input = revenueExportFixture(), before = reconciles(input);
+  input.data.goal.fixedContributions[0].fundingSource = "other_current_year";
+  input.data.goal.fixedContributions[0].conservativeCents = 0;
+  input.data.goal.fixedContributions[0].highEndCents = 20000000;
+  const [revenue] = reconciles(input);
+  const other = revenue.rows.find(row => row.label === "Other Current-Year Revenue");
+  expect(REVENUE_SCENARIOS.map(key => other.values[key])).toEqual([0, 10000000, 20000000]);
+  expect(value(revenue, "counted-1")).toBe(20000000);
+  expect(value(revenue, "total")).toBe(value(before[0], "total"));
+});
 it("uses entered prior-year fund amounts, custom percentages and manual salary splits once", () => {
   const input = revenueExportFixture();
   input.data.goal.fixedContributions[0].conservativeCents = 0; input.data.goal.fixedContributions[0].highEndCents = 20000000;

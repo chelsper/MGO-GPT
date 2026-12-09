@@ -88,7 +88,7 @@ export default function ManualSavingsPanel({ savings, loadError, canManage, mana
           <div><dt>Expected</dt><dd>{revenueMoney(savings.totals[key].expectedCents)}</dd></div>
           <div><dt>Total savings</dt><dd>{revenueMoney(savings.totals[key].totalCents)}</dd></div></dl>
       </article>)}</div>
-      <p className={styles.help}>Realized operating savings count toward the unrestricted goal; realized salary savings count toward the salary goal. Expected savings appear in the bars and year-end projections, not the Counted + pledged headline. Savings are never labeled cash received. Realized salary savings can free up Impact Fund cash for the unrestricted goal.</p>
+      <p className={styles.help}>Realized operating savings count toward the unrestricted goal; realized salary savings count toward the campaign funding goal. Expected savings appear in the bars and year-end projections, not the Counted + pledged headline. Savings are never labeled cash received. Realized salary savings can free up Impact Fund cash for the unrestricted goal.</p>
       {!savings.activeFiscalYear && <p className={styles.help}>These are saved {savings.period.label} entries. Update the fiscal-year configuration before making changes.</p>}
       {canEdit && draft && <form className={styles.setup} aria-label="Savings entry" onSubmit={e => { e.preventDefault(); submit(); }}><fieldset disabled={busy}>
         <legend>{operation === "archive" ? `Archive ${draft.label}` : operation === "restore" ? `Restore ${draft.label}` : draft.key ? `Edit ${draft.label}` : "Add savings"}</legend>

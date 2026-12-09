@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import RevenueScenarios from "./RevenueScenarios";
+import GoalFundingSources from "./GoalFundingSources";
 import { revenueExportFixture, exportTime } from "../../../../../test/fixtures/revenueExport.mjs";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
@@ -15,6 +16,28 @@ const props = (input = revenueExportFixture()) => {
 };
 const statement = () => screen.getByRole("article", { name: "Unrestricted revenue goal statement" });
 const row = key => statement().querySelector(`[data-statement-row="${key}"] td`);
+it("shows the projected sources directly on the main card, distinguishing other current-year revenue without double counting", () => {
+  const input = revenueExportFixture(); input.data.goal.fixedContributions[0].fundingSource = "other_current_year";
+  render(<GoalFundingSources {...props(input)} goalKey="unrestricted" />);
+  const region = screen.getByRole("region", { name: "Unrestricted revenue goal projected funding sources" });
+  const scope = within(region);
+  expect(scope.getByRole("link", { name: "Other Current-Year Revenue" }).closest("th").nextElementSibling).toHaveTextContent("$100,000.00");
+  expect(scope.getByRole("link", { name: "Prior-year funds approved by Finance" }).closest("th").nextElementSibling).toHaveTextContent("$200,000.00");
+  expect(scope.getByText("Total from these sources").nextElementSibling).toHaveTextContent("$1,230,000.00");
+  expect(scope.queryByText("Expected operating savings")).not.toBeInTheDocument();
+  expect(region.querySelector("details")).toBeNull();
+  const cents = [...region.querySelectorAll("tbody td")].reduce((sum, cell) => sum + Math.round(Number(cell.textContent.replace(/[^0-9.-]/g, "")) * 100), 0);
+  expect(cents).toBe(123000000);
+});
+it("keeps unavailable and negative sources visible, while zero categories stay hidden in the main breakdown", () => {
+  const input = revenueExportFixture(); input.opportunityForecast = null;
+  input.cashData.snapshot.receivedCents = -10000000; input.cashData.snapshot.groups = [{key:"impact",receivedCents:0}];
+  render(<GoalFundingSources {...props(input)} goalKey="unrestricted" />);
+  expect(screen.getByRole("link", {name:"This-year cash received after campaign funding allocation"}).closest("th").nextElementSibling).toHaveTextContent("-$100,000.00");
+  expect(screen.getByRole("link", {name:"Opportunity forecasts"}).closest("th").nextElementSibling).toHaveTextContent("Awaiting source");
+  expect(screen.getByText("Total from these sources").nextElementSibling).toHaveTextContent("Awaiting source");
+  expect(screen.queryByRole("link", {name:"Other Current-Year Revenue"})).not.toBeInTheDocument();
+});
 it("keeps fallback funding opt-in and separate from all main totals across scenarios", () => {
   render(<RevenueScenarios {...props()} contingency={contingencyFixture()} />);
   const fallback = screen.getByRole("region", { name: "Contingency funding comparison" });
@@ -44,7 +67,7 @@ it("switches scenario locally, explains amounts on request and preserves input d
   expect(within(statement()).queryByRole("link", { name: "Prior-year funds approved by Finance" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText("Show where amounts come from"));
   expect(within(statement()).getByRole("link", { name: "Prior-year funds approved by Finance" })).toHaveAttribute("href", "#manual-cash-heading");
-  expect(screen.getByText(/Any uncovered salary obligation needs/)).toBeVisible();
+  expect(screen.getByText(/Any uncovered campaign funding obligation needs/)).toBeVisible();
   expect(input).toEqual(before);
 });
 it("updates from new saved amounts without losing the chosen scenario and never calls a missing source zero", () => {

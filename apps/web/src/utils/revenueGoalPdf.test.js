@@ -35,11 +35,11 @@ it("creates readable letter-size pages with exact totals, all sections and bound
     expect(text).toContain(label);
   expect(text).not.toMatch(/NaN|undefined|null/);
   expect(text).not.toContain("-$0.00");
-  const obligation = pages.find(page => page.includes("Salary funding obligation"));
+  const obligation = pages.find(page => page.includes("Campaign funding obligation"));
   expect(obligation).toContain("May need operating-budget support at year end");
   const overlaps = pages.find(page => page.includes("Historical cash overlap adjustments"));
   expect(overlaps).toContain("Net historical cash estimate");
-  for (const goal of ["Unrestricted revenue goal", "Salary funding obligation"]) {
+  for (const goal of ["Unrestricted revenue goal", "Campaign funding obligation"]) {
     const statement = pages.find(page => page.includes(`${goal}: funding statement`));
     expect(statement).toContain(`${goal}: year-end outlook`);
     expect(statement).toContain("Projected year-end total");
@@ -56,7 +56,7 @@ it("prints custom percentages and matching scenario totals within page margins",
   input.data.goal.comparisonPercentages = { rates: { tax: { conservativeBps: 5000, highEndBps: 12000 }, cash: { conservativeBps: 6000, highEndBps: 15000 } } };
   const report = revenueGoalExport(input, exportTime), pages = await inspect(report), text = pages.join(' ');
   for (const label of ['$1,030,000.00', '$1,450,000.00', '$130,000.00', '50% / 100% / 120%', '60% / 100% / 150%']) expect(text).toContain(label);
-  const salary = report.blocks.find(block => block.title === 'Salary year-end scenarios');
+  const salary = report.blocks.find(block => block.title === 'Campaign funding year-end scenarios');
   expect(salary.rows.map(row => row.cents)).toEqual([83000000, 85000000, 85000000]);
   expect(pages.length).toBeLessThanOrEqual(8);
 });

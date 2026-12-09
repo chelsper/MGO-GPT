@@ -22,8 +22,8 @@ describe("unrestricted goal progress display", () => {
   it("splits the counted total by funding source without changing it", () => {
     const input = goal(), before = structuredClone(input);
     expect(unrestrictedGoalProgress(10000, input)).toEqual({ netOnly: false, percent: 60, progress: 60,
-      amounts: [{ key: "cash", cents: 3000 }, { key: "priorYear", cents: 2000 }, { key: "savings", cents: 1000 }, { key: "remaining", cents: 4000 }],
-      segments: [{ key: "cash", width: 30 }, { key: "priorYear", width: 20 }, { key: "savings", width: 10 }, { key: "remaining", width: 40 }],
+      amounts: [{ key: "cash", cents: 3000 }, { key: "priorYear", cents: 2000 }, { key: "otherCurrentYear", cents: 0 }, { key: "savings", cents: 1000 }, { key: "remaining", cents: 4000 }],
+      segments: [{ key: "cash", width: 30 }, { key: "priorYear", width: 20 }, { key: "otherCurrentYear", width: 0 }, { key: "savings", width: 10 }, { key: "remaining", width: 40 }],
     });
     expect(input).toEqual(before);
   });
@@ -41,19 +41,19 @@ describe("unrestricted goal progress display", () => {
     expect(views[0]).toEqual(views[1]);
     expect(views[1]).toEqual(views[2]);
     expect(views[0].amounts).toEqual([{ key: "cash", cents: 3000 }, { key: "priorYear", cents: 3000 },
-      { key: "savings", cents: 0 }, { key: "remaining", cents: 4000 }]);
+      { key: "otherCurrentYear", cents: 0 }, { key: "savings", cents: 0 }, { key: "remaining", cents: 4000 }]);
   });
   it("shows zero sources without implying missing data", () => {
     const view = unrestrictedGoalProgress(10000, goal(0, 0, 0));
     expect(view.progress).toBe(0);
-    expect(view.segments.map(item => item.width)).toEqual([0, 0, 0, 100]);
-    expect(view.amounts.map(item => item.cents)).toEqual([0, 0, 0, 10000]);
+    expect(view.segments.map(item => item.width)).toEqual([0, 0, 0, 0, 100]);
+    expect(view.amounts.map(item => item.cents)).toEqual([0, 0, 0, 0, 10000]);
   });
   it.each([[10000, 0, 0], [12000, 2000, 1000], [6000, 8000, 3000]])("caps the bar, preserving uncapped source amounts (%s, %s, %s)", (cash, priorYear, savings) => {
     const view = unrestrictedGoalProgress(10000, goal(cash, priorYear, savings));
     expect(view.progress).toBe(100);
     expect(view.percent).toBe((cash + priorYear + savings) / 100);
-    expect(view.amounts.map(item => item.cents)).toEqual([cash, priorYear, savings, 0]);
+    expect(view.amounts.map(item => item.cents)).toEqual([cash, priorYear, 0, savings, 0]);
     expect(view.segments.reduce((sum, item) => sum + item.width, 0)).toBe(100);
     expect(view.segments[0].width).toBe(Math.min(100, cash / 100));
     expect(view.segments[1].width).toBe(Math.min(priorYear / 100, 100 - view.segments[0].width));
@@ -80,11 +80,11 @@ describe("unrestricted goal progress display", () => {
     const view = unrestrictedGoalProgress(9999, goal(1, 2, 3, 9999));
     expect(view.segments.every(item => item.width >= 0 && item.width <= 100)).toBe(true);
     expect(view.segments.reduce((sum, item) => sum + item.width, 0)).toBeCloseTo(100, 10);
-    expect(view.amounts.map(item => item.cents)).toEqual([1, 2, 3, 9993]);
+    expect(view.amounts.map(item => item.cents)).toEqual([1, 2, 0, 3, 9993]);
   });
   it("keeps unknown cash separate from known prior-year funds in the shared breakdown", () => {
     expect(unrestrictedCountedSources({ ...goal(), budgetCashCents: null })).toEqual([
-      { key: "cash", cents: null }, { key: "priorYear", cents: 2000 }, { key: "savings", cents: 1000 },
+      { key: "cash", cents: null }, { key: "priorYear", cents: 2000 }, { key: "otherCurrentYear", cents: 0 }, { key: "savings", cents: 1000 },
     ]);
   });
 });

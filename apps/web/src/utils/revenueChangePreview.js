@@ -1,7 +1,7 @@
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "./fySamePeriodGoal";
 import { revenuePledgedCoverage, salaryGoalDisplay, coverageWithExpectedSavings } from "./revenueGoalDisplay";
-import { manualContributionTotals, manualScenarioTotal } from "./manualRevenueContributions";
+import { contributionFundingSource, MANUAL_FUNDING_SOURCES, manualContributionTotals, manualScenarioTotal } from "./manualRevenueContributions";
 import { manualSavingsTotals } from "./manualRevenueSavings";
 import { allocatedInstallment, countableInstallment } from "./pledgeGoalAllocation";
 import { normalizeBudgetFundName } from "./fyBudgetCash";
@@ -59,7 +59,7 @@ function editPledge(data, change) {
   if (change.operation === "allocate") {
     requireValue(!eligible.adjustment?.needsReview && eligible.countableCents > 0, "Review the eligible unpaid amount before splitting it.");
     const salaryCents = previewAmount(change.amount);
-    requireValue(salaryCents <= eligible.countableCents, "The salary portion cannot exceed the eligible unpaid amount.");
+    requireValue(salaryCents <= eligible.countableCents, "The campaign funding portion cannot exceed the eligible unpaid amount.");
     allocation = { ...identity, salaryCents, eligibleCents: eligible.countableCents, adjustmentApprovedCents: eligible.adjustment?.approvedCents ?? null };
   } else if (change.operation === "reset-allocation") {
     requireValue(allocation, "This installment already uses automatic allocation.");
@@ -129,7 +129,9 @@ export function revenueChangePreview(sources, change) {
           const conservativeCents = scenario(change.draft.conservativeAmount), highEndCents = scenario(change.draft.highEndAmount);
           requireValue((conservativeCents ?? cents) <= cents && (highEndCents ?? cents) >= cents,
             "Conservative cannot exceed Expected; High-end cannot be lower than Expected.");
-          return { ...previous, cents, conservativeCents, highEndCents, status: change.draft.status };
+          const fundingSource = change.draft.fundingSource ?? contributionFundingSource(previous);
+          requireValue(Object.hasOwn(MANUAL_FUNDING_SOURCES, fundingSource), "Choose the funding source.");
+          return { ...previous, cents, conservativeCents, highEndCents, fundingSource, status: change.draft.status };
         });
         requireValue(!manualContributionTotals(entries).overflow && ["expected", "conservative", "highEnd"].every(key => manualScenarioTotal(entries, key) !== null), "These entries exceed the supported reporting range.");
         next.config = { ...sources.config, fixedContributions: entries.filter(item => !item.archived) };

@@ -17,6 +17,7 @@ it("adds a confirmed received entry and reports the updated goal to the dashboar
   const onChange = vi.fn(); render(<ManualCashPanel config={config} canManage onChange={onChange} />);
   fireEvent.click(screen.getByRole("button", { name: "Add contribution" }));
   fireEvent.change(screen.getByLabelText("Description or receipt reference"), { target: { value: "Another receipt" } });
+  fireEvent.change(screen.getByLabelText("Funding source"), { target: { value: "other_current_year" } });
   fireEvent.change(screen.getByLabelText("Contribution amount"), { target: { value: "125.01" } });
   fireEvent.change(screen.getByLabelText("Receipt status"), { target: { value: "received" } });
   fireEvent.change(screen.getByLabelText("Receipt date"), { target: { value: "2026-10-18" } });
@@ -24,7 +25,7 @@ it("adds a confirmed received entry and reports the updated goal to the dashboar
   expect(screen.getByRole("button", { name: "Save contribution" })).toBeDisabled(); fireEvent.click(screen.getByRole("checkbox"));
   fetch.mockResolvedValue(json({ goal: { ...config, cents: 650000000 } }));
   fireEvent.click(screen.getByRole("button", { name: "Save contribution" })); await screen.findByRole("status");
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ operation: "save", revision: "initial", input: { key: null, label: "Another receipt", amount: "125.01", conservativeAmount: "", highEndAmount: "", status: "received", receivedDate: "2026-10-18", expectedDate: "", reason: "Separate source", confirmed: true } });
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ operation: "save", revision: "initial", input: { key: null, label: "Another receipt", amount: "125.01", conservativeAmount: "", highEndAmount: "", fundingSource: "other_current_year", status: "received", receivedDate: "2026-10-18", expectedDate: "", reason: "Separate source", confirmed: true } });
   expect(onChange).toHaveBeenCalledWith({ ...config, cents: 650000000 });
 });
 it("requires a reason before archiving and preserves the entry on failure", async () => {
@@ -78,7 +79,7 @@ it("shows status transitions in history and keeps received and expected subtotal
     entries: [{ ...item, status: "received" }, { ...item, key: "expected", label: "Expected receipt", cents: 20000, status: "expected" }],
     historyCount: 1, history: [{ at: "2026-12-01T15:00:00Z", operation: "save", by: "Test Admin", reason: "Payment arrived", before: { ...item, status: "expected" }, after: { ...item, status: "received" } }],
   } }} canManage={false} />);
-  expect(screen.getByText("$5,200.00")).toBeVisible();
+  expect(within(document.querySelector('[aria-label="Manual funding sources"]')).getByText("$5,200.00")).toBeVisible();
   expect(document.querySelector('[aria-label="Manual contribution status totals"]')).toHaveTextContent("Received$5,000.00Expected$200.00");
   fireEvent.click(screen.getByText("Recent changes (1)"));
   expect(screen.getByText(/\$5,000.00 \/ Expected to \$5,000.00 \/ Received/)).toBeVisible();

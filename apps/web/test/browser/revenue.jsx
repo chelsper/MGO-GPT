@@ -16,6 +16,7 @@ export function revenueFixture() {
   const overlapMode = new URLSearchParams(window.location.search).has('overlap');
   const percentageMode = new URLSearchParams(window.location.search).has('percentages');
   const contingencyMode = new URLSearchParams(window.location.search).has('contingency');
+  const fundingSourcesMode = new URLSearchParams(window.location.search).has('fundingSources');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode || attentionMode) {
@@ -33,6 +34,7 @@ export function revenueFixture() {
     {key: 'operating', label: 'Fictional operating saving', cents: 1000000, category: 'operating', status: 'realized', reason: 'Fictional expense saving'},
     {key: 'salary', label: 'Fictional salary saving', cents: 2000000, category: 'salary', status: 'expected', reason: 'Fictional expense forecast'},
   ];
+  if (fundingSourcesMode) Object.assign(entries[0], { fundingSource: 'other_current_year', receivedDate: '2026-12-01' });
   const base = '/api/reports/fy-revenue-goals';
   const responses = {
     '/api/reports/configurations': {canManage: false, configurations: [{key: 'fy-revenue-goals', title: 'FY Revenue Goals', canView: true}]},
@@ -107,6 +109,15 @@ export function revenueFixture() {
   }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (fundingSourcesMode && url === `${base}/manual-cash` && options.method === 'POST') {
+      const command = JSON.parse(options.body), goal = responses[base].goal;
+      if (!responses[base].canManage || command.operation !== 'save' || command.revision !== goal.manual.revision ||
+          command.input.key !== 'received' || command.input.amount !== '100000.00' || !command.input.confirmed || !command.input.reason ||
+          !['prior_year', 'other_current_year'].includes(command.input.fundingSource)) throw new Error('Unexpected fictional source classification');
+      entries[0].fundingSource = command.input.fundingSource;
+      goal.manual.revision = 'manual-two';
+      return Response.json({ goal });
+    }
     if (contingencyMode && url === `${base}/contingency`) {
       const current = responses[base].contingency;
       if (options.method === 'POST') {

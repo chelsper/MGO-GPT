@@ -1,5 +1,5 @@
 export const UNRESTRICTED_PROGRESS_LABELS = {
-  cash: "This-Year Cash", priorYear: "Prior-Year Funds", savings: "Operating Savings", pledged: "Pledged", expectedSavings: "Expected Operating Savings", remaining: "Remaining",
+  cash: "This-Year Cash Received", priorYear: "Prior-Year Funds", otherCurrentYear: "Other Current-Year Revenue", savings: "Operating Savings", pledged: "Pledged", expectedSavings: "Expected Operating Savings", remaining: "Remaining",
 };
 
 // Classify by funding source, not the receipt status of a prior-year entry.
@@ -9,7 +9,8 @@ export function unrestrictedCountedSources(goal) {
   const current = cents => goal?.activeFiscalYear && !goal.overflow && Number.isSafeInteger(cents) ? cents : null;
   return [
     { key: "cash", cents: current(cashTotal) },
-    { key: "priorYear", cents: current(goal?.fixedTotalCents) },
+    { key: "priorYear", cents: current(goal?.manualSources ? goal.manualSources.prior_year : goal?.fixedTotalCents) },
+    { key: "otherCurrentYear", cents: current(goal?.manualSources ? goal.manualSources.other_current_year : 0) },
     { key: "savings", cents: current(goal?.operatingSavingsCents) },
   ];
 }

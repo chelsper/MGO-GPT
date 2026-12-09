@@ -7,7 +7,7 @@ export default function RevenuePlanningInsights({ sources, now, checking }) {
   const { data, cashData, pledgeData, samePeriodData } = sources;
   const sourceRows = [
     ["Gift re-investment (10%)", data, "reinvestment-totals"],
-    ["Budget-relieving cash before salary allocation", cashData, "budget-cash-heading"],
+    ["Budget-relieving cash before campaign funding allocation", cashData, "budget-cash-heading"],
     ["Countable pledge installments", pledgeData, "budget-pledge-heading"],
     ...(samePeriodData === undefined ? [] : [["Prior-year gift tax estimate", samePeriodData?.tax, "same-period-heading"],
       ["Prior-year budget cash estimate", samePeriodData?.cash, "same-period-heading"]]),
@@ -32,7 +32,7 @@ export default function RevenuePlanningInsights({ sources, now, checking }) {
       <p className={styles.help}>Manual entries, savings, and opportunity edits have their own change history in Manage Entries. Pledge edits after a refresh and daily comparison-window shifts are not new source refreshes. NXT query criteria can also affect the results.</p>
     </details>
     <details aria-labelledby="revenue-monthly-heading"><summary id="revenue-monthly-heading">Monthly outlook</summary>
-      <p>Expected receipts and estimates for both goals, grouped by date before salary allocation. Expected manual cash is already in the headline. This schedule is not additional funding or a guarantee of receipt.</p>
+      <p>Expected receipts and estimates for both goals, grouped by date before campaign funding allocation. Expected manual cash is already in the headline. This schedule is not additional funding or a guarantee of receipt.</p>
       {checking ? <p role="status">Checking saved information...</p> : <>
         {!!outlook.pending.length && <div role="status"><strong>Partial outlook: some sources need review.</strong><ul>{outlook.pending.map(note => <li key={note}>{note}</li>)}</ul></div>}
         {outlook.available && <div className={styles.insightGrid}>{outlook.months.map(month => <article key={month.key}><h3>{month.label}</h3>

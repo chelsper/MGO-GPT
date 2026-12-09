@@ -20,6 +20,7 @@ export function SamePeriodTotals({ comparison, config }) {
       : "These comparison queries apply to FY27 only; they are not reused for another fiscal year."}</p>
     <div className={styles.metrics}>{Object.entries(SAME_PERIOD_SOURCES).map(([kind, definition]) => {
       const estimate = comparison[kind];
+      if (estimate.cents === 0) return null;
       return <article key={kind} className={styles.metric}><p className={styles.eyebrow}>FY26-BASED ESTIMATE</p><h3>{definition.label}</h3>
         <p className={styles.help}>Expected (100%)</p><strong className={styles.amount}>{revenueMoney(estimate.cents)}</strong>
         {kind === "cash" && estimate.overlapDeductionCents > 0 && <p className={styles.help}>Net of {revenueMoney(estimate.overlapDeductionCents)} in reviewed overlaps from {revenueMoney(estimate.grossCents)} before adjustments. <a href="#forecast-overlap-heading">Review adjustments</a>.</p>}

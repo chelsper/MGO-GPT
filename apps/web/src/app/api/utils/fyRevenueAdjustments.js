@@ -5,7 +5,7 @@ import { UNRESTRICTED_GOAL_CONFIG } from "./fyUnrestrictedGoal";
 import { revenueError } from "@/utils/fyRevenueGoals";
 import { installmentDate } from "@/utils/fyBudgetPledges";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
-import { contributionReceiptStatus, manualContributionTotals, manualScenarioTotal } from "@/utils/manualRevenueContributions";
+import { contributionReceiptStatus, contributionFundingSource, MANUAL_FUNDING_SOURCES, manualContributionTotals, manualScenarioTotal } from "@/utils/manualRevenueContributions";
 import { validOpportunityScenarios } from "@/utils/opportunityScenarios";
 import { validateForecastOverlaps } from "@/utils/revenueForecastOverlaps";
 import { comparisonPercentages, DEFAULT_COMPARISON_PERCENTAGES } from "@/utils/comparisonPercentages";
@@ -40,7 +40,9 @@ export function manualGoalConfig(state) {
     throw revenueError("Saved projection percentages belong to another fiscal year.", 409);
   const overlaps = validateForecastOverlaps(state.forecastOverlaps ?? []);
   if (overlaps.length && state.period !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Saved overlap adjustments belong to another fiscal year.", 409);
-  const entries = entriesFor(state).map(item => ({ ...item, status: contributionReceiptStatus(item) }));
+  const entries = entriesFor(state).map(item => ({ ...item, status: contributionReceiptStatus(item), fundingSource: contributionFundingSource(item) }));
+  if (entries.some(item => !Object.hasOwn(MANUAL_FUNDING_SOURCES, item.fundingSource)))
+    throw revenueError("A manual entry's funding source needs review.", 422);
   const active = entries.filter(item => !item.archived);
   if (manualContributionTotals(active).overflow) throw revenueError("Manual contributions exceed the supported reporting range.", 422);
   if (entries.some(item => !validOpportunityScenarios(item)) || ["conservative", "highEnd"].some(key => manualScenarioTotal(active, key) === null))
@@ -54,7 +56,7 @@ export function manualGoalConfig(state) {
     goalTargets: targets || null,
     comparisonPercentages: { ...percentages, rates, history: (state.comparisonPercentageHistory || []).slice(-25).reverse(), historyCount: state.comparisonPercentageHistory?.length || 0 },
     overlaps: { entries: overlaps, history: (state.overlapHistory || []).slice(-25).reverse(), historyCount: state.overlapHistory?.length || 0 },
-    fixedContributions: active.map(({ key, label, cents, status, conservativeCents, highEndCents }) => ({ key, label, cents, status, conservativeCents, highEndCents })),
+    fixedContributions: active.map(({ key, label, cents, status, fundingSource, conservativeCents, highEndCents }) => ({ key, label, cents, status, fundingSource, conservativeCents, highEndCents })),
     manual: { revision: state.revision, entries, history: (state.history || []).slice(-25).reverse(), historyCount: state.history?.length || 0 } };
 }
 export const readManualGoalConfig = async (db = sql) => manualGoalConfig(await readManualGoalState(db));
@@ -63,7 +65,7 @@ export async function saveManualGoalEntry({ operation, input, revision, user, db
   const previous = await readManualGoalState(db), period = getStandingsPeriods(now).fiscalYear;
   if (previous.revision !== revision) throw revenueError("Manual entries changed. Reload them before saving so another person's changes are kept.", 409);
   if (period.startsOn !== UNRESTRICTED_GOAL_CONFIG.startsOn) throw revenueError("Update this dashboard's fiscal-year goal before changing manual contributions.", 409);
-  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["key", "label", "amount", "conservativeAmount", "highEndAmount", "status", "receivedDate", "expectedDate", "reason", "confirmed"].includes(key))) throw revenueError("Invalid manual contribution.");
+  if (!input || Array.isArray(input) || Object.keys(input).some(key => !["key", "label", "amount", "conservativeAmount", "highEndAmount", "fundingSource", "status", "receivedDate", "expectedDate", "reason", "confirmed"].includes(key))) throw revenueError("Invalid manual contribution.");
   if (!["save", "archive", "restore"].includes(operation)) throw revenueError("Unknown manual contribution operation.");
   const entries = structuredClone(entriesFor(previous));
   const index = input.key ? entries.findIndex(item => item.key === input.key) : -1;
@@ -77,7 +79,9 @@ export async function saveManualGoalEntry({ operation, input, revision, user, db
     if (typeof input.label !== "string" || !input.label.trim() || input.label.trim().length > 150) throw revenueError("Enter a description of up to 150 characters.");
     const cents = adjustmentAmount(input.amount);
     if (cents <= 0) throw revenueError("The contribution must be greater than zero. Archive an entry to remove it from the total.");
-    after = { key: before?.key || randomUUID(), label: input.label.trim(), cents, origin: before?.origin || "manual", archived: false, reason };
+    const fundingSource = input.fundingSource === undefined ? contributionFundingSource(before) : input.fundingSource;
+    if (!Object.hasOwn(MANUAL_FUNDING_SOURCES, fundingSource)) throw revenueError("Choose Prior-Year Funds Available or Other Current-Year Revenue.");
+    after = { key: before?.key || randomUUID(), label: input.label.trim(), cents, fundingSource, origin: before?.origin || "manual", archived: false, reason };
     for (const [field, saved] of [["conservativeAmount", "conservativeCents"], ["highEndAmount", "highEndCents"]]) {
       after[saved] = input[field] === undefined ? before?.[saved] ?? null : input[field] === "" || input[field] === null ? null : adjustmentAmount(input[field]);
     }

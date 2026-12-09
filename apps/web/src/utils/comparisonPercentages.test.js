@@ -30,7 +30,7 @@ it('rounds once in cents, retains refunds and zero, and withholds missing or uns
   for (const value of [null, undefined, NaN, 1.5, '100', Number.MAX_SAFE_INTEGER + 1]) expect(scaleComparisonCents(value, 10000)).toBeNull();
   expect(scaleComparisonCents(Number.MAX_SAFE_INTEGER, 100000)).toBeNull();
 });
-it('uses distinct source rates after overlap deductions, before salary allocation, without changing Expected or current funding', () => {
+it('uses distinct source rates after overlap deductions, before campaign funding allocation, without changing Expected or current funding', () => {
   const { sources, input } = revenueOverlapFixture();
   sources.config.overlaps.entries = [editForecastOverlap([], 'save', input, sources.comparison, sources.opportunityForecast)];
   const before = structuredClone(sources), result = revenueChangePreview(sources, { kind: 'percentages', revision: 'cash-one', draft });

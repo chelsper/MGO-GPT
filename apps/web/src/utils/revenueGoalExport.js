@@ -2,7 +2,7 @@ import { EXISTING_CASH_LABEL, FY_REVENUE_TITLE } from "./fyRevenueGoals";
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "./fySamePeriodGoal";
 import { samePeriodEstimates } from "./fySamePeriod";
-import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
+import { contributionReceiptStatus, contributionFundingSource, MANUAL_FUNDING_SOURCES, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
 import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
 import { salaryGoalDisplay, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
@@ -37,20 +37,20 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     ...(covered?.aboveGoalCents > 0 ? [{ label: "Above goal including pledges", cents: covered.aboveGoalCents }] : []),
   ];
   add("Unrestricted revenue goal", overviewRows(config.cents, goal.totalCents, coverage.unrestricted, expected.totalCents), [
-    "Counted includes current funding, prior-year funds approved by Finance, and realized operating savings. It is not all cash received this year.",
-    "Pledged means adjusted unpaid installments due this fiscal year, after salary allocation. Pledges are included once in the headline and once in the year-end projection; they are not received cash.",
+    "Counted includes current funding, Finance-approved manual funding, and realized operating savings. It is not all cash received this year.",
+    "Pledged means adjusted unpaid installments due this fiscal year, after campaign funding allocation. Pledges are included once in the headline and once in the year-end projection; they are not received cash.",
   ]);
-  if (goal.salary) add("Salary funding goal", overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
+  if (goal.salary) add("Campaign funding goal", overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
     coverage.salary, salary.projected), [
-    "Impact Fund cash and the configured re-investment allocation support salaries first. Savings are costs avoided, not gifts or payroll payments.",
+    "Impact Fund cash and the configured re-investment allocation support campaign funding first. Savings are costs avoided, not gifts or payroll payments.",
   ]);
-  if (goal.salary) add("Salary funding obligation", salaryObligationRows(config, goal, expected), [
+  if (goal.salary) add("Campaign funding obligation", salaryObligationRows(config, goal, expected), [
     "Current funding rules are unchanged. Cash, re-investment and realized salary savings remain separate sources. Savings are not cash repayments.",
     "Any uncovered obligation must come from the operating budget, outside this report. Future pledges and estimates are not available cash; this report does not track transfers to Finance.",
   ]);
   const addProgressBreakdown = () => add("Progress bars including expected savings", [
     ["Unrestricted", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
-    ...(goal.salary ? [["Salary", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : []),
+    ...(goal.salary ? [["Campaign funding", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : []),
   ].flatMap(([label, target, covered, savings]) => {
     const bar = coverageWithExpectedSavings(target, covered, savings);
     return [{ label: `${label}: expected savings included`, cents: bar ? savings : null },
@@ -61,11 +61,11 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
-  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Opportunities and prior-year funds use their own scenario amounts, without another percentage applied. Blank optional amounts use Expected."]);
+  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Opportunities and manual funding entries use their own scenario amounts, without another percentage applied. Blank optional amounts use Expected."]);
   const salaryScenarios = revenueScenarioBreakdown(config, goal, expected).find(group => group.key === "salary");
-  if (salaryScenarios) add("Salary year-end scenarios", ["conservative", "expected", "highEnd"].map(key => ({
+  if (salaryScenarios) add("Campaign funding year-end scenarios", ["conservative", "expected", "highEnd"].map(key => ({
     label: { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key], cents: salaryScenarios.scenarios[key].total,
-  })), ["Alternative totals for the same salary obligation. Detailed scenario line items are available in the Excel Funding Statement tab."]);
+  })), ["Alternative totals for the same campaign funding obligation. Detailed scenario line items are available in the Excel Funding Statement tab."]);
 
   for (const group of revenueFundingStatement(config, goal, expected)) {
     add(`${group.label}: funding statement`, [], ["Expected working estimate. Counted + pledged + projected = year-end total. Subtotals are not additional funding."], true);
@@ -78,7 +78,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   }
 
   const contingency = contingencyFundingComparison(revenueScenarioBreakdown(config, goal, expected), data.contingency, config.startsOn);
-  add("With contingency funding (optional)", [], [CONTINGENCY_NOTE, "Expected fallback comparison. Main totals above are unchanged. Funds apply only to their selected goal; salary contingency does not release Impact Fund cash to revenue."], true);
+  add("With contingency funding (optional)", [], [CONTINGENCY_NOTE, "Expected fallback comparison. Main totals above are unchanged. Funds apply only to their selected goal; campaign contingency does not release Impact Fund cash to revenue."], true);
   for (const group of contingency) add(`${group.label}: fallback comparison`, [
     { label: "Main plan year-end total", cents: group.scenarios.expected.mainCents },
     { label: "Additional contingency funding", cents: group.scenarios.expected.contingencyCents },
@@ -99,12 +99,18 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Net historical cash estimate", cents: expected.overlap.netCents, emphasis: true },
     ...["tax", "cash"].map(kind => ({ label: `${kind === "tax" ? "Gift tax" : "Budget cash"} percentages (Conservative / Expected / High-end)`,
       text: `${percentageLabel(rates[kind].conservativeBps)} / 100% / ${percentageLabel(rates[kind].highEndBps)}` })),
-  ], [expected.overlap.error || "Percentages apply to net historical estimates after overlap review, before salary allocation. Expected stays at 100%.",
+  ], [expected.overlap.error || "Percentages apply to net historical estimates after overlap review, before campaign funding allocation. Expected stays at 100%.",
     "Gift tax starts at 10% of eligible receipts. Credits keep their sign. See Excel for detailed adjustments."]);
   const manual = (config.fixedContributions || []).filter(item => !item.archived);
-  add(EXISTING_CASH_LABEL, manual.map(item => ({ label: item.label, cents: item.cents,
-    note: RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)] })),
-  [manual.length ? "Manual entries marked Expected still count in the headline. Their status does not mean cash was received." : "No active manual contributions."]);
+  for (const [key, label] of Object.entries(MANUAL_FUNDING_SOURCES)) {
+    const entries = manual.filter(item => contributionFundingSource(item) === key);
+    if (!entries.length) continue;
+    add(label, entries.map(item => ({ label: item.label, cents: item.cents,
+      note: RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)] })),
+    [key === "prior_year" ? "Unused prior-year funds approved by Finance, not new gifts this year."
+      : "Other revenue for this year entered manually, such as endowment and LINE funding; not new cash gifts from NXT.",
+      "Entries count once regardless of receipt status. Expected does not mean received."]);
+  }
   const savings = goal.savings.available ? data.savings?.entries.filter(item => !item.archived) || [] : [];
   add("Operating and salary savings", savings.map(item => ({ label: item.label, cents: item.cents,
     note: `${SAVINGS_CATEGORIES[item.category]} / ${SAVINGS_STATUSES[item.status]}` })),
@@ -112,7 +118,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   add("Budget-relieving cash by fund", (cashData?.snapshot?.groups || []).map(group => ({
     label: cashData.source?.fundNames?.[group.key] || BUDGET_CASH_GROUPS.find(item => item.key === group.key)?.label || group.label || "Other scholarships",
     cents: group.receivedCents,
-  })), [cashData?.snapshot ? "Gross source cash, before the Impact Fund salary allocation shown above." : "No saved cash breakdown is available."]);
+  })), [cashData?.snapshot ? "Gross source cash, before the Impact Fund campaign funding allocation shown above." : "No saved cash breakdown is available."]);
 
   const sourceRows = [
     ["Gift re-investment / query 31074", data.snapshot?.refreshedAt],

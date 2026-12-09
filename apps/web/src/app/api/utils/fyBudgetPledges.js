@@ -160,7 +160,7 @@ export async function savePledgeAllocation({ operation, input, revision, user, d
     if (row.adjustment?.needsReview || !Number.isSafeInteger(row.countableCents) || row.countableCents <= 0)
       throw revenueError("Review the eligible amount first. Only a positive eligible unpaid balance can be split.", 409);
     const salaryCents = adjustmentAmount(input.salaryAmount);
-    if (salaryCents > row.countableCents) throw revenueError("The salary portion cannot exceed the eligible unpaid amount.");
+    if (salaryCents > row.countableCents) throw revenueError("The campaign funding portion cannot exceed the eligible unpaid amount.");
     after = { salaryCents, eligibleCents: row.countableCents, adjustmentApprovedCents: row.adjustment?.approvedCents ?? null,
       dueDate: row.dueDate, fundName: row.fundName, scheduledCents: row.scheduledCents,
       reason, updatedAt: now.toISOString(), updatedBy: String(user.name || `User ${user.id}`).slice(0, 200) };

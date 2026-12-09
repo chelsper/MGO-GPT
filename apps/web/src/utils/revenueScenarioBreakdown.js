@@ -7,7 +7,7 @@ const sum = values => values.every(Number.isSafeInteger) && Number.isSafeInteger
 
 export function revenueScenarioBreakdown(config, goal, expected) {
   const groups = [{ key: "unrestricted", label: "Unrestricted revenue", targetCents: config.cents, scenarios: {} }];
-  if (goal.salary) groups.push({ key: "salary", label: "Salary funding", targetCents: goal.salary.targetCents, scenarios: {} });
+  if (goal.salary) groups.push({ key: "salary", label: "Campaign funding", targetCents: goal.salary.targetCents, scenarios: {} });
   for (const key of REVENUE_SCENARIOS) {
     const forecast = expected.scenarios?.[key] || expected;
     const counted = expected.countedScenarios?.[key] ?? (key === "expected" ? goal.totalCents : null);

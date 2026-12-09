@@ -48,7 +48,7 @@ it.each(["allocate", "reset-allocation", "adjust", "reset-adjustment"])("matches
   expect(preview.proposed).toEqual(previewGoalTotals({...s,pledgeData:publicBudgetPledgeState(saved)}));
   expect(Boolean(preview.warning)).toBe(["adjust","reset-adjustment"].includes(operation));
 });
-it("keeps proportional splits exact after partial payment and permits a zero salary portion", async () => {
+it("keeps proportional splits exact after partial payment and permits a zero campaign funding portion", async () => {
   const s = revenuePreviewFixture(), state=pledgeState(s), row=state.snapshot.rows[0];
   row.outstandingCents = 10000001; state.snapshot.outstandingCents = 20000001;
   state.allocations[`${s.config.startsOn}:${row.key}`] = {...row,salaryCents:6666667,eligibleCents:20000000,adjustmentApprovedCents:null};
