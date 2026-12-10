@@ -313,6 +313,12 @@ try{
     await waitFor(`[...document.querySelectorAll('[aria-labelledby="unrestricted-goal-heading"] dt')].find(el=>el.textContent==='Projected year-end total')?.nextElementSibling.textContent==='$1,230,000.00'`);
     const baseline = await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`);
     const fallback=`document.querySelector('[aria-label="Contingency funding comparison"]')`;
+    const topToggle=`document.querySelector('[aria-label="Contingency planning"] input')`;
+    const revenueCard=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
+    const sourceTable=`document.querySelector('[aria-label="Unrestricted revenue goal projected funding sources"]')`;
+    const statement=`document.querySelector('article[aria-label="Unrestricted revenue goal statement"]')`;
+    const counted = await evaluate(`[...${revenueCard}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent`);
+    const bars = await evaluate(`[...document.querySelectorAll('[role="progressbar"]')].map(el=>el.outerHTML)`);
     await check(`!${fallback}.querySelector('input').checked&&!${fallback}.querySelector('table')`,'Contingency must be off by default');
     await clickNode(revenueNav('manage')); await click('Add contingency funding','document');
     first=`document.querySelector('form[aria-label="Contingency funding entry"]')`;
@@ -330,7 +336,21 @@ try{
     await click('Save contingency funding'); await waitFor(`document.querySelector('#contingency-funding').innerText.includes('Contingency funding saved')`);
     await clickNode(revenueNav('overview')); await clickNode(`${fallback}.querySelector('input')`);
     await check(`${fallback}.innerText.includes('$1,231,000.00')`,'Fallback total failed to add exactly once');
-    assert.equal(await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`),baseline,'Contingency changed main goal totals');
+    await check(`${topToggle}.checked`,'Contingency controls are not synchronized');
+    await check(`[...${revenueCard}.querySelectorAll('dt')].find(el=>el.textContent==='Year-end total with contingency').nextElementSibling.textContent==='$1,231,000.00'`,'Prominent goal total did not update');
+    await check(`${sourceTable}.querySelector('tfoot td').textContent==='$1,231,000.00'&&${sourceTable}.innerText.includes('Additional contingency funding')`,'Source breakdown did not include contingency');
+    await check(`${statement}.querySelector('[data-statement-row="total"] td').textContent==='$1,231,000.00'`,'Funding statement did not update');
+    assert.equal(await evaluate(`[...${revenueCard}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent`),counted,'Contingency changed counted or pledged funding');
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role="progressbar"]')].map(el=>el.outerHTML)`),bars,'Contingency changed cash/pledge progress');
+    await clickNode(`${fallback}.querySelector('a[href="#contingency-planning"]')`);
+    await check(`${topToggle}.checkVisibility()&&document.documentElement.scrollWidth<=innerWidth`,'Updated goal view is not usable on mobile');
+    await shot('revenue-contingency-goal-totals-'+width);
+    const toggleRequests = await evaluate(`window.fixture.requests.length`);
+    await clickNode(topToggle);
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Fiscal year goals"]').textContent`),baseline,'Turning contingency off did not restore the main plan');
+    await check(`!${fallback}.querySelector('input').checked`,'Lower contingency control did not turn off');
+    await clickNode(topToggle);
+    assert.equal(await evaluate(`window.fixture.requests.length`),toggleRequests,'A display toggle made a network request');
     await evaluate(`${fallback}.scrollIntoView({block:'start'})`); await shot('revenue-contingency-comparison-'+width);
     await clickNode(`${fallback}.querySelector('a[href="#contingency-funding"]')`);
     await waitFor(`document.activeElement.id==='contingency-funding'`); await check(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`,'Contingency detail link opened the wrong view');
@@ -338,6 +358,7 @@ try{
     await field('input[maxlength="500"]','No longer needed'); await click('Archive contingency funding');
     await waitFor(`document.querySelector('#contingency-funding').innerText.includes('No contingency funding entered yet')`);
     await clickNode(revenueNav('overview')); await check(`${fallback}.innerText.includes('$1,230,000.00')&&!${fallback}.innerText.includes('$1,231,000.00')`,'Archived contingency remained included');
+    await check(`${revenueCard}.innerText.includes('No contingency funding entered for this goal.')&&${sourceTable}.querySelector('tfoot td').textContent==='$1,230,000.00'`,'Goal card retained archived funds or did not explain the unchanged total');
     await check(`window.fixture.requests.filter(r=>r.method==='POST').every(r=>r.url==='/api/reports/fy-revenue-goals/contingency')`,'Contingency caused another write or NXT refresh');
     await finish('revenue-contingency-opt-in-save-archive-and-draft-safety',width);
   }

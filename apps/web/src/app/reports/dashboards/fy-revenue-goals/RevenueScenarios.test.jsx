@@ -1,7 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import RevenueScenarios from "./RevenueScenarios";
+import RevenueScenariosView from "./RevenueScenarios";
 import GoalFundingSources from "./GoalFundingSources";
 import { revenueExportFixture, exportTime } from "../../../../../test/fixtures/revenueExport.mjs";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
@@ -16,6 +16,10 @@ const props = (input = revenueExportFixture()) => {
 };
 const statement = () => screen.getByRole("article", { name: "Unrestricted revenue goal statement" });
 const row = key => statement().querySelector(`[data-statement-row="${key}"] td`);
+function RevenueScenarios(props) {
+  const [withContingency, onContingencyChange] = React.useState(false);
+  return <RevenueScenariosView {...props} withContingency={withContingency} onContingencyChange={onContingencyChange} />;
+}
 it("shows the projected sources directly on the main card, distinguishing other current-year revenue without double counting", () => {
   const input = revenueExportFixture(); input.data.goal.fixedContributions[0].fundingSource = "other_current_year";
   render(<GoalFundingSources {...props(input)} goalKey="unrestricted" />);
@@ -38,16 +42,22 @@ it("keeps unavailable and negative sources visible, while zero categories stay h
   expect(screen.getByText("Total from these sources").nextElementSibling).toHaveTextContent("Awaiting source");
   expect(screen.queryByRole("link", {name:"Other Current-Year Revenue"})).not.toBeInTheDocument();
 });
-it("keeps fallback funding opt-in and separate from all main totals across scenarios", () => {
+it("updates the displayed statement and scenario totals when fallback funding is selected without changing the main plan", () => {
   render(<RevenueScenarios {...props()} contingency={contingencyFixture()} />);
   const fallback = screen.getByRole("region", { name: "Contingency funding comparison" });
   expect(screen.getByLabelText("With contingency funding")).not.toBeChecked();
   expect(within(fallback).queryByRole("table")).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText("With contingency funding"));
-  expect(within(fallback).getByText("$1,231,000.00")).toBeVisible(); expect(row("total")).toHaveTextContent("$1,230,000.00");
+  expect(within(fallback).getByText("$1,231,000.00")).toBeVisible(); expect(row("total")).toHaveTextContent("$1,231,000.00");
+  expect(row("contingency")).toHaveTextContent("$1,000.00"); expect(row("covered")).toHaveTextContent("$910,000.00");
+  expect(within(statement()).getByText("Year-end total").nextElementSibling).toHaveTextContent("$1,100,500.00");
   fireEvent.change(screen.getByLabelText("Statement scenario"), { target: { value: "conservative" } });
-  expect(within(fallback).getByText("$1,100,500.00")).toBeVisible(); expect(row("total")).toHaveTextContent("$1,100,000.00");
+  expect(within(fallback).getByText("$1,100,500.00")).toBeVisible(); expect(row("total")).toHaveTextContent("$1,100,500.00");
+  expect(row("without-contingency")).toHaveTextContent("$1,100,000.00");
+  fireEvent.change(screen.getByLabelText("Statement scenario"), { target: { value: "highEnd" } });
+  expect(row("total")).toHaveTextContent("$1,281,500.00");
   fireEvent.click(screen.getByLabelText("With contingency funding")); expect(within(fallback).queryByRole("table")).not.toBeInTheDocument();
+  expect(row("total")).toHaveTextContent("$1,280,000.00"); expect(row("contingency")).toBeNull();
 });
 it("defaults to Expected, labels funding categories and shows a reconciled statement", () => {
   render(<RevenueScenarios {...props()} />);
