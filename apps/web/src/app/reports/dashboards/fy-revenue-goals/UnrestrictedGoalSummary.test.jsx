@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import UnrestrictedGoalSummary from "./UnrestrictedGoalSummary";
 import { UNRESTRICTED_GOAL_CONFIG as config } from "@/app/api/utils/fyUnrestrictedGoal";
+import { revenueExportFixture, exportTime } from "../../../../../test/fixtures/revenueExport.mjs";
+import { contingencyEntry, contingencyFixture } from "../../../../../test/fixtures/contingency.mjs";
+import { samePeriodEstimates } from "@/utils/fySamePeriod";
 const now = new Date("2026-10-19T15:00:00Z");
 const noPledges = { period: config, outstandingCents: 0, countableCents: 0, fundTotals: [] };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -115,4 +118,59 @@ it("shows three alternative year-end forecasts without changing counted cash", (
   expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,355,000.00");
   rerender(<UnrestrictedGoalSummary config={config} {...snapshots} now={now} pledgeSnapshot={pledges} opportunityForecast={null} />);
   expect([...totals.querySelectorAll("td")].map(cell => cell.textContent)).toEqual(["Awaiting source", "Awaiting source", "Awaiting source"]);
+});
+
+const contingencyProps = () => {
+  const input = revenueExportFixture();
+  return { config: input.data.goal, savings: input.data.savings, reinvestmentSnapshot: input.data.snapshot,
+    cashSnapshot: input.cashData.snapshot, cashFundNames: input.cashData.source.fundNames, pledgeSnapshot: input.pledgeData.snapshot,
+    opportunityForecast: input.opportunityForecast, comparison: samePeriodEstimates(input.samePeriodData, exportTime, input.data.goal.salaryGoal.fundName), now: exportTime };
+};
+const goalCard = name => within(screen.getByRole("region", { name }));
+const metric = (card, label) => card.getByText(label).nextElementSibling.textContent;
+it("updates both prominent year-end totals and sources from either toggle, and restores them without any writes", () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const props = { ...contingencyProps(), contingency: contingencyFixture([contingencyEntry,
+    { ...contingencyEntry, key: "campaign", goal: "salary", cents: 200000, conservativeCents: 0, highEndCents: 300000 }]) }, before = structuredClone(props);
+  render(<UnrestrictedGoalSummary {...props} />);
+  const revenue = goalCard("Unrestricted revenue goal"), salary = goalCard("Campaign funding obligation");
+  const counted = metric(revenue, "Counted + pledged"), salaryCounted = metric(salary, "Counted + pledged");
+  const bars = screen.getAllByRole("progressbar").map(bar => bar.outerHTML);
+  const toggles = screen.getAllByLabelText("With contingency funding");
+  expect(toggles).toHaveLength(2); expect(toggles[0]).not.toBeChecked();
+  expect(metric(revenue, "Projected year-end total")).toBe("$1,230,000.00");
+  fireEvent.click(toggles[1]);
+  expect(toggles[0]).toBeChecked();
+  expect(metric(revenue, "Year-end total with contingency")).toBe("$1,231,000.00");
+  expect(metric(salary, "Year-end total with contingency")).toBe("$852,000.00");
+  expect(revenue.getByText("Without contingency: $1,230,000.00")).toBeVisible();
+  expect(salary.getByText("$2,000.00 above goal with contingency")).toBeVisible();
+  expect(revenue.getByRole("link", { name: "Additional contingency funding" }).closest("tr")).toHaveTextContent("$1,000.00");
+  expect(metric(revenue, "Total from these sources")).toBe("$1,231,000.00");
+  expect(metric(salary, "Total from these sources")).toBe("$852,000.00");
+  expect(metric(revenue, "Counted + pledged")).toBe(counted); expect(metric(salary, "Counted + pledged")).toBe(salaryCounted);
+  expect(screen.getAllByRole("progressbar").map(bar => bar.outerHTML)).toEqual(bars);
+  fireEvent.click(toggles[0]); expect(toggles[1]).not.toBeChecked();
+  expect(metric(revenue, "Projected year-end total")).toBe("$1,230,000.00");
+  expect(metric(salary, "Projected year-end total")).toBe("$850,000.00");
+  expect(fetch).not.toHaveBeenCalled(); expect(props).toEqual(before);
+});
+it("keeps the selected view current after saved entries change, explains zero entries, and holds unavailable totals", () => {
+  const props = contingencyProps();
+  const { rerender } = render(<UnrestrictedGoalSummary {...props} contingency={contingencyFixture()} />);
+  fireEvent.click(screen.getAllByLabelText("With contingency funding")[0]);
+  const revenue = goalCard("Unrestricted revenue goal"), salary = goalCard("Campaign funding obligation");
+  expect(salary.getByText("No contingency funding entered for this goal.")).toBeVisible();
+  rerender(<UnrestrictedGoalSummary {...props} contingency={contingencyFixture([{ ...contingencyEntry, cents: 200000, highEndCents: 300000 }])} />);
+  expect(metric(revenue, "Year-end total with contingency")).toBe("$1,232,000.00");
+  rerender(<UnrestrictedGoalSummary {...props} contingency={contingencyFixture([])} />);
+  expect(metric(revenue, "Year-end total with contingency")).toBe("$1,230,000.00");
+  expect(revenue.getByText("No contingency funding entered for this goal.")).toBeVisible();
+  expect(revenue.queryByRole("link", {name:"Additional contingency funding"})).not.toBeInTheDocument();
+  rerender(<UnrestrictedGoalSummary {...props} contingency={null} />);
+  expect(metric(revenue, "Year-end total with contingency")).toBe("Awaiting projection");
+  expect(metric(revenue, "Total from these sources")).toBe("Awaiting source");
+  expect(revenue.getByText(/Contingency funding is unavailable/)).toBeVisible();
+  fireEvent.click(screen.getAllByLabelText("With contingency funding")[0]);
+  expect(metric(revenue, "Projected year-end total")).toBe("$1,230,000.00");
 });

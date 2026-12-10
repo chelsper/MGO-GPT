@@ -1,12 +1,14 @@
 import { REVENUE_SCENARIOS, revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
 import { goalPledgedCoverage, salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
 import { manualFundingSourceTotals } from "./manualRevenueContributions";
+import { contingencyFundingComparison } from "./contingencyFunding";
 
 export const FUNDING_SECTIONS = [
   { key: "counted", label: "1. Counted", note: "Funding and realized savings already included toward this goal." },
   { key: "pledged", label: "2. Pledged", note: "Unpaid installments due this fiscal year, allocated to this goal. Not received cash." },
   { key: "projected", label: "3. Projected", note: "Future giving estimates and expected savings. Not received cash or additional pledges." },
 ];
+export const CONTINGENCY_SECTION = { key: "contingency", label: "4. Contingency (optional)", note: "Fallback funding only, not received cash or pledged funding." };
 const safe = value => Number.isSafeInteger(value) ? value : null;
 const sum = values => values.every(Number.isSafeInteger)
   ? safe(Number(values.reduce((total, value) => total + BigInt(value), 0n))) : null;
@@ -70,5 +72,27 @@ export function revenueFundingStatement(config, goal, expected) {
     }
     return { key: group.key, label: group.key === "salary" ? "Campaign funding obligation" : "Unrestricted revenue goal",
       rows: [...rows.values()], targetCents: group.targetCents };
+  });
+}
+
+// Change only the displayed outlook. Counted, pledged, allocations and saved plans stay intact.
+export function contingencyFundingStatement(groups, ledger, startsOn) {
+  const comparisons = contingencyFundingComparison(groups.map(group => ({ ...group,
+    scenarios: Object.fromEntries(REVENUE_SCENARIOS.map(key => [key, { total: group.rows.find(row => row.key === "total").values[key] }])),
+  })), ledger, startsOn);
+  return groups.map((group, index) => {
+    const comparison = comparisons[index], total = group.rows.find(row => row.key === "total");
+    const values = field => Object.fromEntries(REVENUE_SCENARIOS.map(key => [key, comparison.scenarios[key][field]]));
+    const outlook = {
+      total: { label: "Year-end total with contingency", values: values("combinedCents"), components: ["without-contingency", "contingency"], note: "The main plan plus fallback funding for this goal only." },
+      remaining: { label: "Remaining with contingency", values: values("remainingCents") },
+      above: { label: "Above goal with contingency", values: values("aboveCents") },
+    };
+    return { ...group, rows: [
+      ...group.rows.filter(row => row.section !== "outlook"),
+      { ...total, key: "without-contingency", label: "Year-end total without contingency", kind: "reference", section: "contingency" },
+      { key: "contingency", label: "Additional contingency funding", kind: "line", section: "contingency", values: values("contingencyCents"), href: "#contingency-funding", note: "Available only if needed and approved. Not counted elsewhere." },
+      ...group.rows.filter(row => row.section === "outlook").map(row => ({ ...row, ...outlook[row.key] })),
+    ] };
   });
 }

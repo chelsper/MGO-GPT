@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { revenueFundingStatement } from "./revenueFundingStatement";
+import { contingencyFundingStatement, revenueFundingStatement } from "./revenueFundingStatement";
+import { contingencyEntry, contingencyFixture } from "../../test/fixtures/contingency.mjs";
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "./fySamePeriodGoal";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS } from "./revenueScenarioBreakdown";
@@ -92,4 +93,36 @@ it("holds wrong-year and inconsistent totals instead of inventing a reconciled f
   goal.budgetCashCents += 1;
   const [group] = revenueFundingStatement(config, goal, expected);
   expect(value(group, "counted-subtotal")).toBeNull(); expect(value(group, "total")).toBeNull();
+});
+it("adds contingency once to each goal and scenario, preserves the main plan, and reconciles sources and gaps", () => {
+  const { config, goal, expected } = statementFixture();
+  const groups = revenueFundingStatement(config, goal, expected), before = structuredClone(groups);
+  const ledger = contingencyFixture([contingencyEntry, { ...contingencyEntry, key: "campaign", goal: "salary", cents: 200000, conservativeCents: 0, highEndCents: 300000 }]);
+  const view = contingencyFundingStatement(groups, ledger, config.startsOn);
+  for (const [index, group] of view.entries()) for (const scenario of REVENUE_SCENARIOS) {
+    expect(value(group, "total", scenario)).toBe(value(groups[index], "total", scenario) + ledger.totals[group.key][scenario]);
+    for (const row of group.rows.filter(row => row.components))
+      expect(row.components.reduce((sum, key) => sum + value(group, key, scenario), 0)).toBe(row.values[scenario]);
+    expect(group.rows.filter(row => row.kind === "line").reduce((sum, row) => sum + row.values[scenario], 0)).toBe(value(group, "total", scenario));
+    expect(value(group, "remaining", scenario) - value(group, "above", scenario)).toBe(group.targetCents - value(group, "total", scenario));
+    expect(value(group, "covered", scenario)).toBe(value(groups[index], "covered", scenario));
+  }
+  expect(groups).toEqual(before);
+});
+it.each([null, { activeFiscalYear: false }, { period: { startsOn: "2025-07-01" }, activeFiscalYear: true, entries: [] }])("does not show unavailable contingency as zero: %j", ledger => {
+  const { config, goal, expected } = statementFixture();
+  const groups = revenueFundingStatement(config, goal, expected);
+  for (const group of contingencyFundingStatement(groups, ledger, config.startsOn)) {
+    expect(value(group, "total")).toBeNull(); expect(value(group, "contingency")).toBeNull();
+    expect(value(group, "without-contingency")).not.toBeNull(); expect(value(group, "remaining")).toBeNull();
+  }
+});
+it("excludes archived entries and keeps a known zero distinct from an unavailable main total", () => {
+  const { config, goal, expected } = statementFixture();
+  const groups = revenueFundingStatement(config, goal, expected);
+  const empty = contingencyFundingStatement(groups, contingencyFixture([{ ...contingencyEntry, archived: true }]), config.startsOn);
+  expect(value(empty[0], "total")).toBe(value(groups[0], "total")); expect(value(empty[0], "contingency")).toBe(0);
+  groups[0].rows.find(row => row.key === "total").values.expected = null;
+  const unavailable = contingencyFundingStatement(groups, contingencyFixture(), config.startsOn);
+  expect(value(unavailable[0], "total")).toBeNull(); expect(value(unavailable[0], "contingency")).toBe(100000);
 });

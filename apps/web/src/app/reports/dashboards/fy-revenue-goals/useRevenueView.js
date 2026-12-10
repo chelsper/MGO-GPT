@@ -3,6 +3,7 @@ import { revenueReviewKind } from "@/utils/revenueAttention";
 
 const sections = {
   "revenue-overview": "overview", "unrestricted-goal-heading": "overview", "salary-goal-heading": "overview",
+  "contingency-planning": "overview",
   "revenue-funding": "funding", "budget-cash-heading": "funding", "reinvestment-totals": "funding",
   "revenue-source": "funding", "budget-cash-source": "funding", "budget-pledge-source": "funding",
   "budget-pledge-heading": "funding", "opportunity-installments-heading": "funding",

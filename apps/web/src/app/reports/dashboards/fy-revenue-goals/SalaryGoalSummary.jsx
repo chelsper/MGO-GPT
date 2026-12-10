@@ -3,10 +3,13 @@ import { SalaryProjectionReview } from "./ProjectionReview";
 import { salaryGoalDisplay, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 import styles from "./revenue.module.css";
 import GoalFundingSources from "./GoalFundingSources";
+import GoalProjectionMetric from "./GoalProjectionMetric";
+import { revenueFundingStatement } from "@/utils/revenueFundingStatement";
 
-export default function SalaryGoalSummary({ config, goal, expected, comparison }) {
+export default function SalaryGoalSummary({ config, goal, expected, comparison, statement, withContingency = false }) {
   const salary = goal.salary;
   if (!salary) return null;
+  const fundingStatement = statement || revenueFundingStatement(config, goal, expected).find(group => group.key === "salary");
   const { counted, ready, projected } = salaryGoalDisplay(goal, expected);
   const coverage = revenuePledgedCoverage(config, goal, expected).salary;
   const savings = expected.salarySavingsExpectedCents;
@@ -26,9 +29,9 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
     <dl className={styles.goalMetrics}>
       <div><dt>Counted + pledged</dt><dd className={styles.goalTotal}>{coverage ? revenueMoney(coverage.totalCents) : <span className={styles.goalPending}>Awaiting pledge allocation</span>}</dd></div>
       <div><dt>Remaining after pledges</dt><dd>{coverage ? revenueMoney(coverage.remainingCents) : <span className={styles.goalPending}>Awaiting allocation</span>}</dd></div>
-      <div><dt>Projected year-end total</dt><dd>{projected !== null ? revenueMoney(projected) : <span className={styles.goalPending}>Awaiting projection</span>}</dd></div>
+      <GoalProjectionMetric statement={fundingStatement} withContingency={withContingency} />
     </dl>
-    <GoalFundingSources config={config} goal={goal} expected={expected} goalKey="salary" />
+    <GoalFundingSources config={config} goal={goal} expected={expected} goalKey="salary" statement={fundingStatement} withContingency={withContingency} />
     <section className={`${styles.projectionGroup} ${styles.obligationCoverage}`} aria-label="Campaign funding obligation coverage">
       <h3>Funding the campaign funding obligation</h3>
       <p className={styles.help}>Any uncovered campaign funding obligation must come from the operating budget, outside this report.</p>
@@ -57,6 +60,7 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison }
     {coverage?.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(coverage.aboveGoalCents)} above the campaign funding goal including pledges.</p>}
     <p className={styles.help}>Pledged amounts are unpaid installments allocated to campaign funding. The projection includes them once, then adds expected salary savings and FY26-based estimates. Only excess Impact Fund cash supports the unrestricted goal.</p>
     <details className={styles.goalDetails}><summary>View campaign funding breakdown</summary>
+    {withContingency && <p className={styles.help}>The breakdown below shows the main plan without contingency. Optional contingency is added in the source table above.</p>}
     <SalaryProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} ready={ready} counted={counted} projected={projected} />
     <h3>Impact Fund cash allocation</h3>
     {ready && <p>{revenueMoney(salary.remainingCents)} of additional cash or realized salary savings is needed before more Impact Fund cash supports unrestricted revenue. Pledges do not release cash before payment.</p>}
