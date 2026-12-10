@@ -8,11 +8,13 @@ import { samePeriodEstimates } from '@/utils/fySamePeriod';
 import { editForecastOverlap } from '@/utils/revenueForecastOverlaps';
 import { comparisonPercentages, parseComparisonPercentages } from '@/utils/comparisonPercentages';
 import { contingencyDraftValues, contingencyFundingTotals } from '@/utils/contingencyFunding';
+import { createPledgePlan, plannedInstallment, pledgePlanningTotals, restorePledgeSettings, PLEDGE_SCENARIOS } from '@/utils/pledgePlanning';
 
 export function revenueFixture() {
   const comparisonMode = new URLSearchParams(window.location.search).has('samePeriod');
   const attentionMode = new URLSearchParams(window.location.search).has('attention');
   const allocationMode = new URLSearchParams(window.location.search).has('pledgeAllocation');
+  const pledgePlanMode = new URLSearchParams(window.location.search).has('pledgePlan');
   const overlapMode = new URLSearchParams(window.location.search).has('overlap');
   const percentageMode = new URLSearchParams(window.location.search).has('percentages');
   const contingencyMode = new URLSearchParams(window.location.search).has('contingency');
@@ -57,12 +59,17 @@ export function revenueFixture() {
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
   responses[`${base}/budget-pledges`].snapshot.monthlyTotals = [{month:`${year}-01`,countableCents:30000000}];
-  if (allocationMode) {
+  if (allocationMode || pledgePlanMode) {
     savingsEntries.push({key:'expected-operating',label:'Fictional planned savings',cents:3000000,category:'operating',status:'expected',reason:'Planned reduction'});
     const list = responses[`${base}/budget-pledges`];
     list.rows = [{key:'1:11',giftId:'1',name:'Fictional Split Donor',fundName:'Future. Made. Impact Fund',dueDate:`${year}-01-01`,
       outstandingCents:20000000,countableCents:20000000,scheduledCents:20000000}];
     list.matchedCount = 1;
+    if (pledgePlanMode) {
+      list.rows.push({key:'2:22',giftId:'2',name:'Fictional Scholarship Donor',fundName:'Other Scholarship',dueDate:`${year}-01-01`,
+        outstandingCents:10000000,countableCents:10000000,scheduledCents:10000000});
+      list.matchedCount = 2;
+    }
   }
   if (new URLSearchParams(window.location.search).has('insights')) {
     entries[1].expectedDate = '2027-01-15'; savingsEntries[1].date = '2027-02-01';
@@ -154,6 +161,16 @@ export function revenueFixture() {
       goal.overlaps.entries = command.input.key ? entries.map(row=>row.key===after.key?after:row) : [...entries,after];
       goal.manual.revision += '-next';
       return Response.json({goal});
+    }
+    if (pledgePlanMode && url === `${base}/budget-pledges` && options.method === 'POST') {
+      const command = JSON.parse(options.body), list = responses[url], row = list.rows[0];
+      if (!list.canManage || !['plan','reset-plan'].includes(command.operation) || command.revision !== list.revision ||
+        command.input?.key !== row.key || !command.input.reason) throw new Error('Unexpected fictional pledge plan command');
+      list.rows[0] = command.operation === 'plan' ? plannedInstallment(row, {...createPledgePlan(row, command.input.scenarios),
+        reason:command.input.reason,updatedAt:refreshedAt,updatedBy:'Fictional Admin'}) : restorePledgeSettings(row);
+      const scenarios = Object.fromEntries(PLEDGE_SCENARIOS.map(key => [key,pledgePlanningTotals(list.rows,key)]));
+      Object.assign(list.snapshot,scenarios.expected,{scenarios});
+      list.revision += '-next'; return Response.json(list);
     }
     if (allocationMode && url === `${base}/budget-pledges` && options.method === 'POST') {
       const command = JSON.parse(options.body), list = responses[url], row = list.rows[0];

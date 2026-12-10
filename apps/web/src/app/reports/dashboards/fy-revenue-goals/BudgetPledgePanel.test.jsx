@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import BudgetPledgePanel from "./BudgetPledgePanel";
 import { suggestPledgeColumns } from "@/utils/fyBudgetPledges";
+import { createPledgePlan, plannedInstallment } from "@/utils/pledgePlanning";
 const API = "/api/reports/fy-revenue-goals/budget-pledges";
 const fields = ["System Record ID", "Name", "Installment Amount Due", "Installment Date Due", "Fund Description"];
 const source = { queryId: "31076", queryName: "FY27 Budget Relieving Payments Due - JUMGOGPT", columns: suggestPledgeColumns(fields), confirmed: true };
@@ -13,8 +14,57 @@ const saved = { revision: "one", source, snapshot, canManage: true, job: null, r
 const empty = { revision: null, source: null, snapshot: null, canManage: true, job: null, rows: [], page: 1, pages: 1, matchedCount: 0 };
 const job = { status: "running", completed: 0, total: 4, source, error: null, resumeAfter: null };
 const json = (data, status = 200) => ({ ok: status === 200, status, json: async () => data });
+const scenarioInputs = { conservative: { amount: "100", salaryAmount: "25" }, expected: { amount: "200", salaryAmount: "100" }, highEnd: { amount: "400", salaryAmount: "50" } };
+const fillPlan = () => {
+  for (const [label, key] of [["Conservative", "conservative"], ["Expected", "expected"], ["High-end", "highEnd"]]) {
+    fireEvent.change(screen.getByLabelText(`${label} amount counted`), { target: { value: scenarioInputs[key].amount } });
+    fireEvent.change(screen.getByLabelText(`${label} campaign support`), { target: { value: scenarioInputs[key].salaryAmount } });
+  }
+  fireEvent.change(screen.getByLabelText("Reason for this plan"), { target: { value: "Reviewed eligible portions" } });
+};
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-10-19T15:00:00Z")); vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(saved))); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+it("saves all scenario amounts in one request, displays splits and does not call NXT", async () => {
+  const onDataChange = vi.fn(), editing = vi.fn(); render(<BudgetPledgePanel onDataChange={onDataChange} onEntryEditingChange={editing} />);
+  await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
+  fireEvent.click(screen.getByRole("button", { name: "Plan pledge payment: Fictional Donor" }));
+  expect(screen.getByRole("button", { name: "Save pledge plan" })).toBeDisabled();
+  expect(screen.getByLabelText("Expected campaign support")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Refresh pledge installments" })).toBeDisabled();
+  expect(editing).toHaveBeenLastCalledWith(true);
+  fillPlan(); expect(screen.getByLabelText("Conservative overall revenue")).toHaveTextContent("$75.00");
+  expect(screen.getByLabelText("Expected overall revenue")).toHaveTextContent("$100.00");
+  expect(screen.getByLabelText("High-end overall revenue")).toHaveTextContent("$350.00");
+  const planned = plannedInstallment(rows[0], { ...createPledgePlan(rows[0], scenarioInputs), reason: "Reviewed eligible portions", updatedAt: snapshot.refreshedAt, updatedBy: "Fictional Admin" });
+  const response = { ...saved, revision: "two", rows: [planned, rows[1]], snapshot: { ...snapshot, countableCents: 25000, planCount: 1 } };
+  fetch.mockResolvedValueOnce(json(response)); fireEvent.click(screen.getByRole("button", { name: "Save pledge plan" }));
+  await screen.findByText(/Both goals now use your pledge amounts/);
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ operation: "plan", revision: "one", input: { key: "1:11", scenarios: scenarioInputs, reason: "Reviewed eligible portions" } });
+  expect(screen.queryByRole("form", { name: "Pledge payment plan" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Adjust Fictional Donor" })).not.toBeInTheDocument();
+  expect(onDataChange).toHaveBeenLastCalledWith(response); expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("blocks excessive or inverted plans, keeps failed drafts, and cancels without writing", async () => {
+  render(<BudgetPledgePanel />); await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
+  fireEvent.click(screen.getByRole("button", { name: "Plan pledge payment: Fictional Donor" })); fillPlan();
+  fireEvent.change(screen.getByLabelText("High-end amount counted"), { target: { value: "401" } });
+  expect(screen.getByRole("button", { name: "Save pledge plan" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("High-end amount counted"), { target: { value: "199" } });
+  expect(screen.getByRole("button", { name: "Save pledge plan" })).toBeDisabled();
+  fillPlan(); fetch.mockResolvedValueOnce(json({ error: "Saved amounts changed. Reload saved installments." }, 409));
+  fireEvent.click(screen.getByRole("button", { name: "Save pledge plan" })); await screen.findByRole("alert");
+  expect(screen.getByLabelText("Expected amount counted")).toHaveValue("200");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel plan" })); expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("blocks stale plans after a new saved revision arrives and hides controls from viewers", async () => {
+  const { rerender } = render(<BudgetPledgePanel />); await screen.findByText("$450.00"); fireEvent.click(screen.getByText("View names, amounts, funds, and due dates"));
+  fireEvent.click(screen.getByRole("button", { name: "Plan pledge payment: Fictional Donor" })); fillPlan();
+  rerender(<BudgetPledgePanel refreshResult={{ ...saved, revision: "changed" }} />);
+  expect(screen.getByRole("button", { name: "Save pledge plan" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel plan" }));
+  rerender(<BudgetPledgePanel refreshResult={{ ...saved, canManage: false }} />);
+  expect(screen.queryByRole("button", { name: /Plan pledge payment:/ })).not.toBeInTheDocument(); expect(fetch).toHaveBeenCalledTimes(1);
+});
 it("loads saved totals and the donor list without automatically calling NXT", async () => {
   const onDataChange = vi.fn(); render(<BudgetPledgePanel onDataChange={onDataChange} />);
   await screen.findByText("$450.00");

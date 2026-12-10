@@ -10,6 +10,7 @@ import { normalizeInstallments, normalizePledge } from "@/utils/pledgePayments";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { adjustmentAmount, adjustmentAudit, adjustmentReason } from "./fyRevenueAdjustments";
 import { allocatedInstallment, countableInstallment } from "@/utils/pledgeGoalAllocation";
+import { createPledgePlan, plannedInstallment, pledgePlanningTotals, PLEDGE_SCENARIOS } from "@/utils/pledgePlanning";
 export { countableInstallment } from "@/utils/pledgeGoalAllocation";
 
 export const BUDGET_PLEDGE_CACHE_KEY = "report:fy-revenue-goals:budget-pledges:v1";
@@ -143,6 +144,29 @@ export async function continueBudgetPledgeRefresh({ revision, user, transport, d
 }
 
 const adjustmentKey = (period, row) => `${period.startsOn}:${row.key}`;
+export async function savePledgePlan({ operation, input, revision, user, db = sql, now = new Date() }) {
+  const previous = await readBudgetPledgeState(db), period = getStandingsPeriods(now).fiscalYear;
+  if (revision !== previous.revision) throw revenueError("Pledge amounts changed. Reload saved installments before planning this payment.", 409);
+  if (previous.job) throw revenueError("Finish the saved balance refresh before planning an installment.", 409);
+  if (!previous.snapshot || previous.snapshot.period.startsOn !== period.startsOn || previous.snapshot.period.endsOn !== period.endsOn)
+    throw revenueError("Refresh installments for the current fiscal year first.", 409);
+  if (!["plan", "reset-plan"].includes(operation) || !input || Array.isArray(input) ||
+    Object.keys(input).some(key => !["key", "scenarios", "reason"].includes(key)) || (operation === "reset-plan" && input.scenarios !== undefined))
+    throw revenueError("Choose a pledge payment and its planning amounts.");
+  const row = previous.snapshot.rows.find(item => item.key === input.key);
+  if (!row) throw revenueError("This unpaid installment was not found. Reload the saved list.", 409);
+  const reason = adjustmentReason(input.reason), key = adjustmentKey(period, row), plans = { ...previous.plans }, before = plans[key] || null;
+  let after = null;
+  if (operation === "plan") {
+    after = { ...createPledgePlan(row, input.scenarios), reason, updatedAt: now.toISOString(), updatedBy: String(user.name || `User ${user.id}`).slice(0, 200) };
+    plans[key] = after;
+  } else {
+    if (!before) throw revenueError("This installment already uses its previous settings.", 409);
+    delete plans[key];
+  }
+  const history = adjustmentAudit(previous.adjustmentHistory, { operation, before: { key, value: before }, after: { key, value: after }, reason, user, now });
+  return save(previous, { plans, adjustmentHistory: history }, user, db);
+}
 export async function savePledgeAllocation({ operation, input, revision, user, db = sql, now = new Date() }) {
   const previous = await readBudgetPledgeState(db), period = getStandingsPeriods(now).fiscalYear;
   if (revision !== previous.revision) throw revenueError("Pledge data changed. Reload saved installments before splitting this amount.", 409);
@@ -154,6 +178,7 @@ export async function savePledgeAllocation({ operation, input, revision, user, d
   const saved = previous.snapshot.rows.find(row => row.key === input.key);
   if (!saved) throw revenueError("This unpaid installment was not found. Reload the saved list.", 409);
   const key = adjustmentKey(period, saved), row = countableInstallment(saved, previous.adjustments?.[key]);
+  if (previous.plans?.[key]) throw revenueError("Use Plan pledge payment to update this installment's scenario amounts and splits.", 409);
   const reason = adjustmentReason(input.reason), allocations = { ...previous.allocations }, before = allocations[key] || null;
   let after = null;
   if (operation === "allocate") {
@@ -181,6 +206,7 @@ export async function savePledgeAdjustment({ operation, input, revision, user, d
   const row = previous.snapshot.rows.find(item => item.key === input.key);
   if (!row) throw revenueError("This unpaid installment was not found. Reload the saved list.", 409);
   const reason = adjustmentReason(input.reason), key = adjustmentKey(period, row), adjustments = { ...previous.adjustments };
+  if (previous.plans?.[key]) throw revenueError("Use Plan pledge payment to update this installment's scenario amounts and splits.", 409);
   const before = adjustments[key] || null;
   let after = null;
   if (operation === "adjust") {
@@ -199,29 +225,20 @@ export async function savePledgeAdjustment({ operation, input, revision, user, d
 
 export function publicBudgetPledgeState(state, { page = 1, search = "", exportAll = false } = {}) {
   const { rows: savedRows = [], ...snapshot } = state.snapshot || {};
-  const rows = savedRows.map(row => allocatedInstallment(countableInstallment(row, state.adjustments?.[adjustmentKey(snapshot.period, row)]), state.allocations?.[adjustmentKey(snapshot.period, row)]));
+  const rows = savedRows.map(row => {
+    const key = adjustmentKey(snapshot.period, row);
+    return plannedInstallment(allocatedInstallment(countableInstallment(row, state.adjustments?.[key]), state.allocations?.[key]), state.plans?.[key]);
+  });
   if (state.snapshot) {
-    snapshot.countableCents = safeCents(rows.reduce((sum, row) => sum + BigInt(row.countableCents), 0n));
     // Aggregate before search/pagination so goal allocation always uses every installment.
-    const funds = new Map();
-    for (const row of rows) {
-      const key = normalizeBudgetFundName(row.fundName);
-      const fund = funds.get(key) || { fundName: row.fundName, cents: 0n, salary: 0n, revenue: 0n };
-      fund.cents += BigInt(row.countableCents);
-      fund.salary += BigInt(row.salaryAllocationCents || 0); fund.revenue += BigInt(row.revenueAllocationCents || 0); funds.set(key, fund);
-    }
-    snapshot.fundTotals = [...funds.values()].map(({ fundName, cents, salary, revenue }) => ({ fundName, countableCents: safeCents(cents),
-      manualSalaryCents: safeCents(salary), manualRevenueCents: safeCents(revenue), automaticCents: safeCents(cents - salary - revenue) }));
-    const months = new Map();
-    for (const row of rows) {
-      const month = row.dueDate.slice(0, 7);
-      months.set(month, (months.get(month) || 0n) + BigInt(row.countableCents));
-    }
-    snapshot.monthlyTotals = [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, cents]) => ({ month, countableCents: safeCents(cents) }));
-    snapshot.adjustedCount = rows.filter(row => row.adjustment).length;
-    snapshot.adjustmentsNeedingReview = rows.filter(row => row.adjustment?.needsReview).length;
-    snapshot.allocationCount = rows.filter(row => row.allocation).length;
-    snapshot.allocationsNeedingReview = rows.filter(row => row.allocation?.needsReview).length;
+    snapshot.scenarios = Object.fromEntries(PLEDGE_SCENARIOS.map(key => [key, pledgePlanningTotals(rows, key)]));
+    Object.assign(snapshot, snapshot.scenarios.expected);
+    snapshot.adjustedCount = rows.filter(row => !row.plan && row.adjustment).length;
+    snapshot.adjustmentsNeedingReview = rows.filter(row => !row.plan && row.adjustment?.needsReview).length;
+    snapshot.allocationCount = rows.filter(row => !row.plan && row.allocation).length;
+    snapshot.allocationsNeedingReview = rows.filter(row => !row.plan && row.allocation?.needsReview).length;
+    snapshot.planCount = rows.filter(row => row.plan).length;
+    snapshot.plansNeedingReview = rows.filter(row => row.plan?.needsReview).length;
   }
   const term = search.trim().toLocaleLowerCase("en-US");
   const matches = term ? rows.filter(row => `${row.name} ${row.fundName} ${row.giftId} ${row.dueDate}`.toLocaleLowerCase("en-US").includes(term)) : rows;

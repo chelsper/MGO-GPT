@@ -4,7 +4,7 @@ vi.mock("./sql", () => ({ default: vi.fn(() => { throw new Error("Live SQL forbi
 import { publishRevenueState, readRevenueState } from "./fyRevenueGoals";
 import { aggregateBudgetCashCsv, BUDGET_CASH_CACHE_KEY, readBudgetCashState, refreshBudgetCash } from "./fyBudgetCash";
 import { defaultBudgetFundNames } from "@/utils/fyBudgetCash";
-import { readBudgetPledgeState, startBudgetPledgeRefresh, continueBudgetPledgeRefresh, publicBudgetPledgeState, savePledgeAdjustment } from "./fyBudgetPledges";
+import { readBudgetPledgeState, startBudgetPledgeRefresh, continueBudgetPledgeRefresh, publicBudgetPledgeState, savePledgeAdjustment, savePledgePlan } from "./fyBudgetPledges";
 import { readManualGoalConfig, saveManualGoalEntry } from "./fyRevenueAdjustments";
 import { manualContributionTotals } from "@/utils/manualRevenueContributions";
 import { readManualSavings, saveManualSavings } from "./fyRevenueSavings";
@@ -139,6 +139,28 @@ suite("FY revenue snapshot compare-and-swap in isolated PostgreSQL", () => {
     expect(await readRevenueState(db)).toEqual(revenueBefore); expect(await readBudgetCashState(db)).toEqual(cashBefore); expect(await readBudgetPledgeState(db)).toEqual(pledgeBefore);
     // Reset only this isolated test ledger so the original seed/CAS test stays independent.
     await pg.query("DELETE FROM report_snapshots_cache WHERE report_key = $1", ["report:fy-revenue-goals:manual-cash:v1"]);
+  });
+  it("atomically saves three pledge scenarios, rejects concurrent lost updates, and restores prior settings", async () => {
+    const before = await readBudgetPledgeState(db), original = [await readRevenueState(db), await readBudgetCashState(db), await readManualGoalConfig(db)];
+    const args = { db, user: { id: 7, name: "Fictional Admin" }, now: new Date("2026-12-10T15:00:00Z"), revision: before.revision, operation: "plan",
+      input: { key: before.snapshot.rows[0].key, reason: "Reviewed separate scenarios", scenarios: {
+        conservative: { amount: "10", salaryAmount: "5" }, expected: { amount: "25", salaryAmount: "15" }, highEnd: { amount: "50", salaryAmount: "20" },
+      } } };
+    const attempts = await Promise.allSettled([savePledgePlan(args), savePledgePlan(args)]);
+    expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.find(result => result.status === "rejected").reason.status).toBe(409);
+    const saved = attempts.find(result => result.status === "fulfilled").value;
+    expect(await readBudgetPledgeState(db)).toEqual(saved);
+    const view = publicBudgetPledgeState(saved);
+    expect(view.snapshot.scenarios.conservative.countableCents).toBe(11000);
+    expect(view.snapshot.scenarios.expected.countableCents).toBe(12500);
+    expect(view.snapshot.scenarios.highEnd.countableCents).toBe(15000);
+    expect(saved.adjustmentHistory).toHaveLength(before.adjustmentHistory.length + 1);
+    expect(saved.adjustments).toEqual(before.adjustments);
+    expect(saved.lastRefreshChange).toEqual(before.lastRefreshChange);
+    const reset = await savePledgePlan({ ...args, operation: "reset-plan", revision: saved.revision, input: { key: args.input.key, reason: "Restore earlier settings" } });
+    expect(publicBudgetPledgeState(reset).snapshot).toEqual(publicBudgetPledgeState(before).snapshot);
+    expect([await readRevenueState(db), await readBudgetCashState(db), await readManualGoalConfig(db)]).toEqual(original);
   });
   it("seeds manual contributions once, retains history, and prevents concurrent lost updates", async () => {
     const before = await readManualGoalConfig(db), revenueBefore = await readRevenueState(db), pledgeBefore = await readBudgetPledgeState(db);

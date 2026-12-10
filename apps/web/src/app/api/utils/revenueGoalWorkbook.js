@@ -7,6 +7,7 @@ import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/
 import { contributionReceiptStatus, contributionFundingSource, MANUAL_FUNDING_SOURCES, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
 import { goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
+import { installmentScenario } from "@/utils/pledgePlanning";
 import { revenueFundingStatement, FUNDING_SECTIONS } from "@/utils/revenueFundingStatement";
 import { CONTINGENCY_GOALS, CONTINGENCY_NOTE, contingencyFundingComparison } from "@/utils/contingencyFunding";
 
@@ -149,11 +150,13 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)], money(item.conservativeCents ?? item.cents), money(item.cents), money(item.highEndCents ?? item.cents),
       item.receivedDate, item.expectedDate, item.reason]), [2, 3, 4],
     `${key === "prior_year" ? "Unused prior-year funds approved by Finance." : "Other current-year revenue, such as endowment and LINE funding, entered manually."} Counted once toward the goal, not new NXT cash gifts. Blank optional scenarios use Expected.`);
-  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Eligible toward goals", "Adjustment / review", "Pledge reference", "Saved campaign funding portion", "Saved revenue portion", "Goal split / review"],
+  sheet("Pledged", "Pledged installments due this fiscal year", ["Donor", "Fund", "Due date", "Unpaid balance", "Expected eligible toward goals", "Adjustment / review", "Pledge reference", "Expected campaign funding portion", "Expected revenue portion", "Goal split / review", "Conservative eligible", "Conservative campaign support", "Conservative revenue", "High-end eligible", "High-end campaign support", "High-end revenue"],
     (pledgeData?.rows || []).map(item => [item.name, item.fundName, item.dueDate, money(item.outstandingCents), money(item.countableCents),
-      item.adjustment?.needsReview ? "Adjustment needs review; excluded until reviewed" : item.adjustment?.reason || "", item.giftId,
-      money(item.salaryAllocationCents), money(item.revenueAllocationCents), item.allocation?.needsReview ? "Goal split needs review; excluded until reviewed" : item.allocation?.reason || "Automatic allocation"]), [3, 4, 7, 8],
-    "Saved splits override the automatic rule and retain their percentages as balances fall. Blank split columns mean automatic allocation; see Allocations for totals. No NXT fund designations change.");
+      item.plan ? (item.plan.needsReview ? "Plan needs review; excluded in all scenarios" : item.plan.reason) : item.adjustment?.needsReview ? "Adjustment needs review; excluded until reviewed" : item.adjustment?.reason || "", item.giftId,
+      money(item.salaryAllocationCents), money(item.revenueAllocationCents), item.plan ? "Separate scenario splits" : item.allocation?.needsReview ? "Goal split needs review; excluded until reviewed" : item.allocation?.reason || "Automatic allocation",
+      ...["conservative", "highEnd"].flatMap(key => { const scenario = installmentScenario(item, key); return [money(scenario.countableCents), money(scenario.salaryAllocationCents), money(scenario.revenueAllocationCents)]; }),
+    ]), [3, 4, 7, 8, 10, 11, 12, 13, 14, 15],
+    "Scenarios are alternatives, not additional gifts. Expected supplies the main tallies. Saved splits override the automatic rule and retain their percentages as balances fall. Excluded dollars stay excluded and approvals are capped at the unpaid balance. Blank split columns mean automatic allocation; see Allocations for totals. No NXT fund designations change.");
   sheet("Opportunities", "Projected opportunity installments", ["Donor", "Opportunity", "Conservative counted", "Expected counted", "High-end counted", "Review status", "Source note"],
     (opportunityForecast?.entries || []).map(item => [item.constituentName, item.title, money(item.countedConservativeCents), money(item.countedCents), money(item.countedHighEndCents), item.issue || "Included", item.reason]), [2, 3, 4],
     "App-only annual forecasts checked against saved pledges. Held or changed opportunities remain visible but are excluded from forecast totals.");

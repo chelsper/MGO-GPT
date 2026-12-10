@@ -235,6 +235,52 @@ try{
     await shot(`pipeline-absence-${width}`);await finish('pipeline missing query member leaves active totals and retains review history',width);
   }
   const revenueNav=key=>`document.querySelector('nav[aria-label="FY Revenue Goals views"] a[href="#revenue-${key}"]')`;
+  for(const width of [1280,390,320]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&pledgePlan=1'});
+    const unrestricted=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
+    const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
+    const metric=(scope,label)=>`[...${scope}.querySelectorAll('dt')].find(el=>el.textContent===${JSON.stringify(label)}).nextElementSibling.textContent`;
+    await waitFor(`!!${unrestricted}&&${unrestricted}.innerText.includes('$1,260,000.00')`);
+    await clickNode(revenueNav('manage')); await clickNode(`document.querySelector('#revenue-pledge-adjustments summary')`);
+    await click('Plan pledge payment: Fictional Split Donor','document');
+    first=`document.querySelector('form[aria-label="Pledge payment plan"]')`;
+    await waitFor(`!!${first}`);
+    await check(`${button('Save pledge plan')}.disabled`,'Plan assumed a campaign-support split');
+    for(const [name,total,campaign] of [['Conservative','80000','10000'],['Expected','100000','40000'],['High-end','200000','20000']]) {
+      await field(`input[aria-label="${name} amount counted"]`,total);
+      await field(`input[aria-label="${name} campaign support"]`,campaign);
+    }
+    await field('input[maxlength="500"]','Reviewed fictional pledge plan');
+    const preview=`${first}.querySelector('[data-revenue-preview="pledge"]')`;
+    for(const [goal,values] of [['Unrestricted revenue',['$1,170,000.00','$1,250,000.00','$1,420,000.00']],['Campaign funding',['$690,000.00','$760,000.00','$740,000.00']]]) {
+      const expected=JSON.stringify(values);
+      await check(`JSON.stringify([...${preview}.querySelectorAll('[aria-label="${goal} goal preview"] strong')].map(el=>el.textContent))===${JSON.stringify(expected)}`,'Scenario preview does not reconcile: '+goal);
+    }
+    await check(`${button('Refresh all dashboard sources','document')}.disabled&&${button('Download PDF','document')}.disabled`,'Plan draft did not block refresh/export');
+    await field('input[aria-label="High-end amount counted"]','200001');
+    await check(`${button('Save pledge plan')}.disabled`,'Plan allowed more than unpaid balance');
+    await field('input[aria-label="High-end amount counted"]','200000');
+    await shot('revenue-pledge-plan-'+width);
+    await click('Cancel plan'); await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Cancel wrote a plan');
+    await click('Plan pledge payment: Fictional Split Donor','document');
+    for(const [name,total,campaign] of [['Conservative','80000','10000'],['Expected','100000','40000'],['High-end','200000','20000']]) {
+      await field(`input[aria-label="${name} amount counted"]`,total); await field(`input[aria-label="${name} campaign support"]`,campaign);
+    }
+    await field('input[maxlength="500"]','Reviewed fictional pledge plan'); await click('Save pledge plan');
+    await waitFor(`!document.querySelector('form[aria-label="Pledge payment plan"]')`);
+    await clickNode(revenueNav('overview'));
+    await check(`${metric(unrestricted,'Counted + pledged')}==='$970,000.00'&&${metric(salary,'Counted + pledged')}==='$540,000.00'`,'Expected did not update both headlines');
+    await check(`${metric(unrestricted,'Projected year-end total')}==='$1,250,000.00'&&${metric(salary,'Projected year-end total')}==='$760,000.00'`,'Saved plan does not match preview');
+    await clickNode(revenueNav('manage')); await click('Plan pledge payment: Fictional Split Donor','document');
+    await check(`${first}.querySelector('input[aria-label="Expected campaign support"]').value==='40000.00'`,'Saved split missing on reopen');
+    await click('Preview previous settings'); await field('input[maxlength="500"]','Restore earlier settings'); await click('Restore previous settings');
+    await waitFor(`!document.querySelector('form[aria-label="Pledge payment plan"]')`);
+    await clickNode(revenueNav('overview'));
+    await check(`${metric(unrestricted,'Projected year-end total')}==='$1,260,000.00'`,'Restoring settings failed');
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').length===2&&window.fixture.requests.filter(r=>r.method==='POST').every(r=>r.url==='/api/reports/fy-revenue-goals/budget-pledges')`,'Plan caused unexpected writes or NXT refresh');
+    await finish('pledge-plan-three-scenario-preview-save-reset-and-cancel',width);
+  }
   for (const width of [320,390,1440]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
@@ -963,7 +1009,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,133,'Incomplete browser scenario suite');
+  assert.equal(results.length,136,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

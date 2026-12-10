@@ -1,4 +1,4 @@
-import { continueBudgetPledgeRefresh, inspectBudgetPledgeQuery, publicBudgetPledgeState, readBudgetPledgeState, startBudgetPledgeRefresh, savePledgeAdjustment, savePledgeAllocation } from "@/app/api/utils/fyBudgetPledges";
+import { continueBudgetPledgeRefresh, inspectBudgetPledgeQuery, publicBudgetPledgeState, readBudgetPledgeState, startBudgetPledgeRefresh, savePledgeAdjustment, savePledgeAllocation, savePledgePlan } from "@/app/api/utils/fyBudgetPledges";
 import { revenueTransport } from "@/app/api/utils/fyRevenueGoals";
 import { requireRevenueContext, revenueHeaders as headers, revenueFailure, readRevenueCommand } from "@/app/api/utils/fyRevenueContext";
 import { BUDGET_PLEDGE_QUERY_ID, validateBudgetPledgeSource } from "@/utils/fyBudgetPledges";
@@ -19,7 +19,11 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const { user, canManage } = await requireRevenueContext(true);
-    const { body, origin } = await readRevenueCommand(request, ["fields", "refresh", "continue", "adjust", "reset-adjustment", "allocate", "reset-allocation"]);
+    const { body, origin } = await readRevenueCommand(request, ["fields", "refresh", "continue", "adjust", "reset-adjustment", "allocate", "reset-allocation", "plan", "reset-plan"]);
+    if (["plan", "reset-plan"].includes(body.operation)) {
+      const state = await savePledgePlan({ ...body, user });
+      return Response.json({ ...publicBudgetPledgeState(state), canManage }, { headers });
+    }
     if (["allocate", "reset-allocation"].includes(body.operation)) {
       const state = await savePledgeAllocation({ ...body, user });
       return Response.json({ ...publicBudgetPledgeState(state), canManage }, { headers });

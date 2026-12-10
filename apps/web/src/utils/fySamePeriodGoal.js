@@ -3,6 +3,7 @@ import { opportunityProjectionScenarios } from "./opportunityScenarios";
 import { manualScenarioTotal } from "./manualRevenueContributions";
 import { applyForecastOverlaps } from "./revenueForecastOverlaps";
 import { comparisonForScenario, scaleComparisonCents } from "./comparisonPercentages";
+import { pledgeScenarioSnapshot } from "./pledgePlanning";
 
 const safe = value => Number.isSafeInteger(Number(value)) ? Number(value) : null;
 export const conservativeComparisonCents = value => scaleComparisonCents(value, 8000);
@@ -22,7 +23,7 @@ export function projectedRevenueGoal(config, goal, pledges, opportunities, compa
     const opportunityAmount = opportunities?.[`${key}TotalCents`] ?? projected.opportunityExpectedCents;
     const scenarioOpportunities = opportunities === undefined ? undefined : { ...opportunities, totalCents: opportunityAmount };
     const scenarioComparison = comparisonForScenario(comparison, config, key);
-    const next = calculateProjectedRevenueGoal(config, { ...goal, totalCents: counted }, pledges, scenarioOpportunities, scenarioComparison);
+    const next = calculateProjectedRevenueGoal(config, { ...goal, totalCents: counted }, pledgeScenarioSnapshot(pledges, key), scenarioOpportunities, scenarioComparison);
     // Invalid or unavailable scenario inputs never silently become a zero forecast.
     scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null } : next;
   }

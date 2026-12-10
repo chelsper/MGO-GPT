@@ -63,6 +63,8 @@ export function revenueAttention({ data, cashData, pledgeData, opportunityForeca
     add("pledge-adjustments", `${pledge.adjustmentsNeedingReview} pledge ${pledge.adjustmentsNeedingReview === 1 ? "adjustment needs" : "adjustments need"} review`, "Fund, due date, or scheduled amount changed. These adjusted installments are already held out until reviewed.", "revenue-pledge-adjustments", "Forecasts");
   if (pledgeReady && pledge.allocationsNeedingReview > 0)
     add("pledge-allocations", `${pledge.allocationsNeedingReview} pledge goal splits need review`, "The source or approved amount changed. These installments are excluded until you review their splits or restore automatic allocation.", "revenue-pledge-adjustments", "Forecasts");
+  if (pledgeReady && pledge.plansNeedingReview > 0)
+    add("pledge-plans", `${pledge.plansNeedingReview} pledge plans need review`, "The fund, due date, or scheduled amount changed. These payments are excluded from every scenario until reviewed.", "revenue-pledge-adjustments", "Forecasts");
   if (!opportunityForecast) add("opportunities-unavailable", "Opportunity forecasts need a saved check", "Open Opportunity forecasts to reload saved details. The combined projection waits for this check.", "opportunity-installments-heading", "Sources", null, 0);
   else {
     if (!opportunityForecast.activeFiscalYear || opportunityForecast.period?.startsOn !== config.startsOn || opportunityForecast.period?.endsOn !== config.endsOn ||
