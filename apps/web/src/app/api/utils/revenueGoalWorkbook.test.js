@@ -13,12 +13,32 @@ import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
 import { samePeriodEstimates } from "@/utils/fySamePeriod";
 import { contingencyFixture, contingencyEntry } from "../../../../test/fixtures/contingency.mjs";
+import { createPledgePlan, plannedInstallment, pledgePlanningTotals, PLEDGE_SCENARIOS } from "@/utils/pledgePlanning";
+import { revenuePreviewFixture } from "../../../../test/fixtures/revenuePreview.mjs";
 
 async function exported(input = revenueExportFixture()) {
   const result = await revenueGoalWorkbook(input, exportTime);
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
   return { workbook, result };
 }
+it("reconciles per-payment scenarios and goal splits across preview, PDF, and Excel", async () => {
+  const input = revenueExportFixture(), sources = revenuePreviewFixture(), row = sources.pledgeData.rows[0];
+  const plan = createPledgePlan(row, { conservative: { amount: "80000", salaryAmount: "10000" }, expected: { amount: "100000", salaryAmount: "40000" }, highEnd: { amount: "200000", salaryAmount: "20000" } });
+  input.pledgeData = sources.pledgeData;
+  input.pledgeData.rows[0] = plannedInstallment(row, { ...plan, reason: "Reviewed fictional plan" });
+  const scenarios = Object.fromEntries(PLEDGE_SCENARIOS.map(key => [key, pledgePlanningTotals(input.pledgeData.rows, key)]));
+  Object.assign(input.pledgeData.snapshot, scenarios.expected, { scenarios });
+  const totals = previewGoalTotals({ ...sources, pledgeData: input.pledgeData });
+  const { workbook } = await exported(input), pdf = revenueGoalExport(input, exportTime);
+  const summary = workbook.getWorksheet("Summary"), sheet = workbook.getWorksheet("Pledged");
+  expect(["L7", "M7", "N7", "O7", "P7", "Q7"].map(cell => sheet.getCell(cell).value)).toEqual([80000, 10000, 70000, 200000, 20000, 180000]);
+  expect(["F7", "I7", "J7"].map(cell => sheet.getCell(cell).value)).toEqual([100000, 40000, 60000]);
+  for (const [column, field] of [["D", "conservativeCents"], ["E", "projectedCents"], ["F", "highEndCents"]]) {
+    expect(summary.getCell(`${column}13`).value.result).toBe(totals.unrestricted[field] / 100);
+    expect(summary.getCell(`${column}21`).value.result).toBe(totals.salary[field] / 100);
+  }
+  expect(pdf.blocks.find(block => block.title === "Unrestricted revenue goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(totals.unrestricted.projectedCents);
+});
 it("puts current-year manual revenue in its own PDF and Excel category without changing either goal", async () => {
   const input = revenueExportFixture(), before = await exported(input);
   const current = input.data.goal.fixedContributions[0], prior = input.data.goal.fixedContributions[1];

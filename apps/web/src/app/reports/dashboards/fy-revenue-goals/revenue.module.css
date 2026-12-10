@@ -241,3 +241,6 @@
 .overviewSources h3 { margin: 0 0 .75rem; }
 .overviewSources a { text-underline-offset: .2em; }
 .segmentedTrack [data-status="otherCurrentYear"], .progressSwatch[data-status="otherCurrentYear"] { background: #856228; }
+.pledgeScenario { min-width: 0; margin: 1rem 0; padding: 1rem; border: 1px solid var(--border, #c6dcd4); border-radius: 12px; }
+.pledgeScenario legend { font-weight: 700; }
+.pledgeScenario output { display: block; margin-top: .5rem; font-weight: 700; }

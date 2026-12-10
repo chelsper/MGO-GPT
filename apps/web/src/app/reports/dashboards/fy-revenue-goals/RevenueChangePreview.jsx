@@ -35,7 +35,7 @@ export default function RevenueChangePreview({ change, unavailable }) {
               <span><small>Saved</small>{amount(before[field])}</span><span><small>After saving</small><strong>{amount(after[field])}</strong></span>
               <small className={styles.previewDelta}>{difference(before[field], after[field])}</small>
             </dd></div>)}</dl>;
-          return <article key={key} aria-label={`${title} preview`}><h4>{title}</h4>{change.kind === "percentages"
+          return <article key={key} aria-label={`${title} preview`}><h4>{title}</h4>{(change.kind === "percentages" || ["plan", "reset-plan"].includes(change.operation))
             ? table([["conservativeCents", "Conservative year-end"], ["projectedCents", "Expected year-end"], ["highEndCents", "High-end year-end"]]) : <>
               {table(rows)}
               {key === "salary" && table([["operatingSupportCents", "May need operating-budget support"]])}

@@ -4,7 +4,7 @@ import { revenuePledgedCoverage, salaryGoalDisplay, coverageWithExpectedSavings 
 import { contributionFundingSource, MANUAL_FUNDING_SOURCES, manualContributionTotals, manualScenarioTotal } from "./manualRevenueContributions";
 import { manualSavingsTotals } from "./manualRevenueSavings";
 import { allocatedInstallment, countableInstallment } from "./pledgeGoalAllocation";
-import { normalizeBudgetFundName } from "./fyBudgetCash";
+import { createPledgePlan, plannedInstallment, replacePledgePlanningRow, restorePledgeSettings } from "./pledgePlanning";
 import { editForecastOverlap, applyForecastOverlaps } from "./revenueForecastOverlaps";
 import { parseComparisonPercentages } from "./comparisonPercentages";
 
@@ -43,6 +43,13 @@ function editPledge(data, change) {
   requireValue(!data.job, "Finish the pledge refresh before previewing a split.");
   const row = data.rows?.find(item => item.key === change.key), snapshot = data.snapshot;
   requireValue(row && snapshot && Array.isArray(snapshot.fundTotals), "Reload saved installments to preview this change.");
+  if (["plan", "reset-plan"].includes(change.operation)) {
+    requireValue(change.operation !== "reset-plan" || row.plan, "This installment already uses its previous settings.");
+    const next = change.operation === "plan" ? plannedInstallment(row, createPledgePlan(row, change.scenarios)) : restorePledgeSettings(row);
+    return { snapshot: replacePledgePlanningRow(snapshot, row, next), warning: !next.plan && (next.adjustment?.needsReview || next.allocation?.needsReview)
+      ? "The previous settings need review. This installment will count as $0 until they are reviewed." : "" };
+  }
+  requireValue(!row.plan, "Use Plan pledge payment to update this installment's scenario amounts and splits.");
   let adjustment = row.adjustment, allocation = row.allocation;
   const identity = { dueDate: row.dueDate, fundName: row.fundName, scheduledCents: row.scheduledCents };
   if (change.operation === "adjust") {
@@ -66,26 +73,7 @@ function editPledge(data, change) {
     allocation = null;
   }
   const next = allocatedInstallment(eligible, allocation);
-  const groupKey = normalizeBudgetFundName(row.fundName);
-  requireValue(snapshot.fundTotals.filter(fund => normalizeBudgetFundName(fund.fundName) === groupKey).length === 1,
-    "Reload saved pledge totals before previewing this change.");
-  const delta = (before, after) => BigInt(after || 0) - BigInt(before || 0);
-  const count = delta(row.countableCents, next.countableCents);
-  const salary = delta(row.salaryAllocationCents, next.salaryAllocationCents);
-  const revenue = delta(row.revenueAllocationCents, next.revenueAllocationCents);
-  const fundTotals = snapshot.fundTotals.map(fund => {
-    if (normalizeBudgetFundName(fund.fundName) !== groupKey) return fund;
-    const explicit = ["manualSalaryCents", "manualRevenueCents", "automaticCents"].some(key => Object.hasOwn(fund, key));
-    const values = explicit ? [fund.manualSalaryCents, fund.manualRevenueCents, fund.automaticCents] : [0, 0, fund.countableCents];
-    requireValue(values.every(Number.isSafeInteger), "Reload saved pledge totals before previewing this change.");
-    const result = { ...fund, countableCents: safe(BigInt(fund.countableCents) + count),
-      manualSalaryCents: safe(BigInt(values[0]) + salary), manualRevenueCents: safe(BigInt(values[1]) + revenue),
-      automaticCents: safe(BigInt(values[2]) + count - salary - revenue) };
-    requireValue([result.countableCents, result.manualSalaryCents, result.manualRevenueCents, result.automaticCents].every(value => value >= 0),
-      "Reload saved pledge totals before previewing this change.");
-    return result;
-  });
-  return { snapshot: { ...snapshot, countableCents: safe(BigInt(snapshot.countableCents) + count), fundTotals },
+  return { snapshot: replacePledgePlanningRow(snapshot, row, next),
     warning: next.allocation?.needsReview ? "This change puts the existing goal split on hold. The installment will count as $0 in both goals until its split is reviewed or automatic allocation is restored." : "" };
 }
 

@@ -298,6 +298,8 @@ export const workflowGroups = {
     "src/app/reports/dashboards/fy-revenue-goals/RevenueExcelExport.test.jsx",
     "src/utils/revenueAttention.test.js",
     "src/utils/revenueChangePreview.test.js",
+    "src/utils/pledgePlanning.test.js",
+    "src/app/api/utils/pledgePlanning.test.js",
     "src/utils/revenueForecastOverlaps.test.js",
     "src/app/api/utils/revenueForecastOverlaps.test.js",
     "src/app/api/reports/fy-revenue-goals/forecast-overlaps/route.test.js",
