@@ -230,7 +230,7 @@ it.each([false,true])("shows guidance and practical instructions without manager
   state.tasks[0].guidance = {...guidance,actorName:"Fictional Manager",updatedAt:"2026-12-01T15:00:00Z"};
   if (preview) state.workspace = {id:8,name:"Fictional Caller",readOnly:true};
   render(<Panel report={report} snapshot={snapshot} callerMode previewUserId={preview ? 8 : null} />);
-  await screen.findByRole("button",{name:"Record outreach"});
+  await screen.findByRole("button",{name:"Other outcome"});
   const brief = screen.getByRole("region",{name:"Outreach details for this person"});
   expect(within(brief).getByText(guidance.objective)).toBeVisible();
   expect(within(brief).getByText(guidance.nextStep)).toBeVisible();
@@ -240,7 +240,7 @@ it.each([false,true])("shows guidance and practical instructions without manager
   fireEvent.click(screen.getByText("How to complete this assignment"));
   expect(screen.getByText(/Add the result, your notes, and any follow-up date/)).toBeVisible();
   expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:"Record outreach",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:"Other outcome",exact:true}));
   expect(screen.getByLabelText("Notes")).toHaveValue("");
   if (preview) expect(screen.getByLabelText("Notes")).toBeDisabled();
   expect(requests).toEqual([]);

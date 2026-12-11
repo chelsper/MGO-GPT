@@ -88,7 +88,7 @@ try{
   }
   const ops=()=>evaluate(`window.fixture.requests.filter(r=>r.body).map(r=>r.body.operation)`);
   async function prepare(followUp=false){
-    await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
+    await click('Other outcome');await waitFor(`!!${first}.querySelector('form')`);
     await check(`${button('Save to NXT')}.disabled`,'Submit must require confirmation');
     await clickNode(`${first}.querySelector('input[value="reached"]')`);
     if(followUp)await click('Tomorrow');else await field('form select','complete');
@@ -96,7 +96,12 @@ try{
     await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
     await waitFor(`!${button('Save draft (not sent to NXT)')}.disabled`);
   }
-  async function confirmation(){await waitFor(`!!${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);await check(`document.activeElement.getAttribute('aria-label')==='Saved assignment confirmation'`,'Saved confirmation focus');}
+  async function confirmation(){
+    await waitFor(`!!${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);
+    await check(`document.activeElement.getAttribute('aria-label')==='Saved assignment confirmation'`,'Saved confirmation focus');
+    await pause(200);
+    await check(`(()=>{const c=${first}.querySelector('[aria-label="Saved assignment confirmation"]'),s=c.querySelector('[aria-label="NXT save status"] strong'),r=s.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=document.querySelector('[data-app-header]').getBoundingClientRect().bottom&&r.bottom<innerHeight&&(hit===s||s.contains(hit));})()`,'Saved confirmation is covered or offscreen');
+  }
   async function finish(name,width){
     await check(`document.documentElement.scrollWidth<=innerWidth`,'Horizontal overflow');
     results.push({scenario:name,width,status:'passed'});console.log(JSON.stringify(results.at(-1)));
@@ -795,6 +800,40 @@ try{
   await waitFor(`document.activeElement.id==='manual-cash-heading'`);
   await check(`![...document.querySelectorAll('button')].some(b=>b.checkVisibility()&&/^(Add |Edit |Archive|Restore|Manage |Refresh )/.test(b.textContent.trim()))&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only review exposed writes or refreshes');
   await finish('revenue-shared-viewer-navigation',390);
+  for(const width of [1280,390,320]){
+    await load(width);
+    await call('Page.bringToFront');
+    await pause(200);
+    await evaluate(`${button('Spoke with them')}.focus()`);
+    await check(`document.activeElement===${button('Spoke with them')}&&!${button('Spoke with them')}.disabled`,'Shortcut is not keyboard-accessible');
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',unmodifiedText:'\r',windowsVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await waitFor(`!!${first}.querySelector('form')`);
+    await check(`document.activeElement===${first}.querySelector('form select')`,'Shortcut did not focus next question');
+    await check(`!${first}.querySelector('form input[type="radio"]')&&${first}.innerText.includes('Spoke with them')`,'Shortcut asked for outcome twice');
+    await check(`${button('Save to NXT')}.disabled`,'Shortcut saved without required details');
+    assert.deepEqual(await ops(),[]);
+    await field('form textarea','Fictional conversation from the direct shortcut.');
+    await click('Tomorrow');
+    await field('form select','complete');
+    await check(`${first}.querySelectorAll('form input[type="date"]').length===1`,'Completed call still asks for a follow-up date');
+    await field('form select','follow_up');
+    await check(`${first}.querySelector('form input[type="date"]').value===''`,'Old follow-up date silently restored');
+    await click('Tomorrow');await click('Change outcome');
+    await clickNode(`${first}.querySelector('input[value="voicemail"]')`);
+    await check(`${first}.querySelector('form textarea').value==='Fictional conversation from the direct shortcut.'`,'Changing outcome lost edited notes');
+    await check(`!${first}.querySelector('form input[type="checkbox"]').checked`, 'Changed outcome must be confirmed again');
+    await clickNode(`${first}.querySelector('input[value="reached"]')`);
+    await field('form select','complete');
+    await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await click('Save to NXT');await confirmation();
+    await check(`${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes('Saved to NXT')&&${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes('This outreach is complete.')`,'Completed NXT save is unclear');
+    assert.deepEqual(await ops(),['record','submit']);
+    await check(`(()=>{const b=${button('Go to next person')},r=b.getBoundingClientRect();return r.top>=document.querySelector('[data-app-header]').getBoundingClientRect().bottom&&r.bottom<=innerHeight;})()`,'Next person is offscreen after confirming the call');
+    await shot('direct-call-confirmation-'+width);
+    await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Direct call did not offer next person');
+    await finish('direct-outcome-keyboard-follow-up-completion',width);
+  }
   for(const width of [1440,1280,1024,768,390,320]){
     await load(width,'card_layout');
     const preparation=`${first}.querySelector('[data-outreach-preparation]')`;
@@ -843,9 +882,9 @@ try{
     await shot(`cards-${width}`);
     await prepare();
     await check(`document.querySelector('input[type="search"]').disabled && [...document.querySelectorAll('select')].some(s=>s.disabled)`,'Filtering should be locked during draft');
-    await check(`${button('Record outreach',`document.querySelector('article[aria-label="Fictional Blake"]')`)}.disabled`,'Other card must not replace draft');
+    await check(`${button('Other outcome',`document.querySelector('article[aria-label="Fictional Blake"]')`)}.disabled`,'Other card must not replace draft');
     acceptDialogs=false;await click('Cancel');await check(`${first}.querySelector('textarea').value.includes('Fictional test call')`,'Canceled discard lost notes');
-    acceptDialogs=true;await click('Cancel');await check(`document.activeElement.textContent==='Record outreach'`,'Cancel focus');
+    acceptDialogs=true;await click('Cancel');await check(`document.activeElement.textContent==='Other outcome'`,'Cancel focus');
     assert.deepEqual(await ops(),[]);
     await finish('briefing-contacts-draft-cancel',width);
 
@@ -871,11 +910,11 @@ try{
     await finish('local-follow-up-next-person',width);
 
     for(const outcome of ['no_answer','voicemail']){
-      await load(width);await click('Record outreach');
-      await clickNode(`${first}.querySelector('input[value="${outcome}"]')`);
+      await load(width);await click(outcome==='no_answer'?'No answer':'Left voicemail');
       const note=outcome==='no_answer'?'Called; no answer.':'Called; left voicemail.';
       await check(`${first}.querySelector('form textarea').value===${JSON.stringify(note)}`,'Retry note not filled');
-      await check(`${first}.querySelector('form select').value==='follow_up'&&!${first}.querySelector('form select').checkVisibility()`,'Retry completion options not tucked away');
+      await check(`${first}.querySelector('form select').value==='follow_up'&&${first}.querySelector('form select').checkVisibility()`,'Follow-up question is unavailable');
+      await check(`${first}.innerText.includes('When should you try again?')&&!${first}.querySelector('form input[type="radio"]')`,'Direct outcome asked for the same result again');
       await check(`${first}.innerText.includes('This person will stay on your follow-up list')`,'Retry status unclear');
       await check(`${button('Save draft (not sent to NXT)')}.disabled`,'Retry saved without date and confirmation');
       assert.deepEqual(await ops(),[]);
@@ -889,6 +928,7 @@ try{
       await check(`window.fixture.state.tasks[0].events[0].result.outcome===${JSON.stringify(outcome)}&&window.fixture.state.tasks[0].events[0].result.notes===${JSON.stringify(note)}`,'Saved retry differs from reviewed outcome');
       await check(`${first}.querySelector('time[datetime="2026-12-04"]')?.innerText==='Dec 4, 2026'&&${first}.innerText.includes('Follow-up needed')`,'Saved card does not show the next follow-up');
       await check(`${first}.querySelector('[aria-label="Recent outreach"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'No answer':'Left voicemail')})`,'New attempt missing from visible history');
+      await check(`${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'Draft saved - not sent to NXT':'Follow-up on your call list: Dec 4, 2026')})`,'Save or follow-up confirmation unclear');
       await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Retry next-person focus');
       await finish('quick-retry-'+outcome,width);
     }
@@ -907,7 +947,7 @@ try{
     await field('form textarea','Handled by a fictional project team.');await click('Save no action needed (app only)');await confirmation();
     assert.deepEqual(await ops(),['closeWithoutAction']);
     await check(`window.fixture.state.tasks[0].events.length===0 && window.fixture.state.tasks[0].noActionNeeded.reason.includes('fictional project team')`,'Disposition created an action');
-    await click('Reopen assignment');await waitFor(`!window.fixture.state.tasks[0].noActionNeeded&&!!${button('Record outreach')}`);
+    await click('Reopen assignment');await waitFor(`!window.fixture.state.tasks[0].noActionNeeded&&!!${button('Other outcome')}`);
     assert.deepEqual(await ops(),['closeWithoutAction','reopen']);
     await finish('no-action-reason-reopen-app-only',width);
 
@@ -964,7 +1004,7 @@ try{
     await check(`${first}.querySelector('textarea').value.includes('Fictional test call')&&${button('Save draft (not sent to NXT)')}.disabled`,'Removed assignment writable or draft lost');
     assert.deepEqual(await ops(),[]);await finish('concurrent-removal-stops-save',width);
 
-    await load(width,'',true);await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
+    await load(width,'',true);await click('Other outcome');await waitFor(`!!${first}.querySelector('form')`);
     await check(`[...${first}.querySelectorAll('form input,form select,form textarea')].every(el=>el.disabled||el.closest('fieldset')?.disabled)`,'Writable manager preview');
     await check(`!document.querySelector('a[href^="tel:"]')`,'Manager preview can call');
     await click('Close activity preview');await click('Already recorded in NXT');
@@ -978,7 +1018,7 @@ try{
     await finish('manager-preview-and-access-revocation',width);
 
     await load(width,'briefing_failure');await waitFor(`${first}.innerText.includes('Fictional query action')`);
-    await click('Record outreach');await check(`!!${first}.querySelector('form')`,'Saved briefing failure blocks outreach');
+    await click('Other outcome');await check(`!!${first}.querySelector('form')`,'Saved briefing failure blocks outreach');
     assert.deepEqual(await ops(),[]);await finish('briefing-failure-query-fallback',width);
 
     await call('Page.navigate',{url:origin+'/?practice=1'});
@@ -988,7 +1028,7 @@ try{
     await waitFor(`${first}.innerText.includes('Example lifetime giving')`);
     await shot('practice-'+width);
     await check(`!document.querySelector('a[href^="tel:"],a[href*="blackbaud"]')`,'Practice has live call/profile link');
-    await click('Record outreach');
+    await click('Other outcome');
     await clickNode(`${first}.querySelector('input[value="reached"]')`);
     await field('form select','complete');await field('form textarea','Fictional practice call');
     await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
@@ -996,7 +1036,7 @@ try{
     await check(`${first}.innerText.includes('No real NXT action is created in practice.')`,'Practice save misleading');
     assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice used live client transport');
     await click('Restart practice','document');
-    await waitFor(`!!${button('Record outreach')} && !${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);
+    await waitFor(`!!${button('Other outcome')} && !${first}.querySelector('[aria-label="Saved assignment confirmation"]')`);
     await click('Already recorded in NXT');await click('Show example actions');
     await waitFor(`${first}.querySelectorAll('[aria-label="Recent completed actions"] li').length===3`);
     await click('Review action: Example conversation 1');await waitFor(`!!${first}.querySelector('[aria-label="Verified action details"]')`);
@@ -1014,8 +1054,8 @@ try{
     await check(`!document.querySelector('article').innerText.includes('1 recorded outcome(s)')`,'Practice decision created action');
     await finish('practice-no-action-zero-network',width);
     for(const outcome of ['no_answer','voicemail']){
-      await click('Restart practice','document');await waitFor(`!!${button('Record outreach')}`);
-      await click('Record outreach');await clickNode(`${first}.querySelector('input[value="${outcome}"]')`);
+      await click('Restart practice','document');await waitFor(`!!${button('Other outcome')}`);
+      await click(outcome==='no_answer'?'No answer':'Left voicemail');
       await check(`${first}.querySelector('form textarea').value.includes(${JSON.stringify(outcome==='no_answer'?'no answer':'left voicemail')})`,'Practice retry note missing');
       await click('Tomorrow');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
       const retryDate=await evaluate(`${button('Tomorrow')}.title`);
@@ -1038,7 +1078,7 @@ try{
     await waitFor(`${toolbar}.getBoundingClientRect().top>=148`);
     await check(`${toolbar}.innerText.includes('Fictional Avery')`,'Sticky toolbar has no person context');
     await shot('sticky-'+width);
-    await click('Record outreach');await waitFor(`!!${first}.querySelector('form')`);
+    await click('Other outcome');await waitFor(`!!${first}.querySelector('form')`);
     await click('Go to my notes');
     await check(`document.activeElement.hasAttribute('data-outreach-editor')`,'Jump did not focus editor');
     await check(`${first}.querySelector('form').getBoundingClientRect().top>=${toolbar}.getBoundingClientRect().bottom`,'Sticky bar covers editor');
@@ -1055,7 +1095,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,142,'Incomplete browser scenario suite');
+  assert.equal(results.length,145,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

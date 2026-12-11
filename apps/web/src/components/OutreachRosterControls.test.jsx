@@ -233,7 +233,7 @@ describe("app-only outreach roster controls", () => {
       screen.queryByRole("button", { name: "Remove from outreach" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Record outreach" }),
+      screen.getByRole("button", { name: "Other outcome" }),
     ).toBeEnabled();
     expect(posts).toEqual([]);
   });

@@ -50,7 +50,7 @@ it.each([false,true])("shows query facts and pledges in caller/preview mode %s w
   });
   vi.stubGlobal("fetch",fetchMock);
   render(<Panel report={report} snapshot={extended} callerMode previewUserId={preview?8:null} />);
-  await screen.findByRole("button",{name:"Record outreach"});
+  await screen.findByRole("button",{name:"Other outcome"});
   const brief = screen.getByRole("region",{name:"Donor briefing"});
   expect(within(brief).getByText(/Last recorded gift: \$1,500.00 on Nov 1, 2026/)).toBeVisible();
   expect(brief).toHaveTextContent("Fictional recent action");

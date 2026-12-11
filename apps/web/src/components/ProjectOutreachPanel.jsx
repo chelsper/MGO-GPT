@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { INTERACTION_TYPES, validActionDate } from "@/utils/actionEntryOptions";
 import {
   outreachPeople,
@@ -63,6 +63,21 @@ const retryNotes = {
   no_answer: "Called; no answer.",
   voicemail: "Called; left voicemail.",
 };
+const callOutcomes = [["reached", "Spoke with them"], ["no_answer", "No answer"], ["voicemail", "Left voicemail"]];
+
+function OutreachActivityBar({ label, children }) {
+  const bar = useRef(null);
+  useLayoutEffect(() => {
+    const node = bar.current, card = node?.closest("article");
+    if (!card) return;
+    const measure = () => card.style.setProperty("--outreach-toolbar-height", `${Math.ceil(node.getBoundingClientRect().height)}px`);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    return () => observer?.disconnect();
+  }, [children]);
+  return <section ref={bar} data-outreach-toolbar className={styles.inlineActivities} aria-label={label}>{children}</section>;
+}
 
 function savedDispositionTime(value) {
   const date = new Date(value);
@@ -237,6 +252,8 @@ function OutcomeForm({
   unavailable = false,
   readOnly = false,
   initialActivity = null,
+  initialOutcome = "",
+  simple = false,
   practice = false,
 }) {
   const busy = working || readOnly;
@@ -244,6 +261,7 @@ function OutcomeForm({
   const [existingOpened, setExistingOpened] = useState(initialActivity === "existing");
   const [existingDirty, setExistingDirty] = useState(false);
   const [notesEdited, setNotesEdited] = useState(false);
+  const [showOutcomes, setShowOutcomes] = useState(!initialOutcome);
   const choiceButtons = useRef({});
   const returnToChoice = useRef(null);
   const [reasonCode, setReasonCode] = useState("");
@@ -256,8 +274,8 @@ function OutcomeForm({
     eventId: crypto.randomUUID(),
     taskId: task.id,
     version: task.version,
-    outcome: "",
-    notes: "",
+    outcome: initialOutcome,
+    notes: retryNotes[initialOutcome] || "",
     actionDate: saved.today,
     stage: "follow_up",
     nextDate: "",
@@ -269,6 +287,9 @@ function OutcomeForm({
   const retryOutcome = Object.hasOwn(retryNotes, result.outcome);
   const field = (name, value) =>
     setResult((current) => ({ ...current, [name]: value }));
+  function chooseNextStep(stage) {
+    setResult(current => ({ ...current, stage, nextDate: stage === "complete" ? "" : current.nextDate, outcomeConfirmed: false }));
+  }
   function chooseOutcome(outcome) {
     setResult(current => ({
       ...current,
@@ -326,21 +347,17 @@ function OutcomeForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [readOnly, dirty]);
-  const interactionOptions = <div className={styles.fields}>
-    <label>
+  const actionDateField = <label>
       Interaction date
       <input type="date" value={result.actionDate} max={saved.today}
         onChange={e => field("actionDate", e.target.value)} disabled={busy} required />
-    </label>
+    </label>;
+  const interactionOptions = <div className={styles.fields}>
+    {actionDateField}
     <label>
       Next step
       <select value={result.stage} disabled={busy}
-        onChange={e => setResult(current => ({
-          ...current,
-          stage: e.target.value,
-          nextDate: e.target.value === "complete" ? "" : current.nextDate,
-          outcomeConfirmed: false,
-        }))}>
+        onChange={e => chooseNextStep(e.target.value)}>
         <option value="follow_up">Follow-up needed</option>
         <option value="complete">Outreach complete</option>
       </select>
@@ -360,7 +377,7 @@ function OutcomeForm({
         : "Choose one path. Nothing is saved or submitted until you confirm in that path."}</p>
       <div className={styles.activityChoices}>
         {[
-          ["record", "Record outreach", "Enter what happened, then save in the app or submit an NXT action."],
+          ["record", simple ? "Other outcome" : "Record outreach", "Enter what happened, then save in the app or submit an NXT action."],
           ["existing", "Already recorded in NXT", "Find and link your completed action without creating another one."],
           ["no_action", "No action needed", "Close this assignment with a reason. App only; no NXT action."],
         ].map(([key, label, description], index) => <button key={key} type="button"
@@ -432,7 +449,10 @@ function OutcomeForm({
     >
       <h3>{readOnly ? "What the assigned caller can record" : `Record outcome: ${task.name}`}</h3>
       {readOnly && <p>Preview only. These fields show the caller's workflow; nothing can be entered, saved, or submitted here.</p>}
-      <fieldset className={styles.outcomePicker} disabled={busy}>
+      {simple && !showOutcomes ? <div className={styles.chosenOutcome}>
+        <p><strong>What happened?</strong> {callOutcomes.find(([key]) => key === result.outcome)?.[1] || OUTREACH_OUTCOMES[result.outcome]}</p>
+        <button type="button" disabled={busy} onClick={() => setShowOutcomes(true)}>Change outcome</button>
+      </div> : <fieldset className={styles.outcomePicker} disabled={busy}>
         <legend>What happened?</legend>
         <div className={styles.outcomeOptions}>
           {Object.entries(OUTREACH_OUTCOMES).map(([key, label], index) => (
@@ -446,20 +466,27 @@ function OutcomeForm({
                 autoFocus={!readOnly && index === 0}
                 required
               />
-              <span>{key === "contact_issue" ? "Contact issue" : label}</span>
+              <span>{simple && key === "reached" ? "Spoke with them" : key === "contact_issue" ? "Contact issue" : label}</span>
             </label>
           ))}
         </div>
         <small>{readOnly ? "Outcome choices available to the assigned caller. Selection is disabled in this preview."
           : "Selecting an outcome only fills this form. Nothing is saved or submitted yet."}</small>
-      </fieldset>
-      {retryOutcome ? <p className={styles.help}>
+      </fieldset>}
+      {simple ? <label>
+        Is another contact needed?
+        <select value={result.stage} disabled={busy} onChange={e => chooseNextStep(e.target.value)} autoFocus={!readOnly && !!initialOutcome}>
+          <option value="follow_up">Yes - keep on my follow-up list</option>
+          <option value="complete">No - this outreach is complete</option>
+        </select>
+      </label> : retryOutcome ? <p className={styles.help}>
         {result.stage === "follow_up"
           ? "Choose when to try again. This person will stay on your follow-up list."
           : "You chose to finish outreach. This person will leave your open assignments."}
       </p> : interactionOptions}
       {result.stage === "follow_up" && (
         <div className={styles.followUp}>
+          {simple && <p className={styles.help}>{retryOutcome ? "When should you try again?" : "When will you follow up?"} This person will stay on your follow-up list.</p>}
           <div className={styles.followUpControls}>
             <label>
               Follow-up date
@@ -497,7 +524,10 @@ function OutcomeForm({
           required
         />
       </label>
-      {retryOutcome && <details>
+      {simple ? <details>
+        <summary>Change call date</summary>
+        {actionDateField}
+      </details> : retryOutcome && <details>
         <summary>More options: call date or finish outreach</summary>
         {interactionOptions}
       </details>}
@@ -691,6 +721,7 @@ export default function ProjectOutreachPanel({
   const [reviewTaskId, setReviewTaskId] = useState(null);
   const [previewTaskId, setPreviewTaskId] = useState(null);
   const [inlineActivity, setInlineActivity] = useState(null);
+  const [inlineOutcome, setInlineOutcome] = useState("");
   const [retainedCards, setRetainedCards] = useState([]);
   const [inlineFocus, setInlineFocus] = useState(null);
   const cardHeadings = useRef(new Map());
@@ -1064,13 +1095,16 @@ export default function ProjectOutreachPanel({
     setCallAttempt(null);
     setEditing(null);
   }
-  function beginCalls(task, opener = null, activity = null) {
+  function beginCalls(task, opener = null, activity = null, outcome = "") {
     if (callerMode) {
       if (!opener) {
         focusCard(task);
         return;
       }
+      focusSavedResult.current = false;
+      setInlineFocus(null);
       setInlineActivity(activity);
+      setInlineOutcome(outcome);
       setRetainedCards(current => [...new Set([...current, task.id])]);
     }
     callReturnRef.current = opener;
@@ -1226,7 +1260,18 @@ export default function ProjectOutreachPanel({
     if (currentPage !== targetPage) { setPage(targetPage); return; }
     const heading = (focusSavedResult.current && savedConfirmations.current.get(inlineFocus)) || cardHeadings.current.get(inlineFocus);
     heading?.focus({ preventScroll: true });
-    heading?.scrollIntoView?.({ block: "nearest" });
+    heading?.scrollIntoView?.({ block: focusSavedResult.current ? "start" : "nearest" });
+    if (focusSavedResult.current && typeof requestAnimationFrame === "function") {
+      // Let the form collapse and the sticky bar resize before positioning the receipt.
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (heading?.isConnected && document.activeElement === heading) heading.scrollIntoView?.({ block: "start" });
+          setInlineFocus(null);
+          focusSavedResult.current = false;
+        });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     setInlineFocus(null);
     focusSavedResult.current = false;
   }, [callerMode, inlineFocus, visible, currentPage]);
@@ -1944,29 +1989,48 @@ export default function ProjectOutreachPanel({
                         </div>
                         <div className={callerMode ? styles.cardWorkspace : undefined} data-outreach-workspace={callerMode || undefined}>
                         {callerMode && task && (inlineOpen || inlinePreview || previewUserId || (ownTask && saved.canRecord && !noActionNeeded(task))) &&
-                          <section data-outreach-toolbar className={styles.inlineActivities}
-                            aria-label={`${inlineOpen || inlinePreview ? "Current" : "Choose"} outreach activity for ${task.name}`}>
+                          <OutreachActivityBar label={`${inlineOpen || inlinePreview ? "Current" : "Choose"} outreach activity for ${task.name}`}>
                             <strong className={styles.stickyPersonName}>{practice ? "Practice: " : ""}{position} of {visible.length}: {task.name}</strong>
                             {(inlineOpen || inlinePreview) ? <button type="button" onClick={event => {
                               const editor = event.currentTarget.closest("article").querySelector("[data-outreach-editor]");
                               editor?.scrollIntoView({ block: "start" }); editor?.focus({ preventScroll: true });
-                            }}>Go to {inlineRecovery ? "save status" : "my notes"}</button> : <div className={styles.tools}>
-                              {[["record", "Record outreach"], ["existing", "Already recorded in NXT"], ["no_action", "No action needed"]].map(([key, label]) =>
+                            }}>Go to {inlineRecovery ? "save status" : "my notes"}</button> : handledCalls.includes(task.id) ? <div className={`${styles.tools} ${styles.savedActivityTools}`}>
+                              <button type="button" onClick={() => { focusSavedResult.current = true; setInlineFocus(task.id); }}>View saved result</button>
+                              <button type="button" disabled={inlineUnavailable || inlineLocked || noActionNeeded(task)}
+                                ref={node => { if (node && callReturnTaskId.current === task.id && inlineActivity === "record" && !inlineOutcome) callReturnRef.current = node; }}
+                                onClick={event => beginCalls(task, event.currentTarget, "record")}>Record another call</button>
+                            </div> : <>
+                              <div className={styles.quickOutcomes} role="group" aria-label={`What happened with ${task.name}?`}>
+                                <h4>What happened?</h4>
+                                {callOutcomes.map(([outcome, label]) => <button key={outcome} type="button"
+                                  data-task={task.id}
+                                  ref={node => {
+                                    if (node && callReturnTaskId.current === task.id && inlineOutcome === outcome) callReturnRef.current = node;
+                                    if (node && previewOpener.current?.dataset.task === String(task.id) && inlineOutcome === outcome) previewOpener.current = node;
+                                  }}
+                                  disabled={inlineUnavailable || inlineLocked}
+                                  onClick={event => {
+                                    if (previewUserId) { previewOpener.current = event.currentTarget; setInlineActivity("record"); setInlineOutcome(outcome); setPreviewTaskId(task.id); }
+                                    else beginCalls(task, event.currentTarget, "record", outcome);
+                                  }}>{label}</button>)}
+                              </div>
+                              <div className={styles.tools}>
+                              {[["record", "Other outcome"], ["existing", "Already recorded in NXT"], ["no_action", "No action needed"]].map(([key, label]) =>
                                 <button key={key} type="button"
                                   ref={node => {
-                                    if (node && callReturnTaskId.current === task.id && inlineActivity === key) callReturnRef.current = node;
-                                    if (node && previewOpener.current?.dataset.task === String(task.id) && inlineActivity === key) previewOpener.current = node;
+                                    if (node && callReturnTaskId.current === task.id && inlineActivity === key && !inlineOutcome) callReturnRef.current = node;
+                                    if (node && previewOpener.current?.dataset.task === String(task.id) && inlineActivity === key && !inlineOutcome) previewOpener.current = node;
                                   }} data-task={task.id}
                                   disabled={inlineUnavailable || inlineLocked ||
                                     (key !== "record" && (task.stage === "complete" || task.events.some(event => event.state !== "confirmed")))}
                                   onClick={event => {
-                                    if (previewUserId) { previewOpener.current = event.currentTarget; setInlineActivity(key); setPreviewTaskId(task.id); }
+                                    if (previewUserId) { previewOpener.current = event.currentTarget; setInlineActivity(key); setInlineOutcome(""); setPreviewTaskId(task.id); }
                                     else beginCalls(task, event.currentTarget, key);
                                   }}>{label}</button>)}
-                            </div>}
+                            </div></>}
                             {previewUserId && <small>Read-only preview</small>}
                             {practice && <small>No live calls or NXT writes</small>}
-                          </section>}
+                          </OutreachActivityBar>}
                         <div className={callerMode ? styles.cardBriefing : undefined} data-outreach-briefing={callerMode || undefined}>
                         {callerMode && task
                           ? <OutreachCardBriefing reportKey={report.key} task={task} person={person} saved={saved} practice={practice}
@@ -2048,8 +2112,7 @@ export default function ProjectOutreachPanel({
                         <div className={callerMode ? styles.cardWork : undefined} data-outreach-work={callerMode || undefined}>
                         {callerMode && task && <>
                           <h4 className={styles.workHeading}>Record your call</h4>
-                          <OutreachSaveStatus task={task} event={callEvent}
-                            attempted={inlineRecovery} busy={saving && inlineRecovery} send={callAttempt?.send} practice={!!practice} />
+                          {!inlineRecovery && !handledCalls.includes(task.id) && <OutreachSaveStatus task={task} practice={!!practice} />}
                         </>}
                         {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
                           <p className={styles.notes}>{task.noActionNeeded.reason}</p>
@@ -2079,7 +2142,7 @@ export default function ProjectOutreachPanel({
                           </section>}
                           {(inlineOpen || inlinePreview) ? <div hidden={inlineRecovery}>
                             <OutcomeForm key={`${task.id}:${previewUserId || "caller"}`} task={task} saved={saved}
-                              initialActivity={inlineActivity} readOnly={!!previewUserId} busy={blocked} practice={!!practice}
+                              initialActivity={inlineActivity} initialOutcome={inlineOutcome} simple readOnly={!!previewUserId} busy={blocked} practice={!!practice}
                               unavailable={inlineUnavailable || (!previewUserId && callUnavailable)}
                               onSave={record} onCloseWithoutAction={changeDisposition}
                               onRecentActions={recentActions} onCheckExisting={checkExisting} onLinkExisting={linkExisting} onContinueExisting={continueExisting}

@@ -10,7 +10,7 @@ export function CallerInstructions({ instructions }) {
       <summary>How to complete this assignment</summary>
       <ol className={styles.instructionSteps}>
         <li>Read the <strong>Donor briefing</strong> and the notes for this person.</li>
-        <li>After the call, choose <strong>Record outreach</strong>. Add the result, your notes, and any follow-up date.</li>
+        <li>After the call, choose what happened: <strong>Spoke with them</strong>, <strong>No answer</strong>, or <strong>Left voicemail</strong>. Use <strong>Other outcome</strong> for another result. Add the result, your notes, and any follow-up date.</li>
         <li>Already entered it in NXT? Choose <strong>Already recorded in NXT</strong> to link it. No call needed? Choose <strong>No action needed</strong> and give a reason. This stays in the app.</li>
         <li>Choose <strong>Save to NXT</strong>, then look for <strong>Saved to NXT</strong> on this person's card. <strong>Save draft (not sent to NXT)</strong> keeps your notes here only. If the save is not confirmed, please do not enter it again.</li>
       </ol>
