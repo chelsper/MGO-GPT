@@ -27,7 +27,7 @@ if(scenario==='history'){
 if(scenario==='many')state.tasks=Array.from({length:26},(_,i)=>({...state.tasks[0],id:`task-${i}`,constituentId:String(1000+i),name:i===0?'Fictional Avery':`Fictional Person ${i}`,events:[],dueDate:i===25?'2026-11-01':'2026-12-31'}));
 const extended={...snapshot,headers:[...snapshot.headers,'Last Gift Amount','Last Gift Date','Last Action Date','Last Action Summary'],
   tableRows:state.tasks.map(task=>[task.constituentId,task.name,'555-0100','','1500','11/1/2026','11/20/2026','Fictional query action'])};
-if(scenario==='contact_types'){
+if(['contact_types','card_layout'].includes(scenario)){
   state.settings.additionalContacts=[
     {column:'Business Phone 1 Phone Number',type:'phone',label:'Business phone'},
     {column:'Business Email 1 Phone Number',type:'email',label:'Business email'},
@@ -36,6 +36,14 @@ if(scenario==='contact_types'){
   state.settings.emailColumn='Primary Email 1 Phone Number';
   extended.headers.push('Home Phone 1 Phone Number','Business Phone 1 Phone Number','Primary Email 1 Phone Number','Business Email 1 Phone Number');
   extended.tableRows=extended.tableRows.map(row=>[...row,'904-555-0101','904-555-0102','avery@example.test','work@example.test']);
+}
+if(scenario==='card_layout'){
+  state.tasks[0].guidance={objective:'Confirm the January scholarship installment and invite them back to campus.',
+    talkingPoints:'Thank them for supporting students.\nAsk whether the January payment is still on track.\nOffer to arrange a campus visit with the scholarship team.',
+    nextStep:'If they do not answer, leave a short message and choose a day to try again.'};
+  state.tasks[1].name='Fictional Blake With A Longer Household Name';
+  extended.tableRows[1][1]=state.tasks[1].name;
+  extended.tableRows[0][extended.headers.indexOf('Business Email 1 Phone Number')]='avery.scholarship.supporter.with.a.long.address@example.test';
 }
 const action={id:'909',constituentId:'123',actionDate:'2026-11-19',completedDate:'2026-11-20',category:'Phone Call',type:'Solicitation',summary:'Fictional recorded call',description:'Existing fictional NXT notes'};
 window.fixture={state,requests:[],denied:false};

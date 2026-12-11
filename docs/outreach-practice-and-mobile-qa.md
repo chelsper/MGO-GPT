@@ -30,8 +30,27 @@ opens that person's complete saved notes without a lookup or write. These are
 activities recorded or linked in this project, not a scan of all NXT activity.
 
 On mobile, each assigned person's activity bar stays within that person's card
-while scrolling. When a form is open, **Go to open activity** returns to it without
+while scrolling. When a form is open, **Go to my notes** returns to it without
 replacing the draft or submitting anything. The person's name remains on the bar.
+
+## Calling Card Layout
+
+The numbered card header identifies the person, due date, and outreach status.
+**Why you're calling** and labeled contact details come first. Person-specific
+manager notes remain expanded, including talking points and suggested next steps.
+When no person-specific notes exist, the card refers to the project instructions
+without inventing a call purpose.
+
+At wide desktop sizes, the full donor briefing sits on the left and outreach
+choices, the entry form, and save status sit on the right. Tablets and phones use
+one column, with the briefing above the entry form. Mobile activity controls stay
+within their person's card. Previous notes remain available under **Previous
+activity**, with the latest project interactions and follow-up date visible.
+
+Rearranging the card does not change assignment status, save/verification behavior,
+NXT permissions, read-only previews, or practice isolation. Resizing does not
+replace the form, discard a draft, or submit work. Briefings still load only as
+their cards approach the viewport; the layout does not add live NXT lookups.
 
 ## Isolation Contract
 
@@ -54,6 +73,12 @@ Browser results are viewport checks in Chromium, not proof of behavior in iOS
 Safari. Before broad rollout, spot-check the sticky bar with a long donor name,
 the mobile keyboard and increased text size on an actual phone. Keep live NXT
 acceptance separate and use an explicitly approved record and operation.
+
+Calling-card layout checks cover 1440, 1280, 1024, 768, 390, and 320 pixel widths,
+long instructions and contact values, tap-target size, visible briefing content,
+desktop columns versus mobile stacking, draft preservation across resizing, and
+absence of horizontal overflow. These run alongside the existing end-to-end save,
+link-existing-action, no-action-needed, recovery, preview, and practice checks.
 
 The mandatory browser checks exercise both quick-retry outcomes on desktop and
 mobile: no automatic save, required date and confirmation, correct notes and

@@ -340,6 +340,35 @@
 .callerPerson + .callerPerson { margin-top: 20px; }
 .callerPerson .personNumber { margin: 0 0 8px; font-size: 16px; font-weight: 750; color: #295c50; }
 .callerPerson .heading h3 { font-size: 25px; line-height: 1.3; }
+.callerPerson { font-size: 16px; line-height: 1.6; }
+.callerPerson > .heading { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.callerPerson .heading h3 { font-size: 28px; }
+.cardStage { border: 1px solid #b8cfc5; border-radius: 8px; background: #edf6f1; padding: 6px 12px; font-weight: 700; }
+.cardPreparation { display: grid; gap: 20px; margin: 20px 0 24px; }
+.cardPreparation > div { min-width: 0; }
+.cardPreparation .personGuidance { margin: 0; padding: 16px 20px; border-radius: 0 10px 10px 0; }
+.cardPreparation .contactDetails { margin: 10px 0 0; }
+.contactHeading, .workHeading { margin: 0 0 12px; font-size: 20px; line-height: 1.4; }
+.cardPreparation .personGuidance h4 { font-size: 20px; }
+.cardWorkspace { display: grid; grid-template-areas: "activity" "briefing" "work"; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cardWorkspace > .inlineActivities { grid-area: activity; margin: 0; align-self: start; }
+.cardBriefing { grid-area: briefing; min-width: 0; }
+.cardWork { grid-area: work; min-width: 0; align-self: start; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: #f7faf8; }
+.cardWork .saveStatus:first-of-type { margin-top: 0; }
+.cardWork .form { padding: 0; border: 0; background: transparent; }
+.cardWork .form :is(.outcomeOptions, .activityChoices) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cardWork .form .activityChoices > :last-child { grid-column: 1 / -1; }
+.callerPerson :is(button, a, label, .outcomePicker legend) { font-size: 16px; }
+.callerPerson :is(button, a) { min-height: 44px; }
+.callerPerson .callBriefing { margin: 0; padding: 20px; font-size: 16px; }
+.callerPerson .callBriefing h4 { font-size: 20px; }
+.cardBriefing :global(.donor-briefing__sections) > div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; }
+.cardBriefing :global(.donor-briefing__sections) > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.cardBriefing :global(.donor-briefing__sections) dt { font-size: 15px; }
+@media (min-width: 1100px) {
+  .cardPreparation { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .cardWorkspace { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; grid-template-areas: "briefing activity" "briefing work"; column-gap: 24px; }
+}
 .saveStatus { padding: 14px 16px; margin: 14px 0; border: 1px solid #bac9c3; border-left-width: 5px; border-radius: 8px; background: #f4f7f5; color: #243f35; }
 .saveStatus strong { display: block; font-size: 18px; }
 .saveStatus p { margin: 6px 0 0; line-height: 1.5; }
@@ -584,7 +613,7 @@
   }
   .stickyPersonName { display: block; font-size: 13px; margin-bottom: 6px; }
   .inlineActivities .tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin: 0; }
-  .inlineActivities .tools button { min-height: 44px; padding: 8px; font-size: 13px; }
+  .inlineActivities .tools button { min-height: 44px; padding: 8px; font-size: 15px; }
   .inlineActivities .tools button:first-child { grid-column: 1 / -1; }
   .inlineEditor :is(input,select,textarea,button) { scroll-margin-top: calc(var(--outreach-header-height, 0px) + 190px); }
   .activityChoices { grid-template-columns: minmax(0, 1fr); }
@@ -632,6 +661,9 @@
   .person {
     padding: 14px;
   }
+  .cardPreparation .personGuidance, .callerPerson .callBriefing, .cardWork { padding: 14px; }
+  .cardWork { padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+  .cardWork .form .activityChoices { grid-template-columns: minmax(0, 1fr); }
   .tools button {
     flex: 1 1 145px;
   }

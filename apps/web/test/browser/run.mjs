@@ -795,6 +795,31 @@ try{
   await waitFor(`document.activeElement.id==='manual-cash-heading'`);
   await check(`![...document.querySelectorAll('button')].some(b=>b.checkVisibility()&&/^(Add |Edit |Archive|Restore|Manage |Refresh )/.test(b.textContent.trim()))&&window.fixture.requests.every(r=>r.method==='GET')`,'Read-only review exposed writes or refreshes');
   await finish('revenue-shared-viewer-navigation',390);
+  for(const width of [1440,1280,1024,768,390,320]){
+    await load(width,'card_layout');
+    const preparation=`${first}.querySelector('[data-outreach-preparation]')`;
+    const workspace=`${first}.querySelector('[data-outreach-workspace]')`;
+    const briefing=`${first}.querySelector('[data-outreach-briefing]')`;
+    const work=`${first}.querySelector('[data-outreach-work]')`;
+    await evaluate(`${briefing}.scrollIntoView({block:'center'})`);
+    await waitFor(`${first}.innerText.includes('Recorded lifetime giving')`);
+    await check(`${preparation}.innerText.includes("Why you're calling")&&${preparation}.innerText.includes('Ask whether the January payment is still on track.')`,'Missing manager instructions');
+    await check(`${preparation}.getBoundingClientRect().bottom<=${workspace}.getBoundingClientRect().top`,'Contacts and purpose do not precede work');
+    await check(`!${briefing}.closest('details')&&${work}.querySelector('h4').innerText==='Record your call'`,'Briefing or work area hidden');
+    await check(`(()=>{const b=${briefing}.getBoundingClientRect(),w=${work}.getBoundingClientRect();return ${width>=1100?'b.right<w.left && w.top<b.bottom':'b.bottom<=w.top && Math.abs(b.left-w.left)<2'};})()`,'Wrong desktop/mobile card arrangement');
+    await check(`parseFloat(getComputedStyle(${briefing}.querySelector('.donor-briefing')).fontSize)>=16`,'Briefing text too small');
+    await check(`[...${first}.querySelectorAll('[data-outreach-toolbar] button')].every(b=>b.getBoundingClientRect().height>=44)`,'Activity buttons too small to tap');
+    await evaluate(`${first}.scrollIntoView({block:'start'})`);await shot('calling-card-layout-'+width);
+    await prepare(true);
+    await check(`${work}.contains(${first}.querySelector('form'))`,'Call form outside the work area');
+    await shot('calling-card-notes-'+width);
+    await call('Emulation.setDeviceMetricsOverride',{width:width>=1100?390:1280,height:844,deviceScaleFactor:1,mobile:width>=1100});
+    await check(`${first}.querySelector('textarea').value.includes('Fictional test call')&&!${button('Save to NXT')}.disabled`,'Resizing lost the draft or confirmation');
+    await check(`document.documentElement.scrollWidth<=innerWidth`,'Resized card overflows');
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await click('Cancel');assert.deepEqual(await ops(),[],'Layout interaction saved or submitted work');
+    await finish('calling-card-layout-and-draft-reflow',width);
+  }
   for(const width of [1280,390]){
     for(const preview of [false,true]){
       await load(width,'contact_types',preview);
@@ -862,7 +887,7 @@ try{
       assert.deepEqual(await ops(),outcome==='no_answer'?['record']:['record','submit']);
       await check(`window.fixture.state.tasks[0].stage==='follow_up'&&window.fixture.state.tasks[0].dueDate==='2026-12-04'&&window.fixture.state.tasks[0].events.length===1`,'Missed call did not stay open or recorded twice');
       await check(`window.fixture.state.tasks[0].events[0].result.outcome===${JSON.stringify(outcome)}&&window.fixture.state.tasks[0].events[0].result.notes===${JSON.stringify(note)}`,'Saved retry differs from reviewed outcome');
-      await check(`${first}.innerText.includes('Due 2026-12-04')&&${first}.innerText.includes('Follow-up needed')`,'Saved card does not show the next follow-up');
+      await check(`${first}.querySelector('time[datetime="2026-12-04"]')?.innerText==='Dec 4, 2026'&&${first}.innerText.includes('Follow-up needed')`,'Saved card does not show the next follow-up');
       await check(`${first}.querySelector('[aria-label="Recent outreach"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'No answer':'Left voicemail')})`,'New attempt missing from visible history');
       await click('Go to next person');await check(`document.activeElement.textContent==='Fictional Blake'`,'Retry next-person focus');
       await finish('quick-retry-'+outcome,width);
@@ -995,7 +1020,7 @@ try{
       await click('Tomorrow');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
       const retryDate=await evaluate(`${button('Tomorrow')}.title`);
       await click(outcome==='no_answer'?'Save practice draft':'Save practice action');await confirmation();
-      await check(`${first}.innerText.includes('Follow-up needed')&&${first}.innerText.includes(${JSON.stringify('Due ' + retryDate)})`,'Practice missed call completed the assignment');
+      await check(`${first}.innerText.includes('Follow-up needed')&&!!${first}.querySelector('time[datetime="${retryDate}"]')`,'Practice missed call completed the assignment');
       await check(`${first}.querySelector('[aria-label="Recent outreach"]').innerText.includes(${JSON.stringify(outcome==='no_answer'?'Saved in practice only':'Practice submission simulated')})`,'Practice history implied a real NXT save');
       assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice retry used live transport');
       await finish('practice-quick-retry-'+outcome+'-zero-network',width);
@@ -1030,7 +1055,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,136,'Incomplete browser scenario suite');
+  assert.equal(results.length,142,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
