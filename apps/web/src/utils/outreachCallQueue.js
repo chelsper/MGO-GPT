@@ -17,32 +17,24 @@ export function outreachCallLabel(task, today) {
 }
 
 // Saved data only. Pending NXT paperwork never makes a completed call due again.
+export function isOutreachCallReady(task, viewerId, today) {
+  return task.assigneeId === viewerId && task.assigneeAvailable && !task.removed && task.inCurrentQuery &&
+    validActionDate(task.dueDate) && (task.stage === "not_started" ||
+      (task.stage === "follow_up" && task.dueDate <= today)) &&
+    !task.events.some(event => ["processing", "review"].includes(event.state));
+}
+
+export function compareOutreachCalls(a, b, today) {
+  return outreachCallPriority(a, today) - outreachCallPriority(b, today) ||
+    a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+
 export function outreachCallQueue(saved, handledIds = []) {
   if (!saved?.canRecord || !validActionDate(saved.today)) return [];
   const handled = new Set(handledIds);
   return saved.tasks
-    .filter(
-      (task) =>
-        task.assigneeId === saved.viewerId &&
-        task.assigneeAvailable &&
-        !task.removed &&
-        task.inCurrentQuery &&
-        !handled.has(task.id) &&
-        validActionDate(task.dueDate) &&
-        (task.stage === "not_started" ||
-          (task.stage === "follow_up" && task.dueDate <= saved.today)) &&
-        !task.events.some((event) =>
-          ["processing", "review"].includes(event.state),
-        ),
-    )
-    .sort(
-      (a, b) =>
-        outreachCallPriority(a, saved.today) -
-          outreachCallPriority(b, saved.today) ||
-        a.dueDate.localeCompare(b.dueDate) ||
-        a.name.localeCompare(b.name) ||
-        a.id.localeCompare(b.id),
-    );
+    .filter(task => !handled.has(task.id) && isOutreachCallReady(task, saved.viewerId, saved.today))
+    .sort((a, b) => compareOutreachCalls(a, b, saved.today));
 }
 
 // Confirm the exact immutable result, not just a successful POST response.

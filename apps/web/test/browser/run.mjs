@@ -67,6 +67,7 @@ try{
   async function waitFor(expression){for(let i=0;i<120;i++){if(await evaluate(expression))return;await pause(100);}throw new Error(`Timeout: ${expression}`);}
   let first=`document.querySelector('article[aria-label="Fictional Avery"]')`;
   const button=(label,scope=first)=>`[...${scope}.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})`;
+  const viewButton=label=>`[...document.querySelectorAll('[aria-label="Call list views"] button')].find(b=>b.textContent.startsWith(${JSON.stringify(label)}))`;
   async function clickNode(expression){
     await evaluate(`(()=>{const el=${expression};if(!el||el.disabled)throw new Error('Unavailable click target');el.scrollIntoView({block:'center'});})()`);
     // Match browser automation actionability checks while lazy briefings settle.
@@ -82,7 +83,8 @@ try{
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<360?640:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     first=`document.querySelector('article[aria-label="Fictional Avery"]')`;
     await call('Page.navigate',{url:`${origin}/?scenario=${scenario}${preview?'&preview=1':''}`});
-    await waitFor(`!!window.fixture && !!document.querySelector('select')`);
+    await waitFor(`!!window.fixture && !!${viewButton('Ready to call')}`);
+    if(scenario==='history')await click('Review saved work','document');
     if(scenario!=='empty')await waitFor(`!!${first}`);
     acceptDialogs=true;
   }
@@ -881,7 +883,7 @@ try{
     assert.deepEqual(await ops(),[]);
     await shot(`cards-${width}`);
     await prepare();
-    await check(`document.querySelector('input[type="search"]').disabled && [...document.querySelectorAll('select')].some(s=>s.disabled)`,'Filtering should be locked during draft');
+    await check(`document.querySelector('input[type="search"]').disabled && ${viewButton('Ready to call')}.disabled && ${viewButton('Scheduled follow-ups')}.disabled && ${viewButton('Saved activity')}.disabled`,'Filtering should be locked during draft');
     await check(`${button('Other outcome',`document.querySelector('article[aria-label="Fictional Blake"]')`)}.disabled`,'Other card must not replace draft');
     acceptDialogs=false;await click('Cancel');await check(`${first}.querySelector('textarea').value.includes('Fictional test call')`,'Canceled discard lost notes');
     acceptDialogs=true;await click('Cancel');await check(`document.activeElement.textContent==='Other outcome'`,'Cancel focus');
@@ -1067,6 +1069,53 @@ try{
     }
   }
 
+  for(const width of [1280,390,320]){
+    for(const preview of [false,true]){
+      await load(width,'views',preview);
+      const names=()=>evaluate(`[...document.querySelectorAll('article')].map(a=>a.getAttribute('aria-label'))`);
+      assert.deepEqual(await names(),['Fictional Overdue','Fictional Avery']);
+      await check(`${viewButton('Ready to call')}.getAttribute('aria-pressed')==='true'&&${viewButton('Ready to call')}.textContent.includes('2')`,'Ready is not the counted default');
+      await evaluate(`window.scrollTo(0,0)`);
+      await check(`[...document.querySelectorAll('[aria-label="Call list views"] button')].every(b=>b.getBoundingClientRect().height>=44)`,'View buttons are too small to tap');
+      await shot('ready-view-'+(preview?'preview-':'')+width);
+      if(!preview){await click('Go to next person','document');await waitFor(`document.activeElement.textContent==='Fictional Overdue'`);}
+      await clickNode(viewButton('Scheduled follow-ups'));
+      assert.deepEqual(await names(),['Fictional Future']);
+      await check(`document.querySelector('article small time').parentElement.textContent.includes('Call again Dec 4, 2026')`,'Scheduled follow-up has no current date');
+      await shot('scheduled-view-'+(preview?'preview-':'')+width);
+      await clickNode(viewButton('Saved activity'));
+      assert.deepEqual(await names(),['Fictional Complete']);
+      await click('Review saved work','document');
+      assert.deepEqual(await names(),['Fictional Draft']);
+      await check(`!document.querySelector('article a[href^="tel:"]')&&!document.querySelector('article [data-outreach-toolbar]')`,'Saved work review offers a new call');
+      await check(`!document.body.innerText.includes('Select a phone number to call, then record what happened.')`,'Saved work review tells the caller to make another call');
+      await check(`document.querySelector('article').innerText.includes('Draft saved - not sent to NXT')`,'Draft status missing in saved work');
+      await shot('review-view-'+(preview?'preview-':'')+width);
+      await click('All my people','document');await check(`document.querySelectorAll('article').length===5`,'All people lost assignments');
+      if(preview)await check(`!document.querySelector('article a[href^="tel:"]')`,'Preview can call');
+      await clickNode(viewButton('Ready to call'));
+      await evaluate(`window.fixture.state.today='2026-12-04'`);
+      await click('Reload saved outreach','document');await waitFor(`${viewButton('Ready to call')}.textContent.includes('3')`);
+      assert.deepEqual(await names(),['Fictional Overdue','Fictional Future','Fictional Avery']);
+      await check(`${viewButton('Scheduled follow-ups')}.textContent.includes('0')`,'Due follow-up is still scheduled');
+      assert.deepEqual(await ops(),[],'Reading the views triggered a write or NXT lookup');
+      await finish(preview?'caller-views-readonly-preview':'caller-views-ready-scheduled-saved-review',width);
+    }
+    await load(width);await click('No answer');await click('Tomorrow');
+    await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await click('Save to NXT');await confirmation();
+    await check(`${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes('Saved to NXT')`,'Save receipt is missing');
+    await click('Go to next person');await waitFor(`document.activeElement.textContent==='Fictional Blake'`);
+    await check(`!${first}`,'Saved follow-up stayed in Ready after next');
+    await clickNode(viewButton('Scheduled follow-ups'));await waitFor(`!!${first}`);
+    await check(`${first}.querySelector('small time').getAttribute('datetime')==='2026-12-04'`,'Scheduled date differs from saved follow-up');
+    await clickNode(viewButton('Ready to call'));
+    await evaluate(`window.fixture.state.today='2026-12-04'`);
+    await click('Go to next person','document');await waitFor(`document.activeElement.textContent==='Fictional Avery'`);
+    await check(`document.querySelector('article')===${first}`,'Newly due follow-up not returned to Ready');
+    assert.deepEqual(await ops(),['record','submit'],'View change or day rollover repeated a save');
+    await finish('saved-follow-up-next-person-and-next-day-return',width);
+  }
   for(const width of [390,320]){
     await load(width);
     await evaluate(`${first}.querySelector('[aria-label="Donor briefing"]').scrollIntoView({block:'center'})`);
@@ -1090,12 +1139,13 @@ try{
   }
   await load(390,'many');await pause(300);
   await check(`window.fixture.requests.filter(r=>r.url.includes('/briefing?')).length<25`,'Loaded all offscreen briefings');
-  await click('Go to next person','document');await waitFor(`document.body.innerText.includes('Page 2 of 2')`);
+  await click('Next','document');await waitFor(`document.body.innerText.includes('Page 2 of 2')`);
+  await click('Go to next person','document');await waitFor(`document.body.innerText.includes('Page 1 of 2')`);
   await waitFor(`document.activeElement.textContent==='Fictional Person 25'`);
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,145,'Incomplete browser scenario suite');
+  assert.equal(results.length,154,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

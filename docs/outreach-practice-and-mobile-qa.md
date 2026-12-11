@@ -45,6 +45,23 @@ replacing the draft or submitting anything. The person's name remains on the bar
 
 ## Calling Card Layout
 
+The assigned call list opens in **Ready to call**: overdue follow-ups first, then
+due assignments, then people not yet contacted. **Go to next person** uses the
+same order. Future follow-ups appear in **Scheduled follow-ups**, with a clear
+**Call again** date, and return to Ready when their due date arrives and the saved
+list is reloaded. **Saved activity** separates completed outreach, no-action
+decisions, and confirmed calls parked for today. **All my people** keeps the full
+assignment history accessible.
+
+**Review saved work** keeps drafts and unconfirmed saves separate from new calls,
+including an earlier unfinished save behind a newer confirmed activity. It does
+not offer dialing or new-outcome controls. Assignments unavailable for calling
+also remain visible for checking. Changing views does not contact NXT or save
+anything. An open draft locks view changes; canceling preserves the previous view.
+A new save confirmation stays on its card until the caller changes views or
+chooses the next person. Read-only previews use the same categories without
+receiving recording permission.
+
 The numbered card header identifies the person, due date, and outreach status.
 **Why you're calling** and labeled contact details come first. Person-specific
 manager notes remain expanded, including talking points and suggested next steps.
@@ -102,3 +119,10 @@ clearing dates when completing outreach, restoring follow-up without silently
 restoring an old date, changing the outcome without losing notes, explicit NXT
 confirmation, and next-person navigation at desktop and narrow phone widths.
 Read-only previews cannot enter or save outcomes through any shortcut.
+
+Ready-view checks cover desktop, 390px and 320px phones: matching list/next-person
+order, separate future follow-ups/completed work/drafts, no calls from the saved
+work review, readonly previews, pagination, and follow-ups returning on their due
+date without another NXT write. Component and utility checks cover reassigned or
+removed unfinished work, invalid/unavailable assignments, date rollover, and
+retaining save confirmations until the caller moves on.

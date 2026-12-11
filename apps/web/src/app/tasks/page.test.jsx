@@ -116,12 +116,12 @@ it("returns to the originating preview button with the same search and status an
   const confirm = vi.spyOn(window, "confirm");
   render(<Page />);
   await screen.findByRole("button", { name: "Other outcome" });
-  fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });
+  fireEvent.click(screen.getByRole("button", { name: "All my people" }));
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Avery" } });
   fireEvent.click(screen.getByRole("button", { name: "Other outcome" }));
   fireEvent.click(screen.getByRole("button", { name: "Close activity preview" }));
   expect(screen.getByRole("button", { name: "Other outcome" })).toHaveFocus();
-  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("all");
+  expect(screen.getByRole("button", { name: "All my people" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("searchbox")).toHaveValue("Avery");
   expect(screen.queryByRole("region", { name: "Read-only call preview" })).not.toBeInTheDocument();
   expect(confirm).not.toHaveBeenCalled();
@@ -132,6 +132,7 @@ it("keeps pending NXT history read-only inside and outside the call preview", as
   outreach.tasks[0].events = [{ id: "saved-draft", actorId: 8, actorName: "Fictional Caller", state: "draft",
     result: { outcome: "reached", actionDate: "2026-11-20", notes: "Saved conversation, not a new action.", nextDate: "2026-12-01" } }];
   render(<Page />);
+  fireEvent.click(await screen.findByRole("button", { name: "All my people" }));
   fireEvent.click(await screen.findByRole("button", { name: "Other outcome" }));
   const preview = screen.getByRole("article", { name: "Fictional Avery" });
   fireEvent.click(within(preview).getByText("1 recorded outcome(s)"));

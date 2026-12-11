@@ -112,9 +112,9 @@ it("saves locally and keeps the unfinished NXT update reachable without another 
   fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
   await screen.findByRole("region", { name: "Saved assignment confirmation" });
   expect(writes.map(body => body.operation)).toEqual(["record"]);
-  fireEvent.change(screen.getByLabelText("Status"), { target: { value: "nxt" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review saved work" }));
   expect(screen.getByRole("button", { name: "Save this draft to NXT" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Go to next person" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Go to next person" })).not.toBeInTheDocument();
 });
 it("opens only the caller's unfinished NXT work even after reassignment", async () => {
   state.tasks[0].assigneeId = 9;

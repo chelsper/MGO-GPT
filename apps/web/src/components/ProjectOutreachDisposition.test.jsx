@@ -95,13 +95,12 @@ it("reopens only after confirmation, returning to open assignments without any N
   state.tasks[0] = {...state.tasks[0],stage:"complete",version:2,noActionNeeded:{reason:"Handled elsewhere",actorId:8,actorName:"Fictional Caller"}};
   const confirm = vi.spyOn(window,"confirm").mockReturnValue(false);
   render(<Panel report={report} snapshot={snapshot} callerMode />);
-  await screen.findByLabelText("Status");
-  chooseStatus("no_action_needed");
+  fireEvent.click(await screen.findByRole("button", { name: /^Saved activity/ }));
   fireEvent.click(screen.getByRole("button", {name:"Reopen assignment"}));
   expect(requests).toEqual([]);
   confirm.mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", {name:"Reopen assignment"}));
-  await waitFor(() => expect(screen.getByLabelText("Status")).toHaveValue("open"));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Ready to call/ })).toHaveAttribute("aria-pressed", "true"));
   expect(requests.map(item => item.operation)).toEqual(["reopen"]);
   expect(screen.getByRole("button", {name:"Other outcome",exact:true})).toBeEnabled();
 });
