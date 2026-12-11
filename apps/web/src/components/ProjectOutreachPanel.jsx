@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { INTERACTION_TYPES } from "@/utils/actionEntryOptions";
+import { INTERACTION_TYPES, validActionDate } from "@/utils/actionEntryOptions";
 import {
   outreachPeople,
   outreachCounts,
@@ -30,7 +30,7 @@ import OutreachDonorBriefing from "./OutreachDonorBriefing";
 import OutreachCardBriefing from "./OutreachCardBriefing";
 import OutreachRecentHistory from "./OutreachRecentHistory";
 import OutreachSaveStatus from "./OutreachSaveStatus";
-import { outreachBriefings } from "@/utils/outreachBriefing";
+import { briefingDate, outreachBriefings } from "@/utils/outreachBriefing";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
 import { outreachCallSummary, outreachResumeQueue } from "@/utils/outreachCallSummary";
@@ -1910,17 +1910,39 @@ export default function ProjectOutreachPanel({
                               <h3 tabIndex={callerMode ? -1 : undefined}
                                 ref={node => { if (task) { if (node) cardHeadings.current.set(task.id, node); else cardHeadings.current.delete(task.id); } }}>{person.name}</h3>
                               {!callerMode && <small>System ID {person.constituentId}</small>}
-                              {callerMode && task && <small>Due {task.dueDate}{task.dueDate < saved.today && task.stage !== "complete" ? " / Overdue" : ""}</small>}
+                              {callerMode && task && <small>Due <time dateTime={validActionDate(task.dueDate) ? task.dueDate : undefined}>
+                                {validActionDate(task.dueDate) ? briefingDate(task.dueDate) : "date not available"}
+                              </time>{task.dueDate < saved.today && task.stage !== "complete" ? " / Overdue" : ""}</small>}
                               {!callerMode && task?.manuallyAdded && <p className={styles.help}>Added in app; kept when the query refreshes.</p>}
                             </div>
                           </div>
-                          <span>
+                          <span className={callerMode ? styles.cardStage : undefined}>
                             {task?.removed ? "Removed" : task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
                           </span>
                         </div>
-                        {callerMode && task && <OutreachSaveStatus task={task} event={callEvent}
-                          attempted={inlineRecovery} busy={saving && inlineRecovery} send={callAttempt?.send} practice={!!practice} />}
-                        {callerMode && task && <OutreachRecentHistory task={task} today={saved.today} practice={!!practice} showHistory={historyEvents.length > 0} />}
+                        <div className={callerMode ? styles.cardPreparation : undefined} data-outreach-preparation={callerMode || undefined}>
+                          <div>
+                            <PersonGuidance guidance={task?.guidance} compact={!callerMode}
+                              title={callerMode ? "Why you're calling" : undefined} />
+                            {callerMode && !hasOutreachGuidance(task?.guidance) && <section className={styles.personGuidance}>
+                              <h4>Why you're calling</h4>
+                              <p>Follow the project instructions above and review this person's donor briefing.</p>
+                            </section>}
+                          </div>
+                          <div>
+                            {callerMode && <h4 className={styles.contactHeading}>Contact details</h4>}
+                            {callerMode
+                              ? <OutreachContactDetails person={person} practice={!!practice} readOnly={!!practice || !!previewUserId || inlineUnavailable || !ownTask || !saved.canRecord || noActionNeeded(task)} />
+                              : <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && ownTask && task.inCurrentQuery && task.assigneeAvailable} />}
+                            {person.restrictions.length > 0 && (
+                              <p className={styles.warning}>
+                                Review contact restrictions:{" "}
+                                {person.restrictions.join(" / ")}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className={callerMode ? styles.cardWorkspace : undefined} data-outreach-workspace={callerMode || undefined}>
                         {callerMode && task && (inlineOpen || inlinePreview || previewUserId || (ownTask && saved.canRecord && !noActionNeeded(task))) &&
                           <section data-outreach-toolbar className={styles.inlineActivities}
                             aria-label={`${inlineOpen || inlinePreview ? "Current" : "Choose"} outreach activity for ${task.name}`}>
@@ -1945,27 +1967,7 @@ export default function ProjectOutreachPanel({
                             {previewUserId && <small>Read-only preview</small>}
                             {practice && <small>No live calls or NXT writes</small>}
                           </section>}
-                        <PersonGuidance guidance={task?.guidance} compact={!callerMode} />
-                        {callerMode
-                          ? <OutreachContactDetails person={person} practice={!!practice} readOnly={!!practice || !!previewUserId || inlineUnavailable || !ownTask || !saved.canRecord || noActionNeeded(task)} />
-                          : <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && ownTask && task.inCurrentQuery && task.assigneeAvailable} />}
-                        {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
-                          <p className={styles.notes}>{task.noActionNeeded.reason}</p>
-                          <p className={styles.help}>Saved by {task.noActionNeeded.actorName || "staff"}. {savedDispositionTime(task.noActionNeeded.closedAt)}. No NXT action required for this decision.</p>
-                          {!previewUserId && saved.canRecord && task.assigneeId === saved.viewerId && <button type="button"
-                            disabled={blocked || !!editing || !task.inCurrentQuery || !task.assigneeAvailable || !!identity.error ||
-                              task.events.some(event => event.state !== "confirmed")}
-                            onClick={() => {
-                              if (window.confirm(`Reopen ${task.name}'s assignment? The due date stays ${task.dueDate}. Its previous reason is kept in the audit history; nothing is sent to NXT.`))
-                                changeDisposition(task, "", true);
-                            }}>Reopen assignment</button>}
-                        </section>}
-                        {person.restrictions.length > 0 && (
-                          <p className={styles.warning}>
-                            Review contact restrictions:{" "}
-                            {person.restrictions.join(" / ")}
-                          </p>
-                        )}
+                        <div className={callerMode ? styles.cardBriefing : undefined} data-outreach-briefing={callerMode || undefined}>
                         {callerMode && task
                           ? <OutreachCardBriefing reportKey={report.key} task={task} person={person} saved={saved} practice={practice}
                               active={ownTask && !task.removed && !loading && !refreshing && !error} />
@@ -2042,6 +2044,24 @@ export default function ProjectOutreachPanel({
                               </button>
                             )}
                         </div>
+                        </div>
+                        <div className={callerMode ? styles.cardWork : undefined} data-outreach-work={callerMode || undefined}>
+                        {callerMode && task && <>
+                          <h4 className={styles.workHeading}>Record your call</h4>
+                          <OutreachSaveStatus task={task} event={callEvent}
+                            attempted={inlineRecovery} busy={saving && inlineRecovery} send={callAttempt?.send} practice={!!practice} />
+                        </>}
+                        {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
+                          <p className={styles.notes}>{task.noActionNeeded.reason}</p>
+                          <p className={styles.help}>Saved by {task.noActionNeeded.actorName || "staff"}. {savedDispositionTime(task.noActionNeeded.closedAt)}. No NXT action required for this decision.</p>
+                          {!previewUserId && saved.canRecord && task.assigneeId === saved.viewerId && <button type="button"
+                            disabled={blocked || !!editing || !task.inCurrentQuery || !task.assigneeAvailable || !!identity.error ||
+                              task.events.some(event => event.state !== "confirmed")}
+                            onClick={() => {
+                              if (window.confirm(`Reopen ${task.name}'s assignment? The due date stays ${task.dueDate}. Its previous reason is kept in the audit history; nothing is sent to NXT.`))
+                                changeDisposition(task, "", true);
+                            }}>Reopen assignment</button>}
+                        </section>}
                         {callerMode && task && <div data-outreach-editor tabIndex={-1} className={styles.inlineEditor}>
                           {inlineOpen && callUnavailable && <p className={styles.warning}>
                             This assignment or its saved status changed. New outcomes are paused; your draft and saved history are kept.
@@ -2073,10 +2093,12 @@ export default function ProjectOutreachPanel({
                             {callQueue.length > 0 && <button type="button" disabled={blocked || inlineLocked} onClick={() => focusCard(callQueue[0])}>Go to next person</button>}
                           </section>}
                         </div>}
+                        {callerMode && task && <OutreachRecentHistory task={task} today={saved.today} practice={!!practice} showHistory={historyEvents.length > 0} />}
                         {historyEvents.length > 0 && (
                           <details data-outreach-history className={styles.fullOutreachHistory} open={callerMode && status === "nxt" ? true : undefined}>
                             <summary>
-                              {historyEvents.length} recorded outcome(s)
+                              {callerMode && <>Previous activity <span aria-hidden="true"> / </span></>}
+                              <span>{historyEvents.length} recorded outcome(s)</span>
                             </summary>
                             {historyEvents.map((event) => (
                               <div key={event.id} className={styles.event}>
@@ -2105,6 +2127,8 @@ export default function ProjectOutreachPanel({
                             ))}
                           </details>
                         )}
+                        </div>
+                        </div>
                       </article>
                     );
                   })}

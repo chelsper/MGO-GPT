@@ -77,7 +77,48 @@ it("shows both full briefings, contacts and three actions immediately without a 
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(posts).toEqual([]);
   expect(card().getByText("Person 1 of 2")).toBeVisible();
+  expect(card().getByText("Dec 31, 2026")).toHaveAttribute("datetime", "2026-12-31");
   expect(card("Fictional Blake").getByText("Person 2 of 2")).toBeVisible();
+});
+
+it("keeps purpose and contacts ahead of a separate briefing and same-card work area", async () => {
+  state.tasks[0].guidance = { objective: "Confirm the January installment.", talkingPoints: "Ask about the campus visit." };
+  await mount();
+  const article = screen.getByRole("article", { name: "Fictional Avery" });
+  const preparation = article.querySelector("[data-outreach-preparation]");
+  const workspace = article.querySelector("[data-outreach-workspace]");
+  const briefing = article.querySelector("[data-outreach-briefing]");
+  const work = article.querySelector("[data-outreach-work]");
+  expect(within(preparation).getByRole("heading", { name: "Why you're calling" })).toBeVisible();
+  expect(within(preparation).getByText("Confirm the January installment.")).toBeVisible();
+  expect(within(preparation).getByRole("region", { name: "Saved contact details" })).toBeVisible();
+  expect(preparation.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(await within(briefing).findByText(/3 active pledges/)).toBeVisible();
+  expect(within(work).getByRole("heading", { name: "Record your call" })).toBeVisible();
+  expect(within(work).getByRole("region", { name: "NXT save status" })).toBeVisible();
+  expect(work.querySelector("[aria-label='Donor briefing']")).toBeNull();
+  record();
+  expect(within(work).getByRole("form", { name: /Record outcome/ })).toBeVisible();
+  expect(within(briefing).getByText(/3 active pledges/)).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
+it("keeps previous notes collapsed but available beside the briefing", async () => {
+  state.tasks[0].events = [{ id: "previous-call", actorId: 8, actorName: "Fictional Caller", state: "confirmed", actionId: "900",
+    result: { actionDate: "2026-11-19", outcome: "voicemail", notes: "Previous call notes.", stage: "follow_up" } }];
+  await mount();
+  const article = screen.getByRole("article", { name: "Fictional Avery" });
+  const work = within(article.querySelector("[data-outreach-work]"));
+  const previous = article.querySelector("[data-outreach-history]");
+  expect(previous.open).toBe(false);
+  expect(work.getByText(/Previous activity/)).toBeVisible();
+  expect(work.getByText("Previous call notes.")).not.toBeVisible();
+  previous.scrollIntoView = vi.fn();
+  fireEvent.click(work.getByRole("button", { name: "View notes & full history" }));
+  expect(previous.open).toBe(true);
+  expect(previous.querySelector("summary")).toHaveFocus();
+  expect(work.getByText("Previous call notes.")).toBeVisible();
+  expect(posts).toEqual([]);
 });
 
 it("opens one form in its card, keeps other cards visible and protects drafts from filtering and switching", async () => {

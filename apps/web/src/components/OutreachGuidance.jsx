@@ -18,7 +18,7 @@ export function CallerInstructions({ instructions }) {
   </section>;
 }
 
-export function PersonGuidance({ guidance, compact = false }) {
+export function PersonGuidance({ guidance, compact = false, title = "Outreach details for this person" }) {
   if (!hasOutreachGuidance(guidance)) return null;
   const timestamp = new Date(guidance.updatedAt);
   const content = <>
@@ -31,7 +31,7 @@ export function PersonGuidance({ guidance, compact = false }) {
   </>;
   return compact
     ? <details className={styles.personGuidance}><summary>Outreach details for this person{guidance.objective && `: ${guidance.objective}`}</summary>{content}</details>
-    : <section className={styles.personGuidance} aria-label="Outreach details for this person"><h4>Outreach details for this person</h4>{content}</section>;
+    : <section className={styles.personGuidance} aria-label="Outreach details for this person"><h4>{title}</h4>{content}</section>;
 }
 
 export default function OutreachGuidanceEditor({ edit, busy, stale, onSave, onCancel, onSkip }) {
