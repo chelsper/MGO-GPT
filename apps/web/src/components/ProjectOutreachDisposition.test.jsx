@@ -103,7 +103,7 @@ it("reopens only after confirmation, returning to open assignments without any N
   fireEvent.click(screen.getByRole("button", {name:"Reopen assignment"}));
   await waitFor(() => expect(screen.getByLabelText("Status")).toHaveValue("open"));
   expect(requests.map(item => item.operation)).toEqual(["reopen"]);
-  expect(screen.getByRole("button", {name:"Record outreach",exact:true})).toBeEnabled();
+  expect(screen.getByRole("button", {name:"Other outcome",exact:true})).toBeEnabled();
 });
 
 it.each(["draft","processing","review"])("does not hide a %s NXT action with an app-only closure", async pending => {

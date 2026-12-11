@@ -25,10 +25,10 @@ it("shows fictional full briefings with no live profile, call, copy or managemen
   expect(screen.queryByRole("button", { name: /^Copy / })).not.toBeInTheDocument();
 });
 it("simulates submission in the real form and resets all temporary history", async () => {
-  await start(); fireEvent.click(card().getByRole("button", { name: "Record outreach", exact: true }));
+  await start(); fireEvent.click(card().getByRole("button", { name: "Other outcome", exact: true }));
   expect(screen.getByRole("button", { name: "Go to my notes" })).toBeVisible();
-  fireEvent.click(screen.getByRole("radio", { name: "Reached", exact: true }));
-  fireEvent.change(screen.getByLabelText("Next step"), { target: { value: "complete" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Spoke with them", exact: true }));
+  fireEvent.change(screen.getByLabelText("Is another contact needed?"), { target: { value: "complete" } });
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Fictional practice call" } });
   const submit = screen.getByRole("button", { name: "Save practice action" });
   expect(submit).toBeDisabled();
@@ -55,7 +55,7 @@ it("requires a reason, simulates app-only closure and permits reopening", async 
   await card().findByRole("region", { name: "Saved assignment confirmation" });
   expect(screen.queryByText("1 recorded outcome(s)")).not.toBeInTheDocument();
   fireEvent.click(card().getByRole("button", { name: "Reopen assignment" }));
-  expect(await card().findByRole("button", { name: "Record outreach", exact: true })).toBeEnabled();
+  expect(await card().findByRole("button", { name: "Other outcome", exact: true })).toBeEnabled();
 });
 it("shows three example actions, requires review, and simulates linking without an NXT lookup", async () => {
   await start(); fireEvent.click(card().getByRole("button", { name: "Already recorded in NXT", exact: true }));

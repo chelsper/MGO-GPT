@@ -14,12 +14,22 @@ list still contains real records and its NXT submission controls remain live.
 Practice does not change access, assignments, portfolios, NXT data or app history.
 Calls, copy controls and NXT profile links are unavailable in practice.
 
-For **No answer** or **Left voicemail**, choose when to try again, review the
-short editable note and confirm it is accurate, then save. The assignment stays
-open for follow-up. **More options: call date or finish outreach** keeps backdating
-and explicit completion available without adding steps to a routine missed call.
+Choose **Spoke with them**, **No answer**, or **Left voicemail** directly on the
+person's card. A shortcut only opens a draft; it does not save or submit anything.
+**Other outcome**, **Already recorded in NXT**, and **No action needed** remain
+separate choices.
+
+Answer **Is another contact needed?** For a follow-up, choose a date. For
+**No answer** or **Left voicemail**, review the short editable note and confirm it
+is accurate, then save. The assignment stays open unless the caller explicitly
+chooses **No - this outreach is complete**. **Change call date** allows backdating.
 Changing an outcome never saves anything and requires confirmation again. Edited
 notes are preserved, including when switching between activities.
+
+Only a confirmed NXT result says **Saved to NXT**. Its confirmation also shows
+whether outreach is complete or when follow-up is on the app's call list. The
+follow-up is not a separate planned NXT action. Drafts, uncertain saves, app-only
+decisions, and practice results must never imply successful live NXT submission.
 
 Each assigned person's card shows **Recent outreach** once there is saved history
 for that project. It lists the latest three activities by interaction date, the
@@ -86,3 +96,9 @@ follow-up state, app-only versus NXT submission, next-person navigation, and the
 same paths in practice with no network requests. Component tests also cover edited
 or cleared notes, explicit completion, backdating, canceled discard and rejected
 saves retaining the draft.
+
+Direct-outcome checks cover keyboard activation, focus on the next question,
+clearing dates when completing outreach, restoring follow-up without silently
+restoring an old date, changing the outcome without losing notes, explicit NXT
+confirmation, and next-person navigation at desktop and narrow phone widths.
+Read-only previews cannot enter or save outcomes through any shortcut.

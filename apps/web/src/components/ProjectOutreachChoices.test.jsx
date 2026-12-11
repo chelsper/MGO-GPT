@@ -24,13 +24,13 @@ const choose = name => fireEvent.click(screen.getByRole("button", {name, exact:t
 const change = () => choose("Change activity");
 async function open(props = {}) {
   const view = render(<Panel report={report} snapshot={snapshot} callerMode {...props} />);
-  await screen.findByRole("button", {name: "Record outreach", exact:true});
+  await screen.findByRole("button", {name: "Other outcome", exact:true});
   return view;
 }
 function fillRecord() {
-  choose("Record outreach");
-  fireEvent.click(screen.getByRole("radio", {name:"Reached",exact:true}));
-  fireEvent.change(screen.getByLabelText("Next step"), {target:{value:"complete"}});
+  choose("Other outcome");
+  fireEvent.click(screen.getByRole("radio", {name:"Spoke with them",exact:true}));
+  fireEvent.change(screen.getByLabelText("Is another contact needed?"), {target:{value:"complete"}});
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Unsaved fictional outreach"}});
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
 }
@@ -44,7 +44,7 @@ async function checkExisting() {
 it("starts with three clear choices and no preselected form or provider request", async () => {
   await open();
   const choices = screen.getByRole("region", {name:"Choose outreach activity for Fictional Avery"});
-  for (const name of ["Record outreach", "Already recorded in NXT", "No action needed"]) {
+  for (const name of ["Other outcome", "Already recorded in NXT", "No action needed"]) {
     expect(within(choices).getByRole("button", {name,exact:true})).toBeEnabled();
   }
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
@@ -58,12 +58,12 @@ it("starts with three clear choices and no preselected form or provider request"
   expect(requests).toEqual([]);
 });
 
-it.each(["Record outreach", "Already recorded in NXT", "No action needed"])("opens only the %s fields and returns focus without saving", async name => {
+it.each(["Other outcome", "Already recorded in NXT", "No action needed"])("opens only the %s fields and returns focus without saving", async name => {
   await open(); choose(name);
   expect(screen.getAllByRole("form")).toHaveLength(1);
   expect(screen.queryByRole("region", {name:/Choose outreach activity/})).not.toBeInTheDocument();
-  if (name === "Record outreach") {
-    expect(screen.getByRole("radio", {name:"Reached",exact:true})).toHaveFocus();
+  if (name === "Other outcome") {
+    expect(screen.getByRole("radio", {name:"Spoke with them",exact:true})).toHaveFocus();
     expect(screen.getByLabelText("Notes")).toBeVisible();
     expect(screen.queryByRole("group", {name:"Reason no action is needed"})).not.toBeInTheDocument();
   } else if (name === "No action needed") {
@@ -90,9 +90,9 @@ it("retains separate drafts and submits only the explicitly selected path", asyn
   change(); await checkExisting();
   fireEvent.change(screen.getByLabelText("Recorded interaction outcome"), {target:{value:"voicemail"}});
   fireEvent.click(screen.getByLabelText(/I reviewed the action/));
-  change(); choose("Record outreach");
+  change(); choose("Other outcome");
   expect(screen.getByLabelText("Notes")).toHaveValue("Unsaved fictional outreach");
-  expect(screen.getByRole("radio", {name:"Reached",exact:true})).toBeChecked();
+  expect(screen.getByRole("radio", {name:"Spoke with them",exact:true})).toBeChecked();
   expect(screen.getByLabelText(/I confirm this records/)).toBeChecked();
   change(); choose("No action needed");
   expect(screen.getByLabelText("Explanation (required)")).toHaveValue("Unsaved app-only reason");
@@ -102,7 +102,7 @@ it("retains separate drafts and submits only the explicitly selected path", asyn
   expect(screen.getByLabelText("Recorded interaction outcome")).toHaveValue("voicemail");
   expect(screen.getByLabelText(/I reviewed the action/)).toBeChecked();
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting"]);
-  change(); choose("Record outreach"); choose("Save draft (not sent to NXT)");
+  change(); choose("Other outcome"); choose("Save draft (not sent to NXT)");
   await screen.findByRole("alert");
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting", "record"]);
   expect(requests[2].result).toMatchObject({outcome:"reached",notes:"Unsaved fictional outreach",stage:"complete"});
@@ -135,7 +135,7 @@ it.each(["record", "reason", "existing"])("warns before leaving a hidden %s draf
 it("allows all three read-only previews but no data entry, provider lookups or writes", async () => {
   Object.assign(state, {canRecord:false,canManage:false,canManageAccounts:false,workspace:{id:8,name:"Fictional Caller",readOnly:true}});
   await open({previewUserId:8});
-  choose("Record outreach");
+  choose("Other outcome");
   expect(screen.getByLabelText("Notes")).toBeDisabled();
   expect(screen.getByRole("button", {name:"Save to NXT"})).toBeDisabled();
   change(); choose("Already recorded in NXT");
@@ -180,7 +180,7 @@ it("does not expose alternate paths after an uncertain existing-action link", as
   choose("Link existing action");
   await screen.findByRole("region", {name:"Existing action link status"});
   expect(screen.queryByRole("button", {name:"Change activity"})).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", {name:"Record outreach"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", {name:"Other outcome"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"No action needed"})).not.toBeInTheDocument();
   expect(requests.map(r => r.operation)).toEqual(["recentActions", "checkExisting", "linkExisting"]);
 });
@@ -188,7 +188,7 @@ it("does not expose alternate paths after an uncertain existing-action link", as
 it("disables every choice while source data is refreshing", async () => {
   const view = await open();
   view.rerender(<Panel report={report} snapshot={snapshot} callerMode refreshing />);
-  for (const name of ["Record outreach", "Already recorded in NXT", "No action needed"]) {
+  for (const name of ["Other outcome", "Already recorded in NXT", "No action needed"]) {
     const button = screen.getByRole("button", {name,exact:true});
     expect(button).toBeDisabled(); fireEvent.click(button);
   }
@@ -197,10 +197,10 @@ it("disables every choice while source data is refreshing", async () => {
 });
 
 it("keeps all choices blocked after the assignment moves to someone else", async () => {
-  await open(); choose("Record outreach"); change(); state.tasks[0].assigneeId = 9;
+  await open(); choose("Other outcome"); change(); state.tasks[0].assigneeId = 9;
   choose("Reload saved outreach");
   await screen.findByText(/This assignment or its saved status changed/);
-  for (const name of ["Record outreach", "Already recorded in NXT", "No action needed"]) {
+  for (const name of ["Other outcome", "Already recorded in NXT", "No action needed"]) {
     expect(screen.getByRole("button", {name,exact:true})).toBeDisabled();
   }
   expect(requests).toEqual([]);
