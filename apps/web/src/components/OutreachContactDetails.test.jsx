@@ -8,6 +8,16 @@ beforeEach(()=>{
   vi.stubGlobal("fetch",vi.fn(()=>{throw new Error("No network allowed");}));
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+it("keeps saved-work contacts non-dialing without calling the caller's own view a preview",()=>{
+  render(<Details reviewing person={{phones:["904-555-0100"]}}/>);
+  expect(screen.getByText("904-555-0100")).toBeVisible();
+  expect(screen.getByText(/Finish checking this saved work/)).toBeVisible();
+  expect(screen.queryByText(/preview only/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(copy).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
 it("shows every labeled phone and email while keeping manager previews non-dialing", () => {
   const person={contactDetails:[
     {label:"Cell phone",type:"phone",values:["904-555-0100"]},

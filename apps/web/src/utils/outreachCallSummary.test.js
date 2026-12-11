@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { outreachCallSummary, outreachRecordedDay, outreachResumeQueue } from "./outreachCallSummary";
+import { outreachCallSummary, outreachRecordedDay, outreachResumeQueue, outreachCallerViews } from "./outreachCallSummary";
 import { saved, result } from "../../test/fixtures/projectOutreach";
 
 const event = (id, patch = {}) => ({ id, actorId: saved.viewerId, createdAt: "2026-11-20T15:00:00Z", state: "draft", result, ...patch });
@@ -66,4 +66,59 @@ it("keeps completed, future, unavailable, other-caller, and removed assignments 
   for (const patch of [{ stage: "complete" }, { stage: "follow_up", dueDate: "2026-12-31" }, { assigneeAvailable: false }, { assigneeId: 9 }, { inCurrentQuery: false }]) {
     expect(outreachResumeQueue({ ...saved, tasks: [{ ...saved.tasks[0], ...patch }] })).toEqual([]);
   }
+});
+
+const task = (id, patch = {}) => ({ ...saved.tasks[0], id, name: id, events: [], ...patch });
+it("separates ready calls, scheduled follow-ups, completed work, and no-action decisions", () => {
+  const state = { ...saved, tasks: [task("new"), task("due", { dueDate: saved.today }),
+    task("late", { stage: "follow_up", dueDate: "2026-11-19" }),
+    task("later", { stage: "follow_up", dueDate: "2026-11-25" }),
+    task("done", { stage: "complete", events: [event("done", { state: "confirmed" })] }),
+    task("no-call", { stage: "complete", noActionNeeded: { reason: "Handled elsewhere" } }),
+    task("called-today", { stage: "follow_up", dueDate: saved.today, events: [event("today", { state: "confirmed" })] })] };
+  const views = outreachCallerViews(state);
+  expect(views.ready.map(t => t.id)).toEqual(["late", "due", "new"]);
+  expect(views.scheduled.map(t => t.id)).toEqual(["later"]);
+  expect(views.activity.map(t => t.id)).toEqual(["done", "no-call", "called-today"]);
+  expect(views.nxt).toEqual([]);
+  expect(new Set([...views.ready, ...views.scheduled, ...views.activity].map(t => t.id)).size).toBe(state.tasks.length);
+});
+it.each(["draft", "processing", "review", "unknown"])("keeps %s saves separate, even behind a newer successful save", state => {
+  const views = outreachCallerViews({ ...saved, tasks: [task("saved", { stage: "follow_up", dueDate: "2026-11-25",
+    events: [event("new", { state: "confirmed" }), event("old", { state, createdAt: "2026-11-01T12:00:00Z" })] })] });
+  expect(views.nxt.map(t => t.id)).toEqual(["saved"]);
+  expect([...views.ready, ...views.scheduled, ...views.activity]).toEqual([]);
+});
+it("keeps only the viewer's unfinished work reachable after removal or reassignment", () => {
+  const views = outreachCallerViews({ ...saved, tasks: [
+    task("reassigned", { assigneeId: 9, events: [event("own")] }),
+    task("removed", { removed: { reason: "No longer assigned" }, events: [event("own-removed")] }),
+    task("other", { assigneeId: 9, events: [event("other", { actorId: 9 })] }),
+    task("old-other", { assigneeId: 9, events: [event("old-own", { state: "confirmed" })] }),
+  ] });
+  expect(views.nxt.map(t => t.id)).toEqual(["reassigned", "removed"]);
+  expect(views.all.map(t => t.id)).toEqual(["reassigned", "removed"]);
+  expect(views.ready).toEqual([]);
+});
+it("flags unavailable and invalid-date open assignments rather than hiding them in the ready count", () => {
+  const views = outreachCallerViews({ ...saved, tasks: [task("query", { inCurrentQuery: false }),
+    task("caller", { assigneeAvailable: false }), task("date", { dueDate: "bad" })] });
+  expect(views.ready).toEqual([]);
+  expect(views.nxt.map(t => t.id)).toEqual(["query", "caller", "date"]);
+});
+it("uses the current follow-up date, moves it to ready on the due day, and keeps read-only previews accurate", () => {
+  const state = { ...saved, canRecord: false, tasks: [task("later", { stage: "follow_up", dueDate: "2026-11-21",
+    events: [event("call", { state: "confirmed", result: { ...result, nextDate: "2026-11-22" } })] })] };
+  expect(outreachCallerViews(state).scheduled.map(t => t.id)).toEqual(["later"]);
+  expect(outreachCallerViews({ ...state, today: "2026-11-21" }).ready.map(t => t.id)).toEqual(["later"]);
+  expect(outreachResumeQueue(state)).toEqual([]);
+  expect(state.canRecord).toBe(false);
+});
+it("does not turn session exclusions or missing dates into completed work", () => {
+  const state = { ...saved, tasks: [task("new")] };
+  const views = outreachCallerViews(state, ["new"]);
+  expect(views.ready).toEqual([]); expect(views.activity).toEqual([]);
+  expect(views.all).toHaveLength(1);
+  expect(outreachCallerViews({ ...state, today: "bad" }).ready).toEqual([]);
+  expect(state.tasks[0].stage).toBe("not_started");
 });

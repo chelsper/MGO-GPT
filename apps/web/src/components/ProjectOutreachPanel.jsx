@@ -33,7 +33,7 @@ import OutreachSaveStatus from "./OutreachSaveStatus";
 import { briefingDate, outreachBriefings } from "@/utils/outreachBriefing";
 import { outreachPhoneCoverage } from "@/utils/outreachReadiness";
 import OutreachCallSummary from "./OutreachCallSummary";
-import { outreachCallSummary, outreachResumeQueue } from "@/utils/outreachCallSummary";
+import { outreachCallSummary, outreachResumeQueue, outreachCallerViews } from "@/utils/outreachCallSummary";
 import { matchesOutreachProgress } from "@/utils/outreachProgress";
 import OutreachExistingAction from "./OutreachExistingAction";
 import { AddOutreachPerson, RemoveOutreachPerson } from "./OutreachRosterControls";
@@ -64,6 +64,13 @@ const retryNotes = {
   voicemail: "Called; left voicemail.",
 };
 const callOutcomes = [["reached", "Spoke with them"], ["no_answer", "No answer"], ["voicemail", "Left voicemail"]];
+const callerViews = {
+  ready: ["Ready to call", "Overdue follow-ups first, then calls due today, then people not yet contacted."],
+  scheduled: ["Scheduled follow-ups", "These people are scheduled for a later day. They return to Ready to call when their follow-up is due."],
+  activity: ["Saved activity", "Completed outreach, no-action decisions, and calls already saved today. History stays on each person's card."],
+  nxt: ["Saved work to check", "Review drafts and unconfirmed NXT saves here. Please do not enter the same call again. Some assignments may need help from Advancement Services."],
+  all: ["All my people", "All your assignments and saved work, including previous activity."],
+};
 
 function OutreachActivityBar({ label, children }) {
   const bar = useRef(null);
@@ -706,7 +713,7 @@ export default function ProjectOutreachPanel({
     [saving, setSaving] = useState(false);
   const [search, setSearch] = useState(""),
     [scope, setScope] = useState(""),
-    [status, setStatus] = useState(initialStatus === "nxt" ? "nxt" : "open");
+    [status, setStatus] = useState(initialStatus === "nxt" ? "nxt" : callerMode ? "ready" : "open");
   const [selected, setSelected] = useState([]),
     [assignee, setAssignee] = useState(""),
     [dueDate, setDueDate] = useState("");
@@ -727,6 +734,7 @@ export default function ProjectOutreachPanel({
   const cardHeadings = useRef(new Map());
   const savedConfirmations = useRef(new Map());
   const focusSavedResult = useRef(false);
+  const savedDay = useRef(null);
   const [guidanceEdit, setGuidanceEdit] = useState(null);
   const [guidanceFilter, setGuidanceFilter] = useState("all");
   const preparationHeading = useRef(null);
@@ -857,6 +865,11 @@ export default function ProjectOutreachPanel({
         "The saved query changed. Reload the project to continue; your recorded outcomes are kept.",
       );
     if (!signal.aborted) {
+      if (savedDay.current && savedDay.current !== data.today) {
+        setHandledCalls([]); setPausedCalls([]);
+        if (!editing && !callAttempt) setRetainedCards([]);
+      }
+      savedDay.current = data.today;
       setSaved(data);
       setError("");
       setSelected([]);
@@ -892,6 +905,10 @@ export default function ProjectOutreachPanel({
   }
   async function run(body, afterSave, throwFailure = false) {
     if (previewUserId || writing.current || loading || refreshing || error) return;
+    if (callerMode && status === "nxt" && ["submit", "verify"].includes(body.operation)) {
+      const task = saved.tasks.find(item => item.events.some(event => event.id === body.eventId));
+      if (task) setRetainedCards([task.id]);
+    }
     writing.current = true;
     setSaving(true);
     setNotice("Saving...");
@@ -933,6 +950,10 @@ export default function ProjectOutreachPanel({
         const eventOperation = ["record", "submit", "verify", "linkExisting"].includes(body.operation);
         const savedEvent = eventOperation && data.tasks.flatMap(task => task.events)
           .find(event => event.id === (body.eventId || body.result?.eventId));
+        if (callerMode && status === "nxt" && savedEvent) {
+          const task = data.tasks.find(item => item.events.some(event => event.id === savedEvent.id));
+          if (task) setInlineFocus(task.id);
+        }
         setNotice(practice ? "Practice result saved for this session only. Nothing was sent to NXT." : eventOperation
           ? savedEvent
             ? outreachEventNotice(savedEvent, callerMode ? undefined : result.message)
@@ -1062,7 +1083,7 @@ export default function ProjectOutreachPanel({
     }
     if (reopen) {
       setHandledCalls(current => current.filter(id => id !== task.id));
-      setStatus("open");
+      setStatus(callerMode ? "ready" : "open");
       setPage(0);
     } else if (callMode) advanceCall(data, task.id);
     else setEditing(null);
@@ -1105,7 +1126,7 @@ export default function ProjectOutreachPanel({
       setInlineFocus(null);
       setInlineActivity(activity);
       setInlineOutcome(outcome);
-      setRetainedCards(current => [...new Set([...current, task.id])]);
+      setRetainedCards([task.id]);
     }
     callReturnRef.current = opener;
     callReturnTaskId.current = opener ? task.id : null;
@@ -1119,7 +1140,11 @@ export default function ProjectOutreachPanel({
   }
   function focusCard(task) {
     focusSavedResult.current = false;
-    if (!visible.some(person => person.task?.id === task.id)) {
+    if (callerMode) {
+      setStatus("ready");
+      setSearch("");
+      setRetainedCards([]);
+    } else if (!visible.some(person => person.task?.id === task.id)) {
       setStatus("all");
       setSearch("");
     }
@@ -1134,7 +1159,9 @@ export default function ProjectOutreachPanel({
       if (signal.aborted) return;
       if (!data.settings || validateOutreachSettings(data.settings, snapshot?.headers) || identity.error)
         throw new Error("Review the project's saved setup before resuming calls. Your outcomes are kept.");
-      const next = outreachResumeQueue(data, [...handledCalls, ...pausedCalls])[0];
+      const exclusions = data.today === saved?.today ? [...handledCalls, ...pausedCalls] : [];
+      const next = (callerMode ? outreachCallerViews(data, exclusions).ready
+        : outreachResumeQueue(data, exclusions))[0];
       if (next) beginCalls(next);
       else setNotice("No calls are ready for you right now. Saved outcomes and future follow-ups remain in the list; nothing was changed.");
     } catch (e) {
@@ -1174,12 +1201,13 @@ export default function ProjectOutreachPanel({
   ];
   const canManage = !!saved?.canManage && !callerMode;
   const effectiveScope = callerMode ? "mine" : scope || (saved?.canManage ? "all" : "mine");
+  const callerLists = outreachCallerViews(saved, [...handledCalls, ...pausedCalls]);
+  const callerList = callerLists[status] || [];
+  const callerIds = new Set(callerList.map(task => task.id));
   const matchingRows = rows.filter((p) => {
     const t = p.task;
-    const ownTask = !!t && !!saved && t.assigneeId === saved.viewerId;
-    const ownPending = t?.events.some(e => e.actorId === saved?.viewerId && e.state !== "confirmed");
     return (
-      ((callerMode && (t?.id === editing || t?.id === callAttempt?.result.taskId)) ||
+      ((callerMode && (callerIds.has(t?.id) || retainedCards.includes(t?.id) || t?.id === editing || t?.id === callAttempt?.result.taskId)) ||
         (status === "removed" ? canManage && !!t?.removed : !t?.removed)) &&
       (!canManage ||
         matchesOutreachProgress(p, progressFocus, saved.today)) &&
@@ -1192,9 +1220,7 @@ export default function ProjectOutreachPanel({
         t?.events.some(
           (e) => e.actorId === saved?.viewerId && e.state !== "confirmed",
         )) &&
-      (callerMode ? (status === "all" || retainedCards.includes(t?.id) || t?.id === editing || (status === "nxt" && ownPending) ||
-        (status === "open" && ((ownTask && t.stage !== "complete") || ownPending)) ||
-        (ownTask && status === outreachTaskStatus(t))) : (status === "all" || status === "removed" ||
+      (callerMode ? (callerIds.has(t?.id) || retainedCards.includes(t?.id) || t?.id === editing || t?.id === callAttempt?.result.taskId) : (status === "all" || status === "removed" ||
         (status === "unassigned" && !t) ||
         (status === "open" &&
           (t?.stage !== "complete" ||
@@ -1208,6 +1234,10 @@ export default function ProjectOutreachPanel({
     );
   });
   const visible = matchingRows.filter(person => !canManage || matchesGuidanceFilter(person.task, guidanceFilter));
+  if (callerMode) {
+    const order = new Map([...new Set([...retainedCards, ...callerList.map(task => task.id)])].map((id, index) => [id, index]));
+    visible.sort((a, b) => (order.get(a.task?.id) ?? -1) - (order.get(b.task?.id) ?? -1));
+  }
   const preparationTasks = visible.map(person => person.task).filter(canPrepareGuidance);
   const counts = outreachCounts(
     effectiveScope === "all"
@@ -1228,7 +1258,7 @@ export default function ProjectOutreachPanel({
   const callSummary = outreachCallSummary(saved);
   const reviewTask = tasks.find(task => task.id === reviewTaskId);
   const previewTask = previewUserId && tasks.find(task => task.id === previewTaskId);
-  const callQueue = outreachResumeQueue(saved, [...handledCalls, ...pausedCalls]);
+  const callQueue = callerMode ? (saved?.canRecord ? callerLists.ready : []) : outreachResumeQueue(saved, [...handledCalls, ...pausedCalls]);
   const callEvent = recordedCallOutcome(saved, callAttempt);
   const canContinueCall = canAdvanceCall(saved, callAttempt);
   const activeCallTask =
@@ -1246,6 +1276,11 @@ export default function ProjectOutreachPanel({
         ["processing", "review"].includes(e.state),
       ));
   const inlineLocked = callerMode && !!(editing || callAttempt || previewTaskId);
+  function changeCallerView(view) {
+    if (blocked || inlineLocked) return;
+    setStatus(view); setRetainedCards([]); setSearch(""); setPage(0);
+    setSelected([]); setConfirm(false);
+  }
   useEffect(() => {
     if (callerMode && previewTaskId && !loading && !tasks.some(task => task.id === previewTaskId && !task.removed)) {
       setPreviewTaskId(null);
@@ -1298,7 +1333,7 @@ export default function ProjectOutreachPanel({
         "This project's saved setup needs attention before calls can open. Review the details below; your assignments and outcomes are kept.",
       );
     } else {
-      const next = outreachResumeQueue(saved, [...handledCalls, ...pausedCalls])[0];
+      const next = callQueue[0];
       if (next) beginCalls(next);
       else
         setNotice(
@@ -1418,7 +1453,27 @@ export default function ProjectOutreachPanel({
               {callerMode ? "This list needs attention from Advancement Services before you can record calls." : settingsError} Existing assignments and history are kept.
             </p>
           )}
-          {saved.canRecord && (!callMode || callerMode) && (
+          {callerMode && <section className={styles.callerViewSection} aria-label="Call list views">
+            <div className={styles.callerViews}>
+              {["ready", "scheduled", "activity"].map(view => <button key={view} type="button"
+                aria-pressed={status === view} disabled={blocked || inlineLocked}
+                onClick={() => changeCallerView(view)}>
+                {callerViews[view][0]} <strong>{callerLists[view].length}</strong>
+              </button>)}
+            </div>
+            <button type="button" className={styles.allPeople} aria-pressed={status === "all"}
+              disabled={blocked || inlineLocked} onClick={() => changeCallerView("all")}>All my people</button>
+            {(callerLists.nxt.length > 0 || status === "nxt") && <div className={styles.savedWorkNotice}>
+              <p>{callerLists.nxt.length > 0
+                ? <><strong>{callerLists.nxt.length} {callerLists.nxt.length === 1 ? "person has" : "people have"} saved work to check.</strong> Review it here before recording another call.</>
+                : "No saved work needs checking. Choose Ready to call to continue."}</p>
+              <button type="button" aria-pressed={status === "nxt"} disabled={blocked || inlineLocked}
+                onClick={() => changeCallerView("nxt")}>Review saved work</button>
+            </div>}
+            <h3>{callerViews[status]?.[0]}</h3>
+            <p>{callerViews[status]?.[1]}</p>
+          </section>}
+          {saved.canRecord && (!callMode || callerMode) && (!callerMode || status === "ready") && (
             <section
               className={styles.callLaunch}
               aria-label="My next call"
@@ -1426,19 +1481,19 @@ export default function ProjectOutreachPanel({
               tabIndex={-1}
             >
               <div>
-                <h3>Work through my calls</h3>
+                <h3>{callerMode ? "Your next call" : "Work through my calls"}</h3>
                 <p>
                   {callQueue.length}{" "}
                   {callQueue.length === 1 ? "person ready" : "people ready"}.
-                  Overdue follow-ups first, then due assignments, then people
-                  not yet contacted.
+                  {!callerMode && "Overdue follow-ups first, then due assignments, then people not yet contacted."}
                 </p>
-                <p className={styles.help}>
+                {!callerMode && <p className={styles.help}>
                   Uses your assignments across this project, not the list
                   filters. Future follow-ups, completed outreach and uncertain
                   NXT actions stay in the list, not this call queue.
-                </p>
-                <p className={styles.help}>People with a saved outcome today are not repeated here. You can still record a later interaction from their individual record.</p>
+                </p>}
+                {callerMode ? <p className={styles.help}>Calls saved today will not be offered again. You can find them in Scheduled follow-ups or Saved activity.</p>
+                  : <p className={styles.help}>People with a saved outcome today are not repeated here. You can still record a later interaction from their individual record.</p>}
                 {pausedCalls.length > 0 && (
                   <p className={styles.warning}>
                     {pausedCalls.length} paused after an unconfirmed save.
@@ -1478,7 +1533,7 @@ export default function ProjectOutreachPanel({
                 setReviewTaskId(taskId);
               }} /></div>
           )}
-          {callerMode && saved.canRecord && (
+          {callerMode && saved.canRecord && status === "activity" && (
             <details className={styles.brief}>
               <summary>Today's saved activity</summary>
               <OutreachCallSummary summary={callSummary} today={saved.today} busy={blocked || inlineLocked}
@@ -1673,7 +1728,7 @@ export default function ProjectOutreachPanel({
                     <option value="all">Project overview</option>
                   </select>
                 </label>}
-                <label>
+                {!callerMode && <label>
                   Status
                   <select
                     value={status}
@@ -1687,14 +1742,7 @@ export default function ProjectOutreachPanel({
                       setConfirm(false);
                     }}
                   >
-                    {(callerMode ? [
-                      ["open", "My open work"],
-                      ["follow_up", "My follow-ups"],
-                      ["nxt", "Finish my NXT updates"],
-                      ["complete", "My completed outreach"],
-                      ["no_action_needed", "No action needed (app only)"],
-                      ["all", "All my assignments & updates"],
-                    ] : [
+                    {[
                       ["open", "Open outreach"],
                       ["all", "All people"],
                       ["unassigned", "Unassigned"],
@@ -1703,13 +1751,13 @@ export default function ProjectOutreachPanel({
                       ["no_action_needed", "No action needed (app only)"],
                       ["attention", "Needs attention"],
                       ...(canManage ? [["removed", "Removed (history kept)"]] : []),
-                    ]).map(([key, label]) => (
+                    ].map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
                       </option>
                     ))}
                   </select>
-                </label>
+                </label>}
                 {canManage && <label>Outreach details
                   <select value={guidanceFilter} disabled={blocked || !!editing} onChange={event => {
                     clearProgress(); setGuidanceFilter(event.target.value); setPage(0); setSelected([]); setConfirm(false);
@@ -1898,7 +1946,8 @@ export default function ProjectOutreachPanel({
               )}
               <p className={styles.help}>
                 {visible.length} {visible.length === 1 ? "person" : "people"} shown.
-                {!previewUserId && saved.canRecord && " Select a phone number to call, then record what happened."}
+                {!previewUserId && saved.canRecord && (!callerMode || ["ready", "all"].includes(status)) &&
+                  " Select a phone number to call, then record what happened."}
               </p>
               {inlineLocked && <p className={styles.help}>Finish or cancel the open activity before switching people or changing the list.</p>}
               <div className={styles.list} hidden={!!previewUserId && !!error}>
@@ -1955,7 +2004,7 @@ export default function ProjectOutreachPanel({
                               <h3 tabIndex={callerMode ? -1 : undefined}
                                 ref={node => { if (task) { if (node) cardHeadings.current.set(task.id, node); else cardHeadings.current.delete(task.id); } }}>{person.name}</h3>
                               {!callerMode && <small>System ID {person.constituentId}</small>}
-                              {callerMode && task && <small>Due <time dateTime={validActionDate(task.dueDate) ? task.dueDate : undefined}>
+                              {callerMode && task && <small>{task.stage === "follow_up" ? "Call again " : "Due "}<time dateTime={validActionDate(task.dueDate) ? task.dueDate : undefined}>
                                 {validActionDate(task.dueDate) ? briefingDate(task.dueDate) : "date not available"}
                               </time>{task.dueDate < saved.today && task.stage !== "complete" ? " / Overdue" : ""}</small>}
                               {!callerMode && task?.manuallyAdded && <p className={styles.help}>Added in app; kept when the query refreshes.</p>}
@@ -1977,7 +2026,7 @@ export default function ProjectOutreachPanel({
                           <div>
                             {callerMode && <h4 className={styles.contactHeading}>Contact details</h4>}
                             {callerMode
-                              ? <OutreachContactDetails person={person} practice={!!practice} readOnly={!!practice || !!previewUserId || inlineUnavailable || !ownTask || !saved.canRecord || noActionNeeded(task)} />
+                              ? <OutreachContactDetails person={person} practice={!!practice} reviewing={status === "nxt"} readOnly={!!practice || !!previewUserId || inlineUnavailable || !ownTask || !saved.canRecord || noActionNeeded(task)} />
                               : <OutreachPhoneSummary person={person} canCall={!previewUserId && !blocked && !noActionNeeded(task) && saved.canRecord && ownTask && task.inCurrentQuery && task.assigneeAvailable} />}
                             {person.restrictions.length > 0 && (
                               <p className={styles.warning}>
@@ -1988,7 +2037,7 @@ export default function ProjectOutreachPanel({
                           </div>
                         </div>
                         <div className={callerMode ? styles.cardWorkspace : undefined} data-outreach-workspace={callerMode || undefined}>
-                        {callerMode && task && (inlineOpen || inlinePreview || previewUserId || (ownTask && saved.canRecord && !noActionNeeded(task))) &&
+                        {callerMode && task && (status !== "nxt" || inlineOpen || inlinePreview) && (inlineOpen || inlinePreview || previewUserId || (ownTask && saved.canRecord && !noActionNeeded(task))) &&
                           <OutreachActivityBar label={`${inlineOpen || inlinePreview ? "Current" : "Choose"} outreach activity for ${task.name}`}>
                             <strong className={styles.stickyPersonName}>{practice ? "Practice: " : ""}{position} of {visible.length}: {task.name}</strong>
                             {(inlineOpen || inlinePreview) ? <button type="button" onClick={event => {
@@ -2111,7 +2160,7 @@ export default function ProjectOutreachPanel({
                         </div>
                         <div className={callerMode ? styles.cardWork : undefined} data-outreach-work={callerMode || undefined}>
                         {callerMode && task && <>
-                          <h4 className={styles.workHeading}>Record your call</h4>
+                          <h4 className={styles.workHeading}>{status === "nxt" ? "Review saved work" : "Record your call"}</h4>
                           {!inlineRecovery && !handledCalls.includes(task.id) && <OutreachSaveStatus task={task} practice={!!practice} />}
                         </>}
                         {noActionNeeded(task) && <section className={styles.brief} aria-label="App-only assignment status">
@@ -2198,7 +2247,13 @@ export default function ProjectOutreachPanel({
               </div>
               {!visible.length && (
                 <p>
-                  {callerMode ? "No assignments match this view. Choose All my assignments & updates to check your other work, or ask a project manager about assignments." : "No people match this queue. Try All people, or ask a project manager to assign outreach to you."}
+                    {callerMode ? search ? "No people match your search in this view. Try All my people."
+                      : status === "ready" ? "No calls are ready right now. Check Scheduled follow-ups or Saved activity."
+                        : status === "scheduled" ? "No follow-ups are scheduled for a later day."
+                          : status === "activity" ? "No saved activity in this view yet."
+                            : status === "nxt" ? "No saved work needs checking."
+                              : "No assignments are available. Ask a project manager if you need a call list."
+                      : "No people match this queue. Try All people, or ask a project manager to assign outreach to you."}
                 </p>
               )}
               {pages > 1 && (

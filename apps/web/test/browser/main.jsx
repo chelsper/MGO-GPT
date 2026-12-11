@@ -25,6 +25,15 @@ if(scenario==='history'){
   ];
 }
 if(scenario==='many')state.tasks=Array.from({length:26},(_,i)=>({...state.tasks[0],id:`task-${i}`,constituentId:String(1000+i),name:i===0?'Fictional Avery':`Fictional Person ${i}`,events:[],dueDate:i===25?'2026-11-01':'2026-12-31'}));
+if(scenario==='views'){
+  const base=state.tasks[0], event=(id,status='confirmed')=>({id,actorId:8,actorName:'Fictional Caller',state:status,createdAt:'2026-12-02T18:00:00Z',result:{actionDate:'2026-12-02',outcome:'no_answer',notes:'Fictional prior call.'}});
+  state.tasks=[base,
+    {...base,id:'future',constituentId:'2',name:'Fictional Future',stage:'follow_up',dueDate:'2026-12-04',events:[event('future-call')]},
+    {...base,id:'complete',constituentId:'3',name:'Fictional Complete',stage:'complete',events:[event('complete-call')]},
+    {...base,id:'draft',constituentId:'4',name:'Fictional Draft',events:[event('draft-call','draft')]},
+    {...base,id:'overdue',constituentId:'5',name:'Fictional Overdue',stage:'follow_up',dueDate:'2026-12-02',events:[]},
+  ];
+}
 const extended={...snapshot,headers:[...snapshot.headers,'Last Gift Amount','Last Gift Date','Last Action Date','Last Action Summary'],
   tableRows:state.tasks.map(task=>[task.constituentId,task.name,'555-0100','','1500','11/1/2026','11/20/2026','Fictional query action'])};
 if(['contact_types','card_layout'].includes(scenario)){
@@ -72,7 +81,7 @@ window.fetch=async(url,options={})=>{
     if(scenario!=='missing_receipt'){
       task.version++;task.stage=body.result.stage;
       if(body.result.nextDate)task.dueDate=body.result.nextDate;
-      task.events.unshift({id:body.result.eventId,actorId:8,actorName:'Fictional Caller',state:'draft',result:body.result});
+      task.events.unshift({id:body.result.eventId,actorId:8,actorName:'Fictional Caller',state:'draft',createdAt:state.today+'T18:00:00Z',result:body.result});
     }
     return Response.json({id:body.result.eventId});
   }

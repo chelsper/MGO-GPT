@@ -30,7 +30,7 @@ beforeEach(() => {
       if (!omitEvent) {
         task.version++; task.stage = body.result.stage;
         if (body.result.nextDate) task.dueDate = body.result.nextDate;
-        task.events.unshift({ id: body.result.eventId, actorId: 8, actorName: "Fictional Caller", state: "draft", result: body.result });
+        task.events.unshift({ id: body.result.eventId, actorId: 8, actorName: "Fictional Caller", state: "draft", createdAt: `${state.today}T18:00:00Z`, result: body.result });
       }
       return Response.json({ id: body.result.eventId });
     }
@@ -53,6 +53,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const card = (name = "Fictional Avery") => within(screen.getByRole("article", { name }));
 async function mount(props = {}) {
   const view = render(<Panel report={report} snapshot={source} callerMode {...props} />);
+  await screen.findByRole("button", { name: /^Ready to call/ });
+  if (props.initialStatus === "all") fireEvent.click(screen.getByRole("button", { name: "All my people" }));
   await screen.findByRole("article", { name: "Fictional Avery" });
   return view;
 }
@@ -194,26 +196,26 @@ it("keeps previous notes collapsed but available beside the briefing", async () 
 
 it("opens one form in its card, keeps other cards visible and protects drafts from filtering and switching", async () => {
   await mount();
-  fireEvent.change(screen.getByLabelText("Status"), { target: { value: "all" } });
+  fireEvent.click(screen.getByRole("button", { name: "All my people" }));
   record();
   expect(card().getByRole("form", { name: /Record outcome/ })).toBeVisible();
   expect(screen.getByRole("article", { name: "Fictional Blake" })).toBeVisible();
   expect(card("Fictional Blake").getByRole("button", { name: "Other outcome", exact: true })).toBeDisabled();
-  expect(screen.getByLabelText("Status")).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Ready to call/ })).toBeDisabled();
   expect(screen.getByRole("searchbox")).toBeDisabled();
-  expect(screen.getByRole("region", { name: "My next call" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "My next call" })).not.toBeInTheDocument();
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
   expect(screen.getByLabelText("Notes")).toHaveValue("Fictional conversation");
   confirm.mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
   expect(card().getByRole("button", { name: "Other outcome", exact: true })).toHaveFocus();
-  expect(screen.getByLabelText("Status")).toHaveValue("all");
-  expect(screen.getByLabelText("Status")).toBeEnabled();
+  expect(screen.getByRole("button", { name: "All my people" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /^Ready to call/ })).toBeEnabled();
   expect(posts).toEqual([]);
 });
 
-it("saves on the same card without losing the open-work filter, then offers an explicit next-person jump", async () => {
+it("keeps the saved receipt in Ready until an explicit next-person jump, then parks the draft for review", async () => {
   await mount();
   const original = screen.getByRole("article", { name: "Fictional Avery" });
   record(); fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
@@ -223,13 +225,110 @@ it("saves on the same card without losing the open-work filter, then offers an e
   expect(within(recent).getByText("Reached")).toBeVisible();
   expect(within(recent).getByText(/Draft saved - not sent to NXT/)).toBeVisible();
   expect(screen.getByRole("article", { name: "Fictional Avery" })).toBe(original);
-  expect(screen.getByLabelText("Status")).toHaveValue("open");
+  expect(screen.getByRole("button", { name: /^Ready to call/ })).toHaveAttribute("aria-pressed", "true");
   expect(posts.map(body => body.operation)).toEqual(["record"]);
   expect(posts[0].result.taskId).toBe(saved.tasks[0].id);
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   fireEvent.click(within(confirmation).getByRole("button", { name: "Go to next person" }));
   expect(card("Fictional Blake").getByRole("heading", { name: "Fictional Blake" })).toHaveFocus();
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  expect(screen.queryByRole("article", { name: "Fictional Avery" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Review saved work" }));
+  expect(card().getByText("Draft saved - not sent to NXT")).toBeVisible();
+  expect(card().queryByRole("button", { name: "No answer", exact: true })).not.toBeInTheDocument();
+  expect(card().queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
+  expect(posts.map(body => body.operation)).toEqual(["record"]);
+});
+
+it.each([false, true])("separates ready calls, scheduled follow-ups, saved activity and unfinished work (preview=%s)", async preview => {
+  const template = state.tasks[0];
+  const entry = (id, stateName = "confirmed") => ({ id, actorId: 8, state: stateName,
+    createdAt: `${state.today}T18:00:00Z`, result: { outcome: "no_answer", actionDate: state.today, notes: "Fictional earlier call" } });
+  state.tasks = [template,
+    { ...template, id: "scheduled", constituentId: "2", name: "Future Call", stage: "follow_up", dueDate: "2026-11-23", events: [entry("future")] },
+    { ...template, id: "complete", constituentId: "3", name: "Completed Call", stage: "complete", events: [entry("done")] },
+    { ...template, id: "pending", constituentId: "4", name: "Draft Call", events: [entry("draft", "draft")] },
+    { ...template, id: "overdue", constituentId: "5", name: "Overdue Call", stage: "follow_up", dueDate: "2026-11-19", events: [] },
+  ];
+  source.tableRows = state.tasks.map(task => [task.constituentId, task.name, "555-0100", ""]);
+  if (preview) Object.assign(state, { canRecord: false, canManageAccounts: false, workspace: { id: 8, name: "Fictional Caller", readOnly: true } });
+  await mount(preview ? { previewUserId: 8 } : {});
+  expect(screen.getAllByRole("article").map(el => el.getAttribute("aria-label"))).toEqual(["Overdue Call", "Fictional Avery"]);
+  expect(screen.getByRole("button", { name: "Ready to call 2" })).toHaveAttribute("aria-pressed", "true");
+  if (!preview) {
+    fireEvent.click(screen.getByRole("button", { name: "Go to next person" }));
+    await waitFor(() => expect(card("Overdue Call").getByRole("heading", { name: "Overdue Call" })).toHaveFocus());
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Scheduled follow-ups 1" }));
+  expect(screen.getAllByRole("article").map(el => el.getAttribute("aria-label"))).toEqual(["Future Call"]);
+  expect(screen.getByRole("article", { name: "Future Call" }).querySelector("small time").closest("small")).toHaveTextContent("Call again Nov 23, 2026");
+  fireEvent.click(screen.getByRole("button", { name: "Saved activity 1" }));
+  expect(screen.getAllByRole("article").map(el => el.getAttribute("aria-label"))).toEqual(["Completed Call"]);
+  fireEvent.click(screen.getByRole("button", { name: "Review saved work" }));
+  expect(screen.getAllByRole("article").map(el => el.getAttribute("aria-label"))).toEqual(["Draft Call"]);
+  expect(screen.queryByRole("link", { name: /^Call / })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Other outcome", exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Go to next person" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Select a phone number to call, then record what happened/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "All my people" }));
+  expect(screen.getAllByRole("article")).toHaveLength(5);
+  expect(posts).toEqual([]);
+});
+
+it.each(["Reload saved outreach", "Go to next person"])("moves a confirmed future follow-up to Scheduled and returns it to Ready on the next day using %s", async reloadButton => {
+  await mount();
+  fireEvent.click(card().getByRole("button", { name: "No answer", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Tomorrow", exact: true }));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  const receipt = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(receipt).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Scheduled follow-ups 1" })).toBeEnabled();
+  fireEvent.click(within(receipt).getByRole("button", { name: "Go to next person" }));
+  expect(screen.queryByRole("article", { name: "Fictional Avery" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Scheduled follow-ups 1" }));
+  expect(screen.getByRole("article", { name: "Fictional Avery" }).querySelector("small time").closest("small")).toHaveTextContent("Call again Nov 21, 2026");
+  fireEvent.click(screen.getByRole("button", { name: /^Ready to call/ }));
+  state.today = "2026-11-21";
+  fireEvent.click(screen.getByRole("button", { name: reloadButton }));
+  await screen.findByRole("button", { name: "Ready to call 2" });
+  if (reloadButton === "Go to next person")
+    await waitFor(() => expect(card().getByRole("heading", { name: "Fictional Avery" })).toHaveFocus());
+  expect(screen.getAllByRole("article").map(el => el.getAttribute("aria-label"))).toEqual(["Fictional Avery", "Fictional Blake"]);
+  expect(screen.getByRole("button", { name: "Scheduled follow-ups 0" })).toBeVisible();
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+});
+
+it("keeps view controls locked while editing in Scheduled and preserves that view after cancel", async () => {
+  state.tasks[0].stage = "follow_up"; state.tasks[0].dueDate = "2026-12-05";
+  await mount({ initialStatus: "all" });
+  fireEvent.click(screen.getByRole("button", { name: /^Scheduled follow-ups/ }));
+  record();
+  for (const label of [/^Ready to call/, /^Scheduled follow-ups/, /^Saved activity/, "All my people"])
+    expect(screen.getByRole("button", { name: label })).toBeDisabled();
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+  expect(screen.getByRole("button", { name: /^Scheduled follow-ups/ })).toHaveAttribute("aria-pressed", "true");
+  expect(card().getByRole("button", { name: "Other outcome", exact: true })).toHaveFocus();
+  expect(posts).toEqual([]);
+});
+
+it("keeps a recovered draft visible with NXT confirmation until the caller changes views", async () => {
+  state.tasks[0].stage = "complete";
+  state.tasks[0].events = [{ id: "old-draft", actorId: 8, state: "draft", result: {
+    outcome: "reached", actionDate: "2026-11-19", notes: "Earlier fictional call", stage: "complete",
+  } }];
+  await mount({ initialStatus: "nxt" });
+  fireEvent.click(card().getByRole("button", { name: "Save this draft to NXT" }));
+  await waitFor(() => expect(card().getByText("Saved to NXT")).toBeVisible());
+  expect(screen.getByRole("button", { name: "Review saved work" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Saved activity 1" })).toBeVisible();
+  expect(card().queryByRole("button", { name: "No answer", exact: true })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /^Ready to call/ }));
+  expect(screen.queryByRole("article", { name: "Fictional Avery" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Saved activity 1" }));
+  expect(card().getByText("Saved to NXT")).toBeVisible();
+  expect(posts.map(body => body.operation)).toEqual(["submit"]);
 });
 
 it("submits exactly once only after explicit confirmation, and does not auto-open the next form", async () => {
@@ -255,7 +354,7 @@ it("confirms a new save clearly while keeping an older draft visible", async () 
   state.tasks[0].events = [{ id: "old-draft", actorId: 8, state: "draft", result: {
     outcome: "voicemail", actionDate: "2026-11-19", notes: "Earlier fictional call", stage: "follow_up", nextDate: "2026-11-20",
   } }];
-  await mount(); record();
+  await mount({ initialStatus: "all" }); record();
   fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
   const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
   expect(within(confirmation).getByText("Saved to NXT")).toBeVisible();
@@ -289,7 +388,7 @@ it("pauses historical submission controls while a new outcome draft is open", as
   state.tasks[0].events = [{ id: "old-draft", actorId: 8, state: "draft", result: {
     outcome: "voicemail", actionDate: "2026-11-19", notes: "Earlier fictional call", stage: "follow_up", nextDate: "2026-11-20",
   } }];
-  await mount(); record();
+  await mount({ initialStatus: "all" }); record();
   fireEvent.click(card().getByText("1 recorded outcome(s)"));
   expect(card().getByRole("button", { name: "Save this draft to NXT" })).toBeDisabled();
   vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -341,8 +440,8 @@ it("navigates to the correct page for the next person without starting an outcom
     name: i === 0 ? "Fictional Avery" : `Fictional Person ${i}`, events: [], dueDate: i === 25 ? "2026-11-01" : "2026-12-31" }));
   source.tableRows = state.tasks.map(task => [task.constituentId, task.name, "", ""]);
   await mount(); fireEvent.click(screen.getByRole("button", { name: "Go to next person" }));
-  expect(await screen.findByText("Page 2 of 2")).toBeVisible();
-  expect(screen.getByText("Person 26 of 26")).toBeVisible();
+  expect(await screen.findByText("Page 1 of 2")).toBeVisible();
+  expect(within(screen.getByRole("article", { name: "Fictional Person 25" })).getByText("Person 1 of 26")).toBeVisible();
   await waitFor(() => expect(screen.getByRole("heading", { name: "Fictional Person 25" })).toHaveFocus());
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(posts).toEqual([]);
