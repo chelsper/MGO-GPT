@@ -56,7 +56,7 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
   return <Review name="P&L" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={goal.totalCents} projected={expected.totalCents} comparison={comparison}>
     {comparison !== undefined && <>
-      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the campaign goal, not this goal. Only excess Impact Fund funding supports the P&L goal.</p>}
+      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the campaign goal, not this goal. Impact Fund cash supports P&amp;L through saved splits or after the campaign goal is covered.</p>}
       {!expected.samePeriodIncluded && <p className={styles.help}>Both comparison sources and the campaign funding allocation must be ready before the combined projection is shown.</p>}
       <aside id="projection-overlap-review" className={styles.overlapReview} aria-label="Review possible overlap">
         <h4>Review possible overlap</h4>

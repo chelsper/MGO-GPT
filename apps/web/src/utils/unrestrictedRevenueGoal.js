@@ -13,21 +13,28 @@ export function salaryCashAllocation(config, cashSnapshot, fundNames, reinvestme
     : 0;
   const savedSavings = goalSavings(config, savings);
   const savingsCents = savedSavings.available ? savedSavings.salary.realizedCents : null;
-  const ready = savedSavings.available && Number.isSafeInteger(rule.cents) && rule.cents > 0 &&
+  const plan = cashSnapshot?.impactPlan;
+  const fixed = plan?.manualCents ?? 0, campaign = plan?.campaignCents ?? 0, excluded = plan?.excludedCents ?? 0;
+  const automatic = Number.isSafeInteger(impact) ? impact - fixed : null;
+  const ready = (!plan || (cashSnapshot.impactPeriod === config.startsOn && rule.fundGroup === "impact" &&
+    [plan.manualCents, plan.revenueCents, plan.campaignCents, plan.excludedCents].every(value => Number.isSafeInteger(value) && value >= 0) &&
+    campaign + plan.revenueCents + excluded === fixed && Number.isSafeInteger(automatic))) &&
+    savedSavings.available && Number.isSafeInteger(rule.cents) && rule.cents > 0 &&
     Number.isSafeInteger(cashSnapshot?.receivedCents) && Number.isSafeInteger(impact) && Number.isSafeInteger(reinvestmentCents);
   // Only realized savings release Impact cash. Expected savings affect projections only.
-  const impactAllocatedCents = ready ? Math.min(Math.max(0, rule.cents - savingsCents - reinvestmentCents), Math.max(0, impact)) : null;
+  const impactAllocatedCents = ready ? campaign + Math.min(Math.max(0, rule.cents - savingsCents - reinvestmentCents - campaign), Math.max(0, automatic)) : null;
   const allocatedCents = ready ? impactAllocatedCents + reinvestmentCents : null;
   const counted = ready ? BigInt(allocatedCents) + BigInt(savingsCents) : null;
   const countedCents = counted !== null && Number.isSafeInteger(Number(counted)) ? Number(counted) : null;
-  const budgetCash = ready ? cashSnapshot.receivedCents - impactAllocatedCents : null;
+  const budgetCash = ready ? cashSnapshot.receivedCents - impactAllocatedCents - excluded : null;
   return { targetCents: rule.cents, fundName: fundNames?.[rule.fundGroup] || rule.fundName,
     receivedCents: ready ? impact : null, allocatedCents, impactAllocatedCents, reinvestmentCents, countedCents, savingsCents,
     expectedSavingsCents: savedSavings.available ? savedSavings.salary.expectedCents : null,
     remainingCents: countedCents !== null ? Math.max(0, rule.cents - countedCents) : null,
     aboveGoalCents: countedCents !== null ? Math.max(0, countedCents - rule.cents) : null,
     overflow: ready && countedCents === null,
-    excessCents: ready ? Math.max(0, impact - impactAllocatedCents) : null,
+    impactExcludedCents: ready ? excluded : null,
+    excessCents: ready ? Math.max(0, impact - impactAllocatedCents - excluded) : null,
     budgetCashCents: Number.isSafeInteger(budgetCash) ? budgetCash : null };
 }
 

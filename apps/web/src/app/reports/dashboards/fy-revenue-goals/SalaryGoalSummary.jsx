@@ -58,16 +58,17 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison, 
       {savings > 0 && <p className={styles.help}>The bar includes expected salary savings allocated to this goal. These costs have not yet been avoided; they are outside the Counted + pledged headline and included once in the year-end projection.</p>}
     </div>}
     {coverage?.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(coverage.aboveGoalCents)} above the campaign goal including pledges.</p>}
-    <p className={styles.help}>Pledged amounts are unpaid installments allocated to campaign funding. The projection includes them once, then adds expected salary savings and FY26-based estimates. Only excess Impact Fund cash supports the P&L goal.</p>
+    <p className={styles.help}>Pledged amounts are unpaid installments allocated to campaign funding. The projection includes them once, then adds expected salary savings and FY26-based estimates. Saved gift splits take priority over automatic allocation.</p>
     <details className={styles.goalDetails}><summary>View campaign breakdown</summary>
     {withContingency && <p className={styles.help}>The breakdown below shows the main plan without contingency. Optional contingency is added in the source table above.</p>}
     <SalaryProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} ready={ready} counted={counted} projected={projected} />
     <h3>Impact Fund cash allocation</h3>
-    {ready && <p>{revenueMoney(salary.remainingCents)} of additional cash or realized salary savings is needed before more Impact Fund cash supports the P&L goal. Pledges do not release cash before payment.</p>}
+    {ready && <p>After saved gift splits, automatic Impact Fund cash covers the remaining {revenueMoney(salary.remainingCents)} before going to P&amp;L. Pledges do not release cash before payment.</p>}
     <p className={styles.help}>For reference only; these source amounts are not added again to the projection.</p>
     {(!ready || salary.receivedCents !== 0) && <div className={styles.goalBreakdown}><dl>
       <div><dt>Impact Fund cash received<small>Included in query 31075's fund breakdown</small></dt><dd>{revenueMoney(ready ? salary.receivedCents : null)}</dd></div>
-      {(!ready || salary.excessCents !== 0) && <div><dt>Excess Impact Fund cash toward the P&amp;L goal</dt><dd>{revenueMoney(ready ? salary.excessCents : null)}</dd></div>}
+      {ready && salary.impactExcludedCents > 0 && <div><dt>Impact Fund cash excluded from both goals</dt><dd>{revenueMoney(salary.impactExcludedCents)}</dd></div>}
+      {(!ready || salary.excessCents !== 0) && <div><dt>Impact Fund cash toward the P&amp;L goal</dt><dd>{revenueMoney(ready ? salary.excessCents : null)}</dd></div>}
     </dl></div>}
     <p className={styles.help}>{config.salaryGoal.includeReinvestment && "The full 10% set-aside stays allocated to campaign funding."}{hasSavings && " Salary savings stay with this goal; they are not automatically reclassified as operating savings."}</p>
     <p className={styles.help}>This tracks {hasSavings ? "campaign funding and savings" : "cash allocated for campaign funding"}, not payroll payments. The source gifts stay unchanged; the same cash is not allocated to both goals.</p>

@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BUDGET_CASH_GROUPS, budgetFundGroup, defaultBudgetFundNames } from "@/utils/fyBudgetCash";
 import BudgetCashPanel from "./BudgetCashPanel";
+import { RevenuePreviewContext } from "./RevenueChangePreview";
+import { setImpactSplit } from "@/utils/impactGiftAllocations";
+import { getStandingsPeriods } from "@/utils/standingsPeriods";
 const source = { queryId: "31075", queryName: "Budget Cash", mode: "gift", confirmed: true, fundNames: defaultBudgetFundNames(),
   columns: { giftId: "System Record ID", amount: "Gift Amount", fundId: "Fund System Record ID", fundName: "Fund Description" } };
 const saved = { revision: "one", canManage: true, source, snapshot: { receivedCents: 100000, giftCount: 12, rawRows: 13, duplicateRows: 1, refreshedAt: "2026-10-19T12:00:00Z",
@@ -203,4 +206,41 @@ it("keeps draft name corrections after a refresh failure and never relabels old 
   expect(screen.getByRole("row", { name: "Other Scholarships $250.00" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Save cash source and refresh" })).toBeEnabled();
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("previews and saves the split on a received Impact payment without refreshing NXT or editing the pledge", async () => {
+  const fiscal = getStandingsPeriods().fiscalYear;
+  const config = { ...fiscal, cents: 2000000, fixedContributions: [], salaryGoal: {
+    cents: 500000, includeReinvestment: true, fundGroup: "impact", fundName: source.fundNames.impact } };
+  const initial = { ...saved, snapshot: { ...saved.snapshot, impactPeriod: fiscal.startsOn, receivedCents: 110000,
+    groups: saved.snapshot.groups.map(group => group.key === "impact" ? { ...group, receivedCents: 10000 } : group),
+    impactGifts: [{ key: "51", giftId: "51", fundId: "105", cents: 10000, type: "Pledge Payment", donor: "Fictional donor" }] } };
+  const next = { ...initial, revision: "two", snapshot: setImpactSplit(initial.snapshot, "51", { revenueCents: 4500, campaignCents: 4000, excludedCents: 1500, reason: "Approved split", updatedBy: "Test" }) };
+  fetch.mockResolvedValueOnce(json(initial)).mockResolvedValueOnce(json(next));
+  const reinvestmentSnapshot = { receivedCents: 0 };
+  const preview = { config, reinvestmentSnapshot, cashSnapshot: initial.snapshot, now: new Date(),
+    pledgeData: { snapshot: { period: fiscal, outstandingCents: 0, fundTotals: [] } } };
+  render(<RevenuePreviewContext.Provider value={preview}><BudgetCashPanel goalConfig={config} reinvestmentSnapshot={reinvestmentSnapshot} /></RevenuePreviewContext.Provider>);
+  fireEvent.click(await screen.findByRole("button", { name: /View gifts & payments/ }));
+  expect(screen.getByText("Fictional donor")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Adjust allocation" }));
+  expect(screen.getByRole("button", { name: "Refresh cash totals" })).toBeDisabled();
+  const field = screen.getByLabelText("Campaign amount ($)");
+  fireEvent.change(field, { target: { value: "110" } });
+  expect(screen.getByRole("button", { name: "Save allocation" })).toBeDisabled();
+  fireEvent.change(field, { target: { value: "40" } });
+  expect(screen.getByText("$60.00 left to allocate.")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("P&L amount ($)"), { target: { value: "45" } });
+  fireEvent.change(screen.getByLabelText("Excluded amount ($)"), { target: { value: "15" } });
+  expect(screen.getByText("Before you save")).toBeVisible();
+  expect(screen.getByText("All funds allocated.")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText(/Reason for this split/), { target: { value: "Approved split" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save allocation" }));
+  expect(await screen.findByText(/Impact Fund allocation saved/)).toBeVisible();
+  expect(screen.getByText(/Cash toward the P&L goal:/)).toHaveTextContent("$1,045.00");
+  expect(screen.getByText(/Impact Fund cash excluded from both goals/)).toHaveTextContent("$15.00");
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ operation: "allocate-impact", revision: "one",
+    input: { key: "51", reason: "Approved split", revenueAmount: "45", campaignAmount: "40", excludedAmount: "15" } });
 });

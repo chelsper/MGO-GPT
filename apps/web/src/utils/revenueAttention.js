@@ -53,6 +53,8 @@ export function revenueAttention({ data, cashData, pledgeData, opportunityForeca
   const cashReady = Number.isSafeInteger(cashData?.snapshot?.receivedCents) && (!config.salaryGoal ||
     cashData.snapshot.groups?.filter(group => group.key === config.salaryGoal.fundGroup && Number.isSafeInteger(group.receivedCents)).length === 1);
   source("cash", "Budget-relieving cash", cashData?.snapshot, "budget-cash-heading", cashReady);
+  if (cashData?.snapshot?.impactPlan?.reviewCount)
+    add("impact-review", "Review changed Impact Fund payments", "The affected gifts now use automatic allocation. Check their campaign and P&L amounts.", "budget-cash-heading", "Funding");
   const pledge = pledgeData?.snapshot, job = pledgeData?.job;
   const pledgeReady = pledge?.period?.startsOn === config.startsOn && pledge?.period?.endsOn === config.endsOn && Number.isSafeInteger(pledge?.outstandingCents);
   // An active job or provider cooldown is normal waiting, not proof of failure.

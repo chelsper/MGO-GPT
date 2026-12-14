@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import ImpactGiftList from "./ImpactGiftList";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { salaryCashAllocation } from "@/utils/unrestrictedRevenueGoal";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
@@ -13,10 +14,12 @@ async function request(options) {
   if (!response.ok) throw Object.assign(new Error(data.error || "Budget cash totals could not be loaded."), { status: response.status });
   return data;
 }
-export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnapshot, onDataChange, refreshResult, onRefreshBlockedChange, onEditingChange } = {}) {
+export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnapshot, onDataChange, refreshResult, onRefreshBlockedChange, onEditingChange, onImpactEditingChange } = {}) {
   const [data, setData] = useState(null), [draft, setDraft] = useState(newSource), [fields, setFields] = useState(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [setup, setSetup] = useState(false);
   const [notice, setNotice] = useState("");
+  const [showImpact, setShowImpact] = useState(false), [impactDraft, setImpactDraft] = useState(null);
+  const savingImpact = useRef(false);
   const active = useRef(null);
   useEffect(() => { onDataChange?.(data); }, [data, onDataChange]);
   useEffect(() => {
@@ -57,6 +60,28 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
       }
     } finally { if (!controller.signal.aborted) setBusy(false); }
   }
+  async function saveImpact(reload = false) {
+    if (savingImpact.current || busy || !impactDraft) return;
+    savingImpact.current = true;
+    setBusy(true); setError(""); setNotice("");
+    const controller = new AbortController(); active.current = controller;
+    const { key, revision, revenueAmount, campaignAmount, excludedAmount, reason, reset } = impactDraft;
+    try {
+      const result = await request({ signal: controller.signal, ...(!reload && { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation: reset ? "reset-impact" : "allocate-impact", revision,
+          input: { key, reason, ...(!reset && { revenueAmount, campaignAmount, excludedAmount }) } }) }) });
+      setData(result); setDraft(result.source); setImpactDraft(null);
+      setNotice(reload ? "Saved cash totals reloaded." : "Impact Fund allocation saved in this report. NXT is unchanged.");
+    } catch (e) {
+      if ([401, 403].includes(e.status)) {
+        setImpactDraft(null); setData(null); setDraft(newSource()); setError(e.message);
+      } else if (e.name !== "AbortError") {
+        const stale = reload || e.status === 409 || !e.status || e.status >= 500;
+        setImpactDraft({ ...impactDraft, stale, error: stale ? "Reload saved totals to verify this payment before editing again." : e.message });
+      }
+    } finally { savingImpact.current = false; if (!controller.signal.aborted) setBusy(false); }
+  }
   const snapshot = data?.snapshot;
   const period = getStandingsPeriods().fiscalYear;
   const salary = goalConfig?.startsOn === period.startsOn && goalConfig?.endsOn === period.endsOn
@@ -64,7 +89,8 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
   const groupLabel = key => data?.source?.fundNames?.[key] || BUDGET_CASH_GROUPS.find(group => group.key === key)?.label;
   const settings = source => JSON.stringify(source && { mode: source.mode, queryName: source.queryName, columns: source.columns, fundNames: source.fundNames });
   const unsaved = Boolean(data?.source && settings(draft) !== settings(data.source));
-  const refreshBlocked = busy || setup || unsaved || (!data && !error);
+  const refreshBlocked = busy || setup || unsaved || Boolean(impactDraft) || (!data && !error);
+  useEffect(() => { onImpactEditingChange?.(Boolean(impactDraft)); }, [impactDraft, onImpactEditingChange]);
   useEffect(() => { onRefreshBlockedChange?.(refreshBlocked); }, [refreshBlocked, onRefreshBlockedChange]);
   useEffect(() => { onEditingChange?.(setup || unsaved); }, [setup, unsaved, onEditingChange]);
   const correctedNames = correctedBudgetFundNames(draft.fundNames);
@@ -79,8 +105,8 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
     <header className={styles.cashHeader}><div><p className={styles.eyebrow}>BUDGET SUPPORT</p><h2 id="budget-cash-heading">Budget-relieving cash received</h2>
       <p className={styles.help}>Query 31075 · {BUDGET_CASH_QUERY_NAME}</p></div>
       {data?.canManage && <div className={styles.cashActions}>
-        {data.source && <button disabled={busy || unsaved} onClick={() => command("refresh", data.source)}>Refresh cash totals</button>}
-        <button disabled={busy} aria-expanded={setup} aria-controls="budget-cash-source" onClick={() => setSetup(!setup)}>{data.source ? "Manage cash source" : "Connect cash query"}</button>
+        {data.source && <button disabled={busy || unsaved || Boolean(impactDraft)} onClick={() => command("refresh", data.source)}>Refresh cash totals</button>}
+        <button disabled={busy || Boolean(impactDraft)} aria-expanded={setup} aria-controls="budget-cash-source" onClick={() => setSetup(!setup)}>{data.source ? "Manage cash source" : "Connect cash query"}</button>
       </div>}</header>
     {error && <div role="alert" className={styles.error}>{error} <button disabled={busy} onClick={() => command("reload")}>Reload saved cash totals</button></div>}
     {unsaved ? <div role="status" className={styles.goalNotice}>You have unsaved cash-source changes. Use Save cash source and refresh to apply them. The totals below still use the saved settings.
@@ -91,13 +117,26 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
         <p>{snapshot ? `${snapshot.giftCount.toLocaleString()} distinct gifts · Last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Connect and refresh the cash query to load the total and fund breakdown."}</p></div>
       {salary && <p className={styles.goalNotice}>Source total before allocation: {revenueMoney(snapshot?.receivedCents)}.{" "}
         {salary.impactAllocatedCents !== 0 && <>Impact Fund cash allocated to campaign funding: {revenueMoney(salary.impactAllocatedCents)}.{" "}</>}
+        {salary.impactExcludedCents > 0 && <>Impact Fund cash excluded from both goals: {revenueMoney(salary.impactExcludedCents)}.{" "}</>}
         <strong>Cash toward the P&amp;L goal: {revenueMoney(salary.budgetCashCents)}.</strong> <a href="#salary-goal-heading">View campaign goal</a>.</p>}
       {groups.length > 0 ? <>
         <table className={styles.cashTable}><caption>Budget-relieving cash received by fund</caption><thead><tr><th scope="col">Fund</th><th scope="col">Cash received</th></tr></thead>
-          <tbody>{groups.map(group => <tr key={group.key}><th scope="row"><span>{groupLabel(group.key)}</span>
-            {salary && group.key === goalConfig.salaryGoal.fundGroup && <small>Fills the remaining portion of the {revenueMoney(salary.targetCents)} campaign goal{goalConfig.salaryGoal.includeReinvestment ? " after the 10% re-investment" : ""}{salary.savingsCents > 0 && " and realized salary savings"}; only excess counts toward the P&amp;L goal.</small>}
+          <tbody>{groups.map(group => <Fragment key={group.key}><tr><th scope="row"><span>{groupLabel(group.key)}</span>
+            {salary && group.key === "impact" && <>
+              <small>Saved gift splits come first. Other cash fills the campaign goal after re-investment and realized salary savings, then goes to P&amp;L.</small>
+              {data.canManage && normalizeBudgetFundName(groupLabel(group.key)) === normalizeBudgetFundName(goalConfig.salaryGoal.fundName) && (snapshot.impactGifts?.length ? <button type="button" disabled={busy || setup || unsaved || Boolean(impactDraft)}
+                aria-expanded={showImpact} onClick={() => setShowImpact(!showImpact)}>{showImpact ? "Hide" : "View"} gifts &amp; payments ({snapshot.impactGifts.length})</button>
+                : <small>Refresh cash totals to load individual gifts and payments.</small>)}
+            </>}
             {canChart && <span className={styles.cashBarTrack} aria-hidden="true"><span style={{ width: `${100 * group.receivedCents / snapshot.receivedCents}%` }} /></span>}
-          </th><td>{revenueMoney(group.receivedCents)}</td></tr>)}</tbody>
+          </th><td>{revenueMoney(group.receivedCents)}</td></tr>
+          {group.key === "impact" && data.canManage && salary && showImpact && snapshot.impactGifts?.length > 0 &&
+            <tr><td colSpan={2} className={styles.impactCell}>
+              <ImpactGiftList snapshot={snapshot} salary={salary} config={goalConfig} revision={data.revision}
+                busy={busy || setup || unsaved} draft={impactDraft} onEdit={setImpactDraft}
+                onSave={() => saveImpact()} onReload={() => saveImpact(true)} />
+            </td></tr>}
+          </Fragment>)}</tbody>
           <tfoot><tr><th scope="row">Total budget-relieving cash received</th><td>{revenueMoney(snapshot.receivedCents)}</td></tr></tfoot>
         </table>
         <p className={styles.help}>{groups.some(group => group.key === "other") && "Other Scholarships includes funds outside the named groups. "}
@@ -141,7 +180,7 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
           <button className={styles.primary} type="submit" disabled={(!fields && !data.source) || !draft.confirmed || columnLabels.some(([key]) => !draft.columns[key])}>Save cash source and refresh</button>
         </fieldset></form><p className={styles.help}>Only this panel refreshes. Its previous successful totals stay visible until the entire query validates. Nothing is written to NXT.</p>
       </div>}
-      {busy && <p role="status">Checking the cash query with the shared reporting account. Previous totals stay visible.</p>}
+      {busy && !impactDraft && <p role="status">Checking the cash query with the shared reporting account. Previous totals stay visible.</p>}
     </>}
   </section>;
 }

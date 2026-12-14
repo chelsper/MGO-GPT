@@ -228,3 +228,18 @@ it.each([false, true])("reconciles every Funding Statement line and formula with
   }
   expect(sheet.views[0]).toMatchObject({ state: 'frozen', ySplit: 6 });
 });
+
+it("keeps gross cash visible but excludes the third portion from both goals in both exports", async () => {
+  const input = revenueExportFixture(), snapshot = input.cashData.snapshot;
+  snapshot.impactPeriod = input.data.goal.startsOn;
+  snapshot.impactPlan = { manualCents: 40000000, revenueCents: 20000000, campaignCents: 15000000, excludedCents: 5000000 };
+  const { workbook } = await exported(input);
+  const summary = workbook.getWorksheet("Summary");
+  expect(summary.getCell("E8").value).toBe(1010000);
+  expect(summary.getCell("E16").value).toBe(250000);
+  const cash = workbook.getWorksheet("Cash Sources").getSheetValues();
+  expect(cash.some(row => row?.[2] === "Impact Fund: excluded from both goals" && row[3] === 50000)).toBe(true);
+  const block = revenueGoalExport(input, exportTime).blocks.find(item => item.title === "Impact Fund allocation");
+  expect(block.rows.map(row => row.cents)).toEqual([15000000, 20000000, 5000000]);
+  expect(snapshot.receivedCents).toBe(90000000);
+});

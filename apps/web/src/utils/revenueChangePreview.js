@@ -1,4 +1,5 @@
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
+import { setImpactSplit } from "./impactGiftAllocations";
 import { projectedRevenueGoal } from "./fySamePeriodGoal";
 import { revenuePledgedCoverage, salaryGoalDisplay, coverageWithExpectedSavings } from "./revenueGoalDisplay";
 import { contributionFundingSource, MANUAL_FUNDING_SOURCES, manualContributionTotals, manualScenarioTotal } from "./manualRevenueContributions";
@@ -103,7 +104,9 @@ export function revenueChangePreview(sources, change) {
     requireValue(sources?.config && change, "Saved report details are still loading.");
     const next = { ...sources };
     let warning = "";
-    if (change.kind === "goals" || change.kind === "cash") {
+    if (change.kind === "impact") {
+      next.cashSnapshot = setImpactSplit(sources.cashSnapshot, change.key, change.allocation);
+    } else if (change.kind === "goals" || change.kind === "cash") {
       sameRevision(sources.config.manual, change.revision);
       if (change.kind === "goals") {
         const cents = previewAmount(change.draft.unrestrictedAmount), salary = previewAmount(change.draft.salaryAmount);

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./sql", () => ({ default: vi.fn(() => { throw new Error("Live SQL forbidden"); }) }));
-import { aggregateBudgetCashCsv, BUDGET_CASH_CACHE_KEY, inspectBudgetCashQuery, refreshBudgetCash } from "./fyBudgetCash";
+import { aggregateBudgetCashCsv, BUDGET_CASH_CACHE_KEY, inspectBudgetCashQuery, refreshBudgetCash, publicBudgetCashState, saveImpactAllocation } from "./fyBudgetCash";
 import { budgetFundGroup, correctedBudgetFundNames, defaultBudgetFundNames, suggestBudgetColumns, validateBudgetCashSource } from "@/utils/fyBudgetCash";
 
 const source = { queryId: "31075", queryName: "Budget Relieving Cash - JUMGOGPT", mode: "gift", confirmed: true,
@@ -139,5 +139,73 @@ describe("Atomic budget cash refresh", () => {
       if (failure === "metadata") f.transport.metadata.mockResolvedValueOnce(metadata(source)).mockResolvedValueOnce({ ...metadata(source), name: "Changed" });
       await expect(refreshBudgetCash(f)).rejects.toThrow(); expect(f.db).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe("Received Impact Fund payments", () => {
+  const date = new Date("2026-12-14T12:00:00Z");
+  function fixture() {
+    let state;
+    const db = vi.fn(async (strings, ...args) => {
+      if (strings[0].includes("SELECT")) return state ? [{ payload: state }] : [];
+      const payload = JSON.parse(args.find(v => typeof v === "string" && v.startsWith("{")));
+      if (state && !args.includes(state.revision)) return [];
+      state = payload; return [{ report_key: BUDGET_CASH_CACHE_KEY }];
+    });
+    const refresh = (value = 100, fund = "Future. Made. Impact Fund") => {
+      const content = "System Record ID,Fund System Record ID,Fund Description,Gift Amount,Name,Gift Date,Gift Type\n" +
+        [`5,105,${fund},${value},Fictional Donor,12/01/2026,Pledge Payment`, `5,105,${fund},${value},Fictional Donor,12/01/2026,Pledge Payment`,
+          "6,105," + fund + ",75,Second Donor,12/02/2026,Cash", "7,106,JU Parents Fund,200,Private Other,12/03/2026,Cash",
+          "8,105," + fund + ",-2,Refund,12/04/2026,Other"].join("\n");
+      return refreshBudgetCash({ input: source, user: { id: 4 }, revision: state?.revision ?? null, db,
+        transport: { metadata: async () => metadata(source), execute: async () => ({ body: new TextEncoder().encode(content), contentType: "text/csv", queryJobRowCount: 5 }) } });
+    };
+    const save = (changes = {}, operation = "allocate-impact", revision = state?.revision) =>
+      saveImpactAllocation({ user: { id: 4, name: "Tester" }, db, now: date, operation, revision,
+        input: { key: "5", reason: "Pledge allocation", ...(operation === "allocate-impact" && {
+          revenueAmount: "60", campaignAmount: "25.25", excludedAmount: "14.75" }), ...changes } });
+    return { refresh, save };
+  }
+  it("retains only deduplicated Impact Fund receipts, including pledge payments, and redacts donor details for viewers", async () => {
+    const { refresh, save } = fixture();
+    const first = await refresh(), updated = await save();
+    expect(first.snapshot.impactGifts.map(row => row.key)).toEqual(["8", "6", "5"]);
+    expect(first.snapshot.impactGifts[2]).toMatchObject({ donor: "Fictional Donor", type: "Pledge Payment", date: "2026-12-01", cents: 10000 });
+    expect(JSON.stringify(first)).not.toContain("Private Other");
+    expect(updated.snapshot.receivedCents).toBe(37300);
+    expect(updated.snapshot.refreshedAt).toBe(first.snapshot.refreshedAt);
+    expect(updated.impactHistory[0]).toMatchObject({ by: "Tester", userId: 4, operation: "allocate-impact" });
+    const viewer = publicBudgetCashState(updated, false);
+    expect(viewer.snapshot.impactPlan).toMatchObject({ campaignCents: 2525, revenueCents: 6000, excludedCents: 1475, manualCents: 10000 });
+    expect(viewer.snapshot).not.toHaveProperty("impactGifts");
+    expect(JSON.stringify(viewer)).not.toMatch(/Fictional Donor|Pledge allocation|Tester/);
+  });
+  it("preserves an unchanged split, rejects a stale edit and restores automatic allocation when the amount changes", async () => {
+    const { refresh, save } = fixture();
+    const first = await refresh(); await save();
+    await expect(save({}, "allocate-impact", first.revision)).rejects.toMatchObject({ status: 409 });
+    expect((await refresh()).snapshot.impactPlan.campaignCents).toBe(2525);
+    const changed = await refresh(120);
+    expect(changed.snapshot.impactPlan).toMatchObject({ manualCents: 0, reviewCount: 1 });
+    expect(changed.snapshot.impactGifts[2].needsReview).toBe(true);
+    expect((await save({}, "reset-impact")).snapshot.impactPlan.reviewCount).toBe(0);
+    await expect(save()).rejects.toThrow("must add up");
+    expect((await save({ revenueAmount: "80" })).snapshot.impactPlan.manualCents).toBe(12000);
+    expect((await save({}, "reset-impact")).snapshot.impactPlan.manualCents).toBe(0);
+    await save({ revenueAmount: "80" });
+    expect((await refresh(120, "Renamed Other Fund")).snapshot.impactGifts).toEqual([]);
+    expect((await refresh(120)).snapshot.impactPlan.manualCents).toBe(0);
+  });
+  it("does not accept other funds, refunds, unknown gifts, over-allocations, fabricated totals or invalid cents", async () => {
+    const { refresh, save } = fixture(); await refresh();
+    for (const changes of [{ key: "7" }, { key: "8" }, { key: "999" }, { campaignAmount: "100.01" }, { campaignAmount: "-1" },
+      { campaignAmount: "1.001" }, { cents: 100000 }, { reason: "" }]) await expect(save(changes)).rejects.toMatchObject({ revenueSafe: true });
+    for (const changes of [{ excludedAmount: "14.74" }, { revenueAmount: "60.01" }, { revenueAmount: "" }, { excludedAmount: "-1" }])
+      await expect(save(changes)).rejects.toMatchObject({ revenueSafe: true });
+    expect((await save({ campaignAmount: "0", revenueAmount: "0", excludedAmount: "100" })).snapshot.impactPlan.excludedCents).toBe(10000);
+  });
+  it("stores only the fund portion of a split gift, once, without requiring optional names or dates", () => {
+    const rows = aggregate("1,101,JU Parents Fund,75,201\n1,102,Future. Made. Impact Fund,25,202\n1,102,Future. Made. Impact Fund,25,202", 3, splitSource);
+    expect(rows.impactGifts).toEqual([expect.objectContaining({ key: "1:202", giftId: "1", splitId: "202", cents: 2500, donor: null })]);
   });
 });

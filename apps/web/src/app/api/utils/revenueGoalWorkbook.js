@@ -170,7 +170,8 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     ["Gift re-investment eligible receipts", money(data.snapshot?.receivedCents), "Query 31074; only the 10% set-aside is allocated"],
     ["Gift re-investment (10%)", money(goal.reinvestmentCents), "Included in the eligible receipts above; do not add twice"],
     ...visibleCashFunds(cashData?.snapshot?.funds || cashData?.snapshot?.groups).map(item => [item.name || cashData.source?.fundNames?.[item.key] || item.label || item.key, money(item.receivedCents), "Query 31075; before campaign funding allocation"]),
-  ], [1], "Source figures are supporting detail, not extra funding. Cash sources retain fund totals, not donor-level gift rows.");
+    ...(goal.salary?.impactExcludedCents > 0 ? [["Impact Fund: excluded from both goals", money(goal.salary.impactExcludedCents), "Included in gross cash above, not in either goal"]] : []),
+  ], [1], "Source figures are supporting detail, not extra funding. This sheet shows fund totals, not donor-level gift rows.");
   sheet("Comparison Estimates", "Prior-year-based estimates for the remaining fiscal year", ["Category", "Historical receipts", "Conservative", "Expected", "High-end", "From", "Through"],
     ["tax", "cash"].map(kind => { const item = expected.overlap.comparison?.[kind]; return [kind === "tax" ? "Gift tax (10%)" : "Budget-relieving cash",
       money(item?.receivedCents), money(scaleComparisonCents(item?.cents, rates[kind].conservativeBps)), money(item?.cents),

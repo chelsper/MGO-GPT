@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { installmentDate } from "@/utils/fyBudgetPledges";
+import { UNRESTRICTED_GOAL_CONFIG } from "./fyUnrestrictedGoal";
+import { adjustmentAmount, adjustmentAudit, adjustmentReason } from "./fyRevenueAdjustments";
+import { impactSnapshot, setImpactSplit } from "@/utils/impactGiftAllocations";
+import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { revenueSourceChange } from "@/utils/revenueSourceChange";
 import sql from "./sql";
 import { decodeResult, visitResultCsv } from "./dashboardQueryResults";
-import { centsFromText, inspectRevenueQuery, publishRevenueState, readRevenueState, REVENUE_LIMITS } from "./fyRevenueGoals";
+import { centsFromText, inspectRevenueQuery, publicRevenueState, publishRevenueState, readRevenueState, REVENUE_LIMITS } from "./fyRevenueGoals";
 import { revenueError } from "@/utils/fyRevenueGoals";
 import { BUDGET_CASH_GROUPS, BUDGET_CASH_QUERY_ID, budgetFundGroup, normalizeBudgetFundName, suggestBudgetColumns, validateBudgetCashSource } from "@/utils/fyBudgetCash";
 
@@ -22,9 +27,16 @@ export function aggregateBudgetCashCsv(content, source, expectedRows) {
   if (!Number.isSafeInteger(expectedRows) || expectedRows < 0 || expectedRows > REVENUE_LIMITS.rows)
     throw revenueError("A verified completed row count is required. Previous budget cash totals are unchanged.", 422);
   const entries = new Map(), gifts = new Set(), funds = new Map(), splitGifts = new Map();
+  const impact = new Map();
+  let donorIndex, dateIndex, typeIndex;
   let total = 0n;
   const { rowCount } = visitResultCsv(content, { maxRows: REVENUE_LIMITS.rows,
     onHeaders(headers) {
+      const names = headers.map(name => name.trim().toLowerCase().replace(/[_./> -]+/g, " "));
+      const column = (...aliases) => aliases.map(alias => names.indexOf(alias)).find(index => index >= 0);
+      donorIndex = column("constituent name", "donor name", "name");
+      dateIndex = column("gift date", "gift information gift date", "date");
+      typeIndex = column("gift type", "gift information gift type");
       if (Object.values(source.columns).some(name => !headers.includes(name))) throw revenueError("A mapped budget cash column is missing. Reload query fields; previous totals are unchanged.", 422);
     },
     onRow(row, headers) {
@@ -41,6 +53,16 @@ export function aggregateBudgetCashCsv(content, source, expectedRows) {
       const existingFund = funds.get(fundId);
       if (existingFund && normalizeBudgetFundName(existingFund.name) !== normalizeBudgetFundName(name)) throw revenueError(`Fund ${fundId} has conflicting names. Previous totals are unchanged.`, 422);
       const key = splitId === null ? giftId : `${giftId}:${splitId}`;
+      if (normalizeBudgetFundName(name) === normalizeBudgetFundName(UNRESTRICTED_GOAL_CONFIG.salaryGoal.fundName) &&
+          budgetFundGroup(name, source.fundNames) === "impact") {
+        const details = { donor: row[donorIndex]?.trim().slice(0, 200) || null,
+          date: installmentDate(row[dateIndex]) || null, type: row[typeIndex]?.trim().slice(0, 100) || null };
+        const prior = impact.get(key);
+        // Display data never determines identity. Suppress conflicting optional values on repeated rows.
+        if (prior) {
+          for (const field of Object.keys(details)) if (prior[field] !== details[field]) prior[field] = null;
+        } else impact.set(key, { key, giftId, splitId, fundId, cents: amount, ...details });
+      }
       const previous = entries.get(key);
       if (previous) {
         if (previous.fundId !== fundId || previous.amount !== amount)
@@ -62,7 +84,9 @@ export function aggregateBudgetCashCsv(content, source, expectedRows) {
     return { id: fund.id, name: fund.name, groupKey, receivedCents: safeCents(fund.cents), giftCount: fund.gifts.size };
   }).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const receivedCents = safeCents(total);
+  const impactGifts = [...impact.values()].sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.key.localeCompare(b.key, "en", { numeric: true }));
   return { receivedCents, giftCount: gifts.size, allocationCount: entries.size, rawRows: rowCount, duplicateRows: rowCount - entries.size,
+    impactGifts, impactPeriod: UNRESTRICTED_GOAL_CONFIG.startsOn,
     groups: groups.map(({ cents, ...group }) => ({ ...group, receivedCents: safeCents(cents) })), funds: fundRows };
 }
 
@@ -74,7 +98,53 @@ export async function refreshBudgetCash({ input, revision, user, transport, db =
   const result = await transport.execute();
   const snapshot = aggregateBudgetCashCsv(decodeResult(result, { maxBytes: REVENUE_LIMITS.bytes }), source, result.queryJobRowCount);
   inspectBudgetCashQuery(await transport.metadata(), source);
-  const after = { revision: randomUUID(), source, snapshot: { ...snapshot, refreshedAt: new Date().toISOString() }, updatedBy: user.id };
+  const previous = new Map((before.snapshot?.impactGifts || []).map(row => [row.key, row]));
+  const impactGifts = snapshot.impactGifts.map(row => {
+    const saved = previous.get(row.key);
+    if ((!saved?.allocation && !saved?.needsReview) || row.cents <= 0) return row;
+    if (saved.needsReview || before.snapshot.impactPeriod !== snapshot.impactPeriod || saved.fundId !== row.fundId ||
+        saved.cents !== row.cents || (saved.date && row.date && saved.date !== row.date)) return { ...row, needsReview: true };
+    return { ...row, allocation: saved.allocation };
+  });
+  const after = { revision: randomUUID(), source, snapshot: impactSnapshot({ ...snapshot, refreshedAt: new Date().toISOString() }, impactGifts),
+    impactHistory: before.impactHistory || [], updatedBy: user.id };
   after.lastRefreshChange = revenueSourceChange(before, after, before.snapshot?.receivedCents, snapshot.receivedCents);
   return publishRevenueState(revision, after, db, BUDGET_CASH_CACHE_KEY);
+}
+
+export async function saveImpactAllocation({ operation, input, revision, user, db = sql, now = new Date() }) {
+  const reset = operation === "reset-impact";
+  const keys = ["key", "reason", ...(reset ? [] : ["revenueAmount", "campaignAmount", "excludedAmount"])];
+  if ((!reset && operation !== "allocate-impact") || !input || typeof input.key !== "string" ||
+      !/^[1-9]\d{0,18}(:[1-9]\d{0,18})?$/.test(input.key) || Object.keys(input).some(key => !keys.includes(key)))
+    throw revenueError("Select an Impact Fund gift and enter its allocation.");
+  const reason = adjustmentReason(input.reason);
+  const state = await readBudgetCashState(db);
+  if (!revision || revision !== state.revision) throw revenueError("Cash totals changed. Reload saved totals before adjusting this gift.", 409);
+  const { snapshot, source } = state;
+  const period = getStandingsPeriods(now).fiscalYear;
+  const gift = snapshot?.impactGifts?.find(row => row.key === input.key);
+  const fund = snapshot?.funds?.find(row => row.id === gift?.fundId);
+  if (!gift || snapshot.impactPeriod !== period.startsOn || period.startsOn !== UNRESTRICTED_GOAL_CONFIG.startsOn ||
+      source?.queryId !== BUDGET_CASH_QUERY_ID || fund?.groupKey !== "impact" ||
+      normalizeBudgetFundName(fund.name) !== normalizeBudgetFundName(UNRESTRICTED_GOAL_CONFIG.salaryGoal.fundName) ||
+      (gift.date && (gift.date < period.startsOn || gift.date > period.endsOn)))
+    throw revenueError("Choose a current-year Future. Made. Impact Fund payment from the refreshed cash list.", 409);
+  const allocation = reset ? null : { revenueCents: adjustmentAmount(input.revenueAmount),
+    campaignCents: adjustmentAmount(input.campaignAmount), excludedCents: adjustmentAmount(input.excludedAmount), reason,
+    updatedBy: String(user.name || `User ${user.id}`).slice(0, 200), updatedAt: now.toISOString() };
+  const next = setImpactSplit(snapshot, input.key, allocation);
+  const identity = { key: gift.key, fundId: gift.fundId, cents: gift.cents, period: snapshot.impactPeriod };
+  const impactHistory = adjustmentAudit(state.impactHistory, { operation, reason, user, now,
+    before: { ...identity, value: gift.allocation || null }, after: { ...identity, value: allocation } });
+  return publishRevenueState(revision, { ...state, revision: randomUUID(), snapshot: next, impactHistory, updatedBy: user.id }, db, BUDGET_CASH_CACHE_KEY);
+}
+
+export function publicBudgetCashState(state, canManage) {
+  const data = publicRevenueState(state);
+  if (!canManage && data.snapshot) {
+    const { impactGifts, ...totals } = data.snapshot;
+    return { ...data, snapshot: totals };
+  }
+  return data;
 }

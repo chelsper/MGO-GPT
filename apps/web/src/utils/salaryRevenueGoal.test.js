@@ -100,3 +100,15 @@ it("keeps other Impact pledges while excluding only the two approved remainders"
   expect(expected).toMatchObject({ countableCents: 189200000, salaryExpectedCents: 75377437,
     expectedCents: 113822563, totalCents: 513182688, remainingCents: 136817312 });
 });
+
+it.each([[0, 10000, 0], [10000, 0, 0], [0, 0, 10000], [2525, 6000, 1475]])("keeps fixed receipt splits and allocates only the unassigned pool (%i, %i, %i)", (campaignCents, revenueCents, excludedCents) => {
+  const plan = { campaignCents, revenueCents, excludedCents, manualCents: 10000 };
+  const goal = cash(12000, 30000, { impactPlan: plan, impactPeriod: config.startsOn });
+  expect(goal.salary.impactAllocatedCents).toBe(2000 + campaignCents);
+  expect(goal.budgetCashCents).toBe(30000 + revenueCents);
+  expect(goal.budgetCashCents + goal.salary.impactAllocatedCents + goal.salary.impactExcludedCents).toBe(42000);
+  const above = cash(90000000, 0, { impactPlan: plan, impactPeriod: config.startsOn });
+  expect(above.salary.impactAllocatedCents).toBe(75000000);
+  expect(above.budgetCashCents).toBe(15000000 - excludedCents);
+  expect(cash(12000, 30000, { impactPlan: plan, impactPeriod: "2025-07-01" }).totalCents).toBeNull();
+});

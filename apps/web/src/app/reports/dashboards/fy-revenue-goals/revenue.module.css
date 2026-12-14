@@ -244,3 +244,38 @@
 .pledgeScenario { min-width: 0; margin: 1rem 0; padding: 1rem; border: 1px solid var(--border, #c6dcd4); border-radius: 12px; }
 .pledgeScenario legend { font-weight: 700; }
 .pledgeScenario output { display: block; margin-top: .5rem; font-weight: 700; }
+
+.cashTable td.impactCell:last-child {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.impactList {
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f5f9f7;
+  font-variant-numeric: tabular-nums;
+}
+.impactList h3 { margin: 0; font-size: 18px; }
+.impactList input { box-sizing: border-box; }
+.impactList input[type=search] { max-width: 28rem; }
+.impactList legend { color: var(--green); }
+.impactGift { background: white; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 12px 0; }
+.impactSummary { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.impactSummary > div { flex: 1 1 14rem; min-width: 0; }
+.impactSummary p { margin: 6px 0 0; }
+.impactSummary dl { margin: 0; display: flex; flex-wrap: wrap; gap: 16px; }
+.impactSummary dt { color: var(--muted); font-size: 12px; }
+.impactSummary dd { margin: 4px 0 0; font-weight: 700; }
+.impactEditor { border-top: 1px solid var(--line); margin-top: 16px; }
+.impactEditor fieldset { min-width: 0; }
+.impactFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media(max-width:700px) {
+  .impactFields { grid-template-columns: 1fr; }
+  .impactSummary dl { width: 100%; display: grid; gap: 6px; }
+  .impactSummary dl div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+  .impactSummary dd { margin: 0; }
+  .impactGift { padding: 12px; }
+  .impactList button { width: 100%; }
+}
