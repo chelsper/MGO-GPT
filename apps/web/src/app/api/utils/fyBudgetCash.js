@@ -3,6 +3,7 @@ import { installmentDate } from "@/utils/fyBudgetPledges";
 import { UNRESTRICTED_GOAL_CONFIG } from "./fyUnrestrictedGoal";
 import { adjustmentAmount, adjustmentAudit, adjustmentReason } from "./fyRevenueAdjustments";
 import { impactSnapshot, setImpactSplit } from "@/utils/impactGiftAllocations";
+import { carryImpactPayments, isImpactPayment } from "./impactPledgePayments";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
 import { revenueSourceChange } from "@/utils/revenueSourceChange";
 import sql from "./sql";
@@ -90,7 +91,7 @@ export function aggregateBudgetCashCsv(content, source, expectedRows) {
     groups: groups.map(({ cents, ...group }) => ({ ...group, receivedCents: safeCents(cents) })), funds: fundRows };
 }
 
-export async function refreshBudgetCash({ input, revision, user, transport, db = sql }) {
+export async function refreshBudgetCash({ input, revision, user, transport, db = sql, now = new Date() }) {
   const source = validateBudgetCashSource(input);
   const before = await readBudgetCashState(db);
   if (revision !== before.revision) throw revenueError("Budget cash totals changed. Reload before refreshing.", 409);
@@ -99,15 +100,39 @@ export async function refreshBudgetCash({ input, revision, user, transport, db =
   const snapshot = aggregateBudgetCashCsv(decodeResult(result, { maxBytes: REVENUE_LIMITS.bytes }), source, result.queryJobRowCount);
   inspectBudgetCashQuery(await transport.metadata(), source);
   const previous = new Map((before.snapshot?.impactGifts || []).map(row => [row.key, row]));
-  const impactGifts = snapshot.impactGifts.map(row => {
+  // A previously edited receipt that leaves and reappears in the query isn't
+  // a new payment. Keep explicit resets and flag old splits for rechecking.
+  const returning = new Map();
+  for (const entry of before.impactHistory || []) {
+    if (entry.after?.period === snapshot.impactPeriod && !previous.has(entry.after.key))
+      returning.set(entry.after.key, entry.operation);
+  }
+  const rows = snapshot.impactGifts.map(row => {
     const saved = previous.get(row.key);
+    if (isImpactPayment(row) && row.cents > 0 && returning.has(row.key) && returning.get(row.key) !== "reset-impact")
+      return { ...row, needsReview: true };
     if ((!saved?.allocation && !saved?.needsReview) || row.cents <= 0) return row;
-    if (saved.needsReview || before.snapshot.impactPeriod !== snapshot.impactPeriod || saved.fundId !== row.fundId ||
-        saved.cents !== row.cents || (saved.date && row.date && saved.date !== row.date)) return { ...row, needsReview: true };
+    if ((saved.needsReview && !saved.pendingPledge) || before.snapshot.impactPeriod !== snapshot.impactPeriod || saved.fundId !== row.fundId ||
+        saved.cents !== row.cents || (saved.date && row.date && saved.date !== row.date) ||
+        (saved.allocation?.source === "pledge" && (saved.date !== row.date || saved.type !== row.type))) return { ...row, needsReview: true };
+    if (saved.pendingPledge) return isImpactPayment(row) ? row : { ...row, needsReview: true };
     return { ...row, allocation: saved.allocation };
   });
-  const after = { revision: randomUUID(), source, snapshot: impactSnapshot({ ...snapshot, refreshedAt: new Date().toISOString() }, impactGifts),
-    impactHistory: before.impactHistory || [], updatedBy: user.id };
+  const candidates = rows.filter(row => !returning.has(row.key) && (!previous.has(row.key) || previous.get(row.key).pendingPledge));
+  const impactGifts = await carryImpactPayments({ rows, candidates, transport, db, now });
+  let impactHistory = before.impactHistory || [];
+  for (const gift of impactGifts) {
+    if (gift.allocation?.source !== "pledge" || previous.get(gift.key)?.allocation) continue;
+    const identity = { key: gift.key, fundId: gift.fundId, cents: gift.cents, period: snapshot.impactPeriod };
+    impactHistory = adjustmentAudit(impactHistory, { operation: "inherit-impact", reason: gift.allocation.reason, user, now,
+      before: { ...identity, value: null }, after: { ...identity, value: gift.allocation } });
+  }
+  // The cash-only refresh does not update the separate unpaid pledge ledger.
+  const latestPaymentAt = impactGifts.some(row => isImpactPayment(row) && row.cents > 0 && !previous.has(row.key))
+    ? now.toISOString() : before.snapshot?.latestPaymentAt;
+  const after = { revision: randomUUID(), source, snapshot: impactSnapshot({ ...snapshot, ...(latestPaymentAt && { latestPaymentAt }),
+    refreshedAt: new Date().toISOString() }, impactGifts),
+    impactHistory, updatedBy: user.id };
   after.lastRefreshChange = revenueSourceChange(before, after, before.snapshot?.receivedCents, snapshot.receivedCents);
   return publishRevenueState(revision, after, db, BUDGET_CASH_CACHE_KEY);
 }

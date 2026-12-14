@@ -19,8 +19,8 @@ export default function ImpactGiftList({ snapshot, salary, config, revision, bus
   const disabled = busy || Boolean(draft);
   return <div className={styles.impactList} id="impact-gifts">
     <h3>Impact Fund gifts &amp; payments</h3>
-    <p className={styles.help}>Saved splits come first. Other payments fill the campaign goal, then go to P&amp;L. This changes only this report, not NXT or unpaid pledge plans.</p>
-    <p className={styles.help}>For new pledge payments, use Refresh all dashboard sources to update both cash and unpaid installments.</p>
+    <p className={styles.help}>Use <strong>Refresh all dashboard sources</strong> to update payments and unpaid balances together. New payments that match a planned installment use its Expected split.</p>
+    <p className={styles.help}>Adjusting a payment changes only this report, not NXT or the unpaid pledge. Payments without a split fill the campaign goal first, then go to P&amp;L.</p>
     {rows.some(row => !row.donor || !row.date || !row.type) && <p className={styles.help}>To show missing details, include Constituent Name, Gift Date and Gift Type in query 31075 and refresh cash totals.</p>}
     <label>Find a gift or payment<input type="search" value={search} disabled={disabled} placeholder="Donor, date, type or amount"
       onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
@@ -29,12 +29,14 @@ export default function ImpactGiftList({ snapshot, salary, config, revision, bus
       const inYear = !row.date || (row.date >= config.startsOn && row.date <= config.endsOn);
       const canAdjust = inYear && row.cents > 0 && Number.isSafeInteger(row.campaignCents);
       const updated = row.allocation;
-      const tag = row.needsReview ? "Review split" : updated ? "Saved split" : "Automatic";
+      const inherited = updated?.source === "pledge";
+      const tag = row.needsReview ? "Review split" : inherited ? "From pledge" : updated ? "Saved split" : "Automatic";
       return <article key={row.key} className={styles.impactGift}>
         <div className={styles.impactSummary}>
           <div><strong>{row.donor || `Gift #${row.giftId}`}</strong>
             <p>{[row.date && installmentDateLabel(row.date), row.type, row.donor && `Gift #${row.giftId}`, row.splitId && `Split #${row.splitId}`].filter(Boolean).join(" / ")}</p>
-            <small>{tag}{updated && ` by ${updated.updatedBy}: ${updated.reason}`}</small>
+            <small>{tag}{inherited ? `: ${updated.reason}, due ${installmentDateLabel(updated.dueDate)}`
+              : updated && ` by ${updated.updatedBy}: ${updated.reason}`}</small>
           </div>
           <dl>{[["Received", row.cents], ["P&L", row.revenueCents], ["Campaign", row.campaignCents], ["Excluded", row.excludedCents]].map(([label, cents]) =>
             <div key={label}><dt>{label}</dt><dd>{revenueMoney(cents)}</dd></div>)}</dl>
@@ -42,7 +44,9 @@ export default function ImpactGiftList({ snapshot, salary, config, revision, bus
             revenueAmount: dollars(row.revenueCents), campaignAmount: dollars(row.campaignCents),
             excludedAmount: dollars(row.excludedCents), reason: "", reset: false })}>Adjust allocation</button>}
         </div>
-        {row.needsReview && <p className={styles.goalNotice}>This payment changed. Its previous split no longer applies. Automatic allocation is in use.</p>}
+        {row.needsReview && <p className={styles.goalNotice}>{row.pendingPledge
+          ? "We could not confirm the pledge split. This payment uses automatic allocation for now. Refresh cash totals to check again or adjust the split."
+          : "This payment changed. Its previous split no longer applies. Automatic allocation is in use."}</p>}
         {!inYear && <p className={styles.goalNotice}>This date is outside the goal year. Check the cash query.</p>}
         {draft?.key === row.key && <ImpactEditor {...{ row, draft, busy, onEdit, onSave, onReload }} />}
       </article>;

@@ -9,6 +9,18 @@ const fixture = () => {
   return input;
 };
 const items = (input, now = exportTime) => revenueAttention(input, now).items;
+it("warns about a newly received payment only until unpaid balances catch up", () => {
+  const input = fixture();
+  input.cashData.snapshot.latestPaymentAt = "2026-12-07T15:00:00Z";
+  input.pledgeData.snapshot.refreshedAt = "2026-12-06T15:00:00Z";
+  const warning = () => items(input).find(item => item.id === "impact-balance");
+  expect(warning()?.target).toBe("budget-pledge-heading");
+  input.pledgeData.job = { status: "running" };
+  expect(warning()).toBeUndefined();
+  input.pledgeData.job = null;
+  input.pledgeData.snapshot.refreshedAt = "2026-12-07T15:05:00Z";
+  expect(warning()).toBeUndefined();
+});
 it("reads expected dates from the full ledger, preserves input and never changes the counted amount", () => {
   const input = fixture(); input.data.goal.manual.entries[1].expectedDate = "2026-12-06";
   const before = structuredClone(input), result = items(input);

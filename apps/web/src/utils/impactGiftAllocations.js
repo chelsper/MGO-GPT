@@ -25,7 +25,7 @@ export function setImpactSplit(snapshot, key, allocation) {
   if (!gift) throw revenueError("This gift is no longer in the Impact Fund. Reload saved totals.", 409);
   if (allocation && gift.cents <= 0) throw revenueError("Only positive payments can be split.");
   if (!allocation && !gift.allocation && !gift.needsReview) throw revenueError("This gift already uses automatic allocation.", 409);
-  return impactSnapshot(snapshot, snapshot.impactGifts.map(row => row !== gift ? row : { ...row, allocation, needsReview: false }));
+  return impactSnapshot(snapshot, snapshot.impactGifts.map(row => row !== gift ? row : { ...row, allocation, needsReview: false, pendingPledge: false }));
 }
 
 // Deterministic ordering only explains how much of the auto pool each gift

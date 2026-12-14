@@ -54,13 +54,15 @@ export function revenueAttention({ data, cashData, pledgeData, opportunityForeca
     cashData.snapshot.groups?.filter(group => group.key === config.salaryGoal.fundGroup && Number.isSafeInteger(group.receivedCents)).length === 1);
   source("cash", "Budget-relieving cash", cashData?.snapshot, "budget-cash-heading", cashReady);
   if (cashData?.snapshot?.impactPlan?.reviewCount)
-    add("impact-review", "Review changed Impact Fund payments", "The affected gifts now use automatic allocation. Check their campaign and P&L amounts.", "budget-cash-heading", "Funding");
+    add("impact-review", "Review Impact Fund payments", "Some payments changed or their pledge splits could not be confirmed. They use automatic allocation until reviewed.", "budget-cash-heading", "Funding");
   const pledge = pledgeData?.snapshot, job = pledgeData?.job;
   const pledgeReady = pledge?.period?.startsOn === config.startsOn && pledge?.period?.endsOn === config.endsOn && Number.isSafeInteger(pledge?.outstandingCents);
   // An active job or provider cooldown is normal waiting, not proof of failure.
   if (!job) source("pledges", "Pledge installments", pledge, "budget-pledge-heading", pledgeReady);
   else if (job.status === "blocked" || (job.status === "paused" && !(Date.parse(job.resumeAfter) > now.getTime())))
     add("pledge-job", "Pledge refresh needs a review", "Open the pledge section to review or resume its saved progress. The previous complete totals have been kept.", "budget-pledge-heading", "Sources", null, 0);
+  if (!job && pledgeReady && Date.parse(cashData?.snapshot?.latestPaymentAt) > Date.parse(pledge.refreshedAt))
+    add("impact-balance", "Refresh unpaid pledge balances", "A new Impact Fund payment may still be included in unpaid pledges. Refresh all dashboard sources before using the combined totals.", "budget-pledge-heading", "Sources", null, 0);
   if (pledgeReady && pledge.adjustmentsNeedingReview > 0)
     add("pledge-adjustments", `${pledge.adjustmentsNeedingReview} pledge ${pledge.adjustmentsNeedingReview === 1 ? "adjustment needs" : "adjustments need"} review`, "Fund, due date, or scheduled amount changed. These adjusted installments are already held out until reviewed.", "revenue-pledge-adjustments", "Forecasts");
   if (pledgeReady && pledge.allocationsNeedingReview > 0)
