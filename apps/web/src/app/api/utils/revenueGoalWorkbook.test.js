@@ -206,6 +206,9 @@ it.each([false, true])("reconciles every Funding Statement line and formula with
   const expected = projectedRevenueGoal(config, goal, input.pledgeData.snapshot, input.opportunityForecast, samePeriodEstimates(input.samePeriodData, exportTime, config.salaryGoal.fundName));
   const groups = revenueFundingStatement(config, goal, expected), pdf = revenueGoalExport(input, exportTime);
   const { workbook } = await exported(input), sheet = workbook.getWorksheet("Funding Statement");
+  const allocations = workbook.getWorksheet("Allocations").getSheetValues().filter(row => row?.[2] === "Expected");
+  expect(allocations.find(row => row[3] === "Campaign: Projected gift re-investment (10%)")[4]).toBe(100000);
+  expect(allocations.find(row => row[3] === "Campaign: Projected Impact Fund cash")[4]).toBe(30000);
   let offset = 7;
   for (const group of groups) {
     const start = pdf.blocks.findIndex(block => block.title === `${group.label}: funding statement`);

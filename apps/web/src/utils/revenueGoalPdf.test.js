@@ -55,7 +55,9 @@ it("prints custom percentages and matching scenario totals within page margins",
   const input = revenueExportFixture();
   input.data.goal.comparisonPercentages = { rates: { tax: { conservativeBps: 5000, highEndBps: 12000 }, cash: { conservativeBps: 6000, highEndBps: 15000 } } };
   const report = revenueGoalExport(input, exportTime), pages = await inspect(report), text = pages.join(' ');
-  for (const label of ['$1,030,000.00', '$1,450,000.00', '$130,000.00', '50% / 100% / 120%', '60% / 100% / 150%']) expect(text).toContain(label);
+  for (const label of ['$1,030,000.00', '$1,450,000.00', '50% / 100% / 120%', '60% / 100% / 150%']) expect(text).toContain(label);
+  expect(text).toMatch(/Projected gift re-investment \(10%\)\s+\$100,000\.00/);
+  expect(text).toMatch(/Projected Impact Fund cash\s+\$30,000\.00/);
   const salary = report.blocks.find(block => block.title === 'Campaign funding year-end scenarios');
   expect(salary.rows.map(row => row.cents)).toEqual([83000000, 85000000, 85000000]);
   expect(pages.length).toBeLessThanOrEqual(8);

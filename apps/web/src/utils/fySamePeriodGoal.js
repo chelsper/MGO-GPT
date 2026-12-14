@@ -35,7 +35,8 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
   const base = unrestrictedExpectedGoal(config, goal, pledges, opportunities);
   if (comparison === undefined) return base;
   const waiting = { ...base, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryExpectedCents: null,
-    salarySamePeriodCents: null, samePeriodCashCents: null, samePeriodTaxCents: null, samePeriodIncluded: false };
+    salarySamePeriodCents: null, salarySamePeriodReinvestmentCents: null, salarySamePeriodImpactCents: null,
+    samePeriodCashCents: null, samePeriodTaxCents: null, samePeriodIncluded: false };
   if (!comparison.ready || comparison.period?.startsOn !== config.startsOn || comparison.period?.endsOn !== config.endsOn ||
       ![comparison.tax.cents, comparison.cash.cents, comparison.cash.impactCents].every(Number.isSafeInteger)) return waiting;
   const tax = comparison.tax.cents, cash = comparison.cash.cents;
@@ -75,5 +76,6 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
     }
   }
   return { ...base, expectedCents, salaryExpectedCents, salarySavingsExpectedCents, salarySamePeriodCents,
+    salarySamePeriodReinvestmentCents: salaryTax, salarySamePeriodImpactCents: salaryCash,
     samePeriodCashCents, samePeriodTaxCents, samePeriodIncluded: true, totalCents, remainingCents, aboveGoalCents };
 }
