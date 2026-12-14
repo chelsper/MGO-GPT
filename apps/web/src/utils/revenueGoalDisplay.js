@@ -78,6 +78,18 @@ export function salaryObligationRows(config, goal, expected) {
   ];
 }
 
+export function campaignEstimateRows(config, expected) {
+  if (!config.salaryGoal || expected.salarySamePeriodCents === undefined) return [];
+  return [
+    ...(config.salaryGoal.includeReinvestment ? [{
+      label: "Projected gift re-investment (10%)", cents: expected.salarySamePeriodReinvestmentCents,
+      note: "10% of estimated eligible gifts goes toward the campaign goal.",
+    }] : []),
+    { label: "Projected Impact Fund cash", cents: expected.salarySamePeriodImpactCents,
+      note: "Only the portion of estimated Impact Fund cash needed to cover the remaining campaign goal." },
+  ];
+}
+
 export function salaryProjectionRows(config, goal, expected, ready) {
   const salary = goal.salary;
   const current = value => ready ? value : null;
@@ -91,7 +103,6 @@ export function salaryProjectionRows(config, goal, expected, ready) {
       { label: "Pledge installments allocated to campaign funding", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Saved splits take priority; unassigned Impact Fund installments fill the remaining campaign funding need." },
       { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to the P&L goal." },
     ],
-    estimateRows: [{ label: "Estimates allocated to campaign funding", cents: current(expected.salarySamePeriodCents), href: "#same-period-heading",
-      note: `${config.salaryGoal.includeReinvestment ? "Projected gift tax and any" : "Any"} needed Impact Fund cash estimate.` }],
+    estimateRows: campaignEstimateRows(config, expected).map(row => ({ ...row, cents: current(row.cents), href: "#same-period-heading" })),
   };
 }

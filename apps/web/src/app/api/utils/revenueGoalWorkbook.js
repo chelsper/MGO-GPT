@@ -7,7 +7,7 @@ import { samePeriodEstimates, easternRevenueDay } from "@/utils/fySamePeriod";
 import { revenueScenarioBreakdown, REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import { contributionReceiptStatus, contributionFundingSource, MANUAL_FUNDING_SOURCES, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
 import { revenueExportStamp } from "@/utils/revenueGoalExport";
-import { goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
+import { campaignEstimateRows, goalPledgedCoverage, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "@/utils/revenueGoalDisplay";
 import { installmentScenario } from "@/utils/pledgePlanning";
 import { revenueFundingStatement, FUNDING_SECTIONS } from "@/utils/revenueFundingStatement";
 import { CONTINGENCY_GOALS, CONTINGENCY_NOTE, contingencyFundingComparison } from "@/utils/contingencyFunding";
@@ -195,7 +195,8 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     const item = expected.scenarios[key];
     for (const [label, value] of [["P&L pledged", item.expectedCents], ["Campaign funding pledged", item.salaryExpectedCents],
       ["P&L budget cash estimate", item.samePeriodCashCents], ["P&L gift tax estimate", item.samePeriodTaxCents],
-      ["Campaign funding estimates", item.salarySamePeriodCents], ["P&L opportunity forecast", item.opportunityExpectedCents],
+      ...campaignEstimateRows(config, item).map(row => [`Campaign: ${row.label}`, row.cents]),
+      ["P&L opportunity forecast", item.opportunityExpectedCents],
       ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings used", item.salarySavingsExpectedCents]])
       allocations.push([SCENARIO_LABELS[key], label, money(value)]);
   }

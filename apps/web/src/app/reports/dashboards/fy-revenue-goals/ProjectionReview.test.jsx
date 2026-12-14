@@ -50,7 +50,8 @@ it("reconciles every displayed component to the existing headline and projection
   expect(unrestricted.getByText("Projected total: $1,238,000.00")).toBeVisible();
   expect(value(salary, "Pledge installments allocated to campaign funding")).toBe("$200,000.00");
   expect(value(salary, "Expected salary savings")).toBe("$20,000.00");
-  expect(value(salary, "Estimates allocated to campaign funding")).toBe("$130,000.00");
+  expect(value(salary, "Projected gift re-investment (10%)")).toBe("$100,000.00");
+  expect(value(salary, "Projected Impact Fund cash")).toBe("$30,000.00");
   for (const name of ["P&L", "Campaign"]) {
     const region = screen.getByRole("region", { name: `${name} projection review` });
     const card = within(region.closest("details").parentElement);
@@ -80,11 +81,30 @@ it("shows source dates, moving comparison window and an honest overlap review wi
   expect(JSON.stringify(props)).toBe(before);
 });
 
+it.each([
+  [18530968, "$185,309.68", null],
+  [10000000, "$100,000.00", "$30,000.00"],
+  [0, null, "$100,000.00"],
+])("names each nonzero estimate on the campaign card for %i cents of re-investment", (cents, reinvestment, impact) => {
+  render(<UnrestrictedGoalSummary {...props} comparison={{ ...props.comparison, tax: { ...props.comparison.tax, cents } }} />);
+  const card = within(screen.getByRole("region", { name: "Campaign goal projected funding sources" }));
+  for (const [name, expected] of [["Projected gift re-investment (10%)", reinvestment], ["Projected Impact Fund cash", impact]]) {
+    const link = card.queryByRole("link", { name });
+    if (expected === null) expect(link).not.toBeInTheDocument();
+    else {
+      expect(link).toHaveAttribute("href", "#same-period-heading");
+      expect(link.closest("tr").querySelector("td")).toHaveTextContent(expected);
+    }
+  }
+  expect(card.queryByText(/Future gift estimates/)).not.toBeInTheDocument();
+});
+
 it("shows missing comparison and opportunity sources as pending instead of zero", () => {
   const { unrestricted, salary } = reviews({ comparison: { ...props.comparison, ready: false, cash: { window } }, opportunityForecast: null });
   expect(value(unrestricted, "Budget-relieving cash estimate")).toBe("Awaiting source");
   expect(value(unrestricted, "Opportunity forecasts")).toBe("Awaiting source");
-  expect(value(salary, "Estimates allocated to campaign funding")).toBe("Awaiting source");
+  expect(value(salary, "Projected gift re-investment (10%)")).toBe("Awaiting source");
+  expect(value(salary, "Projected Impact Fund cash")).toBe("Awaiting source");
   expect(value(salary, "Expected salary savings")).toBe("Awaiting source");
   expect(unrestricted.getByText("Projected total: Awaiting projection")).toBeVisible();
   expect(unrestricted.getByText("Budget-relieving cash source: not yet saved")).toBeVisible();
@@ -111,8 +131,16 @@ it("hides zero estimates but preserves negative net receipts and the reconciled 
   const comparison = { ...props.comparison, tax: { ...props.comparison.tax, cents: 0 }, cash: { ...props.comparison.cash, cents: -100000, impactCents: 0 } };
   const { unrestricted, salary } = reviews({ comparison });
   expect(value(unrestricted, "Budget-relieving cash estimate")).toBe("-$1,000.00");
-  expect(salary.queryByText("Estimates allocated to campaign funding")).not.toBeInTheDocument();
+  expect(salary.queryByText("Projected gift re-investment (10%)")).not.toBeInTheDocument();
+  expect(salary.queryByText("Projected Impact Fund cash")).not.toBeInTheDocument();
   expect(unrestricted.getByText("Projected total: $967,000.00")).toBeVisible();
+});
+
+it("does not attribute Impact Fund cash to re-investment when the set-aside goes to P&L", () => {
+  const { unrestricted, salary } = reviews({ config: { ...props.config, salaryGoal: { ...props.config.salaryGoal, includeReinvestment: false } } });
+  expect(salary.queryByText("Projected gift re-investment (10%)")).not.toBeInTheDocument();
+  expect(value(salary, "Projected Impact Fund cash")).toBe("$100,000.00");
+  expect(value(unrestricted, "Gift tax estimate (10%)")).toBe("$100,000.00");
 });
 
 it("keeps gift tax in unrestricted only when the existing salary configuration does not allocate it", () => {

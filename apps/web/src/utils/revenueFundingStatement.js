@@ -20,7 +20,6 @@ const labels = {
   "Pledge installments due": "Unpaid pledge installments",
   "Budget-relieving cash estimate": "Future budget-relieving gifts",
   "Gift tax estimate (10%)": "Future gift re-investment (10%)",
-  "Estimates allocated to campaign funding": "Future gift estimates allocated to campaign funding",
 };
 
 // Presentation only: use the existing allocations and verify each subtotal.
