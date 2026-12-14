@@ -105,9 +105,53 @@ it.each([["Spoke with them", "reached", ""], ["No answer", "no_answer", "Called;
     expect(within(confirmation).getByText("Saved to NXT")).toBeVisible();
     expect(within(confirmation).getByText(/Follow-up on your call list/)).toHaveTextContent("Nov 21, 2026");
     expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
-    expect(posts[0].result).toMatchObject({ outcome, nextDate: "2026-11-21", stage: "follow_up" });
+    expect(posts[0].result).toMatchObject({ outcome, nextDate: "2026-11-21", stage: "follow_up", interactionType: state.settings.interactionType });
   },
 );
+
+it("starts with the project's type, reconfirms a change, and resets for the next caller assignment", async () => {
+  state.settings.interactionType = "Stewardship";
+  await mount();
+  record();
+  const type = screen.getByRole("combobox", { name: "NXT action type for this call" });
+  expect(type).toHaveValue("Stewardship");
+  expect(within(type).getAllByRole("option")).toHaveLength(6);
+  fireEvent.change(type, { target: { value: "Cultivation" } });
+  expect(screen.getByLabelText(/I confirm this records/)).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Save to NXT" })).toBeDisabled();
+  expect(screen.getByLabelText("Notes")).toHaveValue("Fictional conversation");
+  expect(posts).toEqual([]);
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
+  fireEvent.click(screen.getByRole("button", { name: "Save to NXT" }));
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(confirmation).toHaveTextContent("Action type: Cultivation");
+  expect(posts.map(body => body.operation)).toEqual(["record", "submit"]);
+  expect(posts[0].result.interactionType).toBe("Cultivation");
+  expect(state.settings.interactionType).toBe("Stewardship");
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Go to next person" }));
+  fireEvent.click(card("Fictional Blake").getByRole("button", { name: "No answer" }));
+  expect(screen.getByLabelText("NXT action type for this call")).toHaveValue("Stewardship");
+});
+
+it("shows the selected type when reviewing the draft without sending a new type on submit", async () => {
+  await mount();
+  fireEvent.click(card().getByRole("button", { name: "Left voicemail" }));
+  fireEvent.change(screen.getByLabelText("NXT action type for this call"), { target: { value: "Other" } });
+  fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+  fireEvent.click(screen.getByLabelText(/I confirm this records/));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft (not sent to NXT)" }));
+  const confirmation = await card().findByRole("region", { name: "Saved assignment confirmation" });
+  expect(confirmation).toHaveTextContent("Action type: Other");
+  expect(confirmation).toHaveTextContent("Draft saved - not sent to NXT");
+  expect(posts.map(body => body.operation)).toEqual(["record"]);
+  fireEvent.click(screen.getByRole("button", { name: "Review saved work" }));
+  const submit = await card().findByRole("button", { name: "Save this draft to NXT" });
+  expect(submit.closest("details")).toHaveTextContent("Action type: Other");
+  fireEvent.click(submit);
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ operation: "submit", eventId: posts[0].result.eventId });
+  expect(posts[1]).not.toHaveProperty("interactionType");
+});
 
 it("lets a caller change an outcome without losing notes, and returns focus to the original shortcut on cancel", async () => {
   await mount();

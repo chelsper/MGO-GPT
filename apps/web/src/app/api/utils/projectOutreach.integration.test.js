@@ -175,6 +175,19 @@ const record = async (patch = {}, ctx = caller, base = result) => {
   );
 };
 describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
+  it("persists the caller's selected type without changing the default or reclassifying a draft", async () => {
+    await setup();
+    await assign();
+    await expect(record({ interactionType: "Unknown" })).rejects.toThrow(/action type/);
+    await record({ interactionType: "Cultivation" });
+    const saved = await store.read(caller, state);
+    expect(saved.settings.interactionType).toBe("Solicitation");
+    expect(saved.tasks[0].events[0].result.interactionType).toBe("Cultivation");
+    await store.settings(manager, state, { settings: { ...settings, interactionType: "Stewardship" }, settingsVersion: 1 });
+    const draft = await store.event(caller, result.eventId);
+    expect(draft.settings.interactionType).toBe("Stewardship");
+    expect(draft.result.interactionType).toBe("Cultivation");
+  });
   it("persists outcome confirmation without a false contact-preference acknowledgment", async () => {
     await setup();
     await assign();
@@ -182,6 +195,7 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     await record({outcomeConfirmed:true}, caller, newResult);
     const [event] = await execute("SELECT result FROM project_outreach_events");
     expect(event.result.outcomeConfirmed).toBe(true);
+    expect(event.result.interactionType).toBe(settings.interactionType);
     expect(event.result).not.toHaveProperty("contactReviewed");
     const saved = await store.read(caller, state, "2026-11-20");
     expect(saved.tasks[0].events[0].result.outcomeConfirmed).toBe(true);
@@ -784,6 +798,7 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
     const body = { ...result, taskId: task.id };
     await record(body);
     await record(body);
+    await expect(record({ ...body, interactionType: "Other" })).rejects.toThrow(/changed/);
     await expect(record({ ...body, notes: "Changed" })).rejects.toThrow(
       /changed/,
     );

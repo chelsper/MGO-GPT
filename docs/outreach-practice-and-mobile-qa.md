@@ -19,6 +19,11 @@ person's card. A shortcut only opens a draft; it does not save or submit anythin
 **Other outcome**, **Already recorded in NXT**, and **No action needed** remain
 separate choices.
 
+**NXT action type for this call** starts with the project's default. Keep it or
+choose the type that fits this interaction before confirming. The choice stays
+with this call, even if saved as a draft. The next call starts with the project
+default. Linking an existing NXT action keeps its original type.
+
 Answer **Is another contact needed?** For a follow-up, choose a date. For
 **No answer** or **Left voicemail**, review the short editable note and confirm it
 is accurate, then save. The assignment stays open unless the caller explicitly
@@ -119,6 +124,10 @@ clearing dates when completing outreach, restoring follow-up without silently
 restoring an old date, changing the outcome without losing notes, explicit NXT
 confirmation, and next-person navigation at desktop and narrow phone widths.
 Read-only previews cannot enter or save outcomes through any shortcut.
+
+Per-call type checks at desktop, 390px and 320px widths cover the default,
+changing the type, confirming again, the saved type, and a fresh default for
+the next person. Practice uses the same choice without contacting NXT.
 
 Ready-view checks cover desktop, 390px and 320px phones: matching list/next-person
 order, separate future follow-ups/completed work/drafts, no calls from the saved

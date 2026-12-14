@@ -114,6 +114,15 @@ describe("project outreach rules", () => {
       expect(validateOutreachSettings({...settings,[key]:""},snapshot.headers)).toBeNull();
     }
   });
+  it("accepts the six supported per-call types or an omitted legacy type, but not a blank or invented type", () => {
+    const validate = patch => validateOutreachOutcome({ ...result, ...patch }, "2026-11-20");
+    expect(validate({})).toBeNull();
+    for (const interactionType of ["Cultivation", "Identification / Discovery", "Other",
+      "Qualification / Re-engagement", "Solicitation", "Stewardship"])
+      expect(validate({ interactionType })).toBeNull();
+    for (const interactionType of ["", null, "Unknown", " Cultivation", ["Cultivation"], {}, 42])
+      expect(validate({ interactionType })).toBe("Choose an NXT action type.");
+  });
   it("validates outcomes, actual dates, follow-up dates and contact acknowledgment", () => {
     expect(validateOutreachOutcome(result, "2026-11-20")).toBeNull();
     for (const patch of [

@@ -198,6 +198,7 @@ export function validateOutreachOutcome(body, today) {
           "taskId",
           "version",
           "outcome",
+          "interactionType",
           "notes",
           "actionDate",
           "stage",
@@ -216,6 +217,9 @@ export function validateOutreachOutcome(body, today) {
     return "Reload this assignment before recording a result.";
   if (!Object.hasOwn(OUTREACH_OUTCOMES, body.outcome))
     return "Choose what happened.";
+  // Older call forms omit the type and use the project's saved default.
+  if (Object.hasOwn(body, "interactionType") && !INTERACTION_TYPES.includes(body.interactionType))
+    return "Choose an NXT action type.";
   if (
     typeof body.notes !== "string" ||
     !body.notes.trim() ||

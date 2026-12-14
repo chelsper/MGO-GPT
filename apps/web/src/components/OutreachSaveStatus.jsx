@@ -27,6 +27,7 @@ export default function OutreachSaveStatus({ task, event, attempted = false, bus
   const followUp = confirmed && task.stage === "follow_up" && validActionDate(task.dueDate);
   return <section className={styles.saveStatus} data-tone={tone} aria-label="NXT save status">
     <strong>{label}</strong><p>{description}</p>
+    {!busy && !closed && selected?.result?.interactionType && <p>Action type: {selected.result.interactionType}</p>}
     {followUp && <p>Follow-up on your call list: <strong>{briefingDate(task.dueDate)}</strong></p>}
     {confirmed && task.stage === "complete" && <p>This outreach is complete.</p>}
     {time && <small>Confirmed {time}</small>}

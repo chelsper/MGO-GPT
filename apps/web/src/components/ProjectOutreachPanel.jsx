@@ -152,7 +152,7 @@ function Setup({ saved, headers, report, snapshot, busy, onSave }) {
           />
         </label>
         <label>
-          NXT action type
+          Default NXT action type
           <select
             value={settings.interactionType}
             disabled={busy}
@@ -282,6 +282,7 @@ function OutcomeForm({
     taskId: task.id,
     version: task.version,
     outcome: initialOutcome,
+    interactionType: saved.settings.interactionType,
     notes: retryNotes[initialOutcome] || "",
     actionDate: saved.today,
     stage: "follow_up",
@@ -332,6 +333,7 @@ function OutcomeForm({
       result.notes ||
       result.nextDate ||
       result.outcomeConfirmed ||
+      result.interactionType !== saved.settings.interactionType ||
       result.stage !== "follow_up" ||
       result.actionDate !== saved.today,
   );
@@ -530,6 +532,21 @@ function OutcomeForm({
           disabled={busy}
           required
         />
+      </label>
+      <label>
+        NXT action type for this call
+        <select
+          name="interactionType"
+          value={result.interactionType}
+          disabled={busy}
+          required
+          onChange={e => {
+            const interactionType = e.target.value;
+            setResult(current => ({ ...current, interactionType, outcomeConfirmed: false }));
+          }}
+        >
+          {INTERACTION_TYPES.map(type => <option key={type}>{type}</option>)}
+        </select>
       </label>
       {simple ? <details>
         <summary>Change call date</summary>
@@ -948,8 +965,9 @@ export default function ProjectOutreachPanel({
           setSelected([]); setConfirm(false);
         }
         const eventOperation = ["record", "submit", "verify", "linkExisting"].includes(body.operation);
-        const savedEvent = eventOperation && data.tasks.flatMap(task => task.events)
-          .find(event => event.id === (body.eventId || body.result?.eventId));
+        const savedEvent = body.operation === "record"
+          ? recordedCallOutcome(data, body)
+          : eventOperation && data.tasks.flatMap(task => task.events).find(event => event.id === body.eventId);
         if (callerMode && status === "nxt" && savedEvent) {
           const task = data.tasks.find(item => item.events.some(event => event.id === savedEvent.id));
           if (task) setInlineFocus(task.id);
@@ -1547,6 +1565,7 @@ export default function ProjectOutreachPanel({
               {reviewTask?.events.filter(event => event.actorId === saved.viewerId).map(event => (
                 <div key={event.id} className={styles.event}>
                   <strong>{event.result.actionDate}: {OUTREACH_OUTCOMES[event.result.outcome]}</strong>
+                  {event.result.interactionType && <p>Action type: {event.result.interactionType}</p>}
                   <p className={styles.notes}>{event.result.notes}</p>
                   {event.result.nextDate && <p>Follow-up date: {event.result.nextDate}</p>}
                   <EventActions event={event} own busy={blocked} run={run} practice={!!practice} />
@@ -1607,6 +1626,7 @@ export default function ProjectOutreachPanel({
                         {callEvent.result.actionDate}:{" "}
                         {OUTREACH_OUTCOMES[callEvent.result.outcome]}
                       </p>
+                      {callEvent.result.interactionType && <p>Action type: {callEvent.result.interactionType}</p>}
                       <p className={styles.notes}>{callEvent.result.notes}</p>
                       <EventActions
                         event={callEvent}
@@ -2219,6 +2239,7 @@ export default function ProjectOutreachPanel({
                                   {OUTREACH_OUTCOMES[event.result.outcome]}
                                 </strong>
                                 <p>{event.actorName}</p>
+                                {event.result.interactionType && <p>Action type: {event.result.interactionType}</p>}
                                 <p className={styles.notes}>
                                   {event.result.notes}
                                 </p>

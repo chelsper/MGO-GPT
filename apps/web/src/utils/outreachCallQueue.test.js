@@ -105,6 +105,17 @@ it.each([
   data.tasks[0].events[0].result[key] = "different";
   expect(recordedCallOutcome(data, attempt)).toBeNull();
 });
+it("does not advance when the saved action type is missing or differs from the caller's choice", () => {
+  const data = recorded();
+  const choice = { result: { ...attempt.result, interactionType: "Cultivation" }, send: true };
+  const event = data.tasks[0].events[0];
+  event.state = "confirmed";
+  expect(canAdvanceCall(data, choice)).toBe(false);
+  event.result.interactionType = "Solicitation";
+  expect(canAdvanceCall(data, choice)).toBe(false);
+  event.result.interactionType = "Cultivation";
+  expect(canAdvanceCall(data, choice)).toBe(true);
+});
 it("does not accept another actor or event ID", () => {
   const data = recorded();
   data.tasks[0].events[0].actorId = 9;

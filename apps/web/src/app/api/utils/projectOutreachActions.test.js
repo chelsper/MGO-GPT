@@ -120,6 +120,24 @@ describe("outreach action safety", () => {
         ),
       ).toBe(false);
   });
+  it("sends the type saved on the draft even when the project default has changed", async () => {
+    event.settings = { interactionType: "Stewardship" };
+    event.result.interactionType = "Cultivation";
+    payload = outreachActionPayload(event, context.user, ["88"]);
+    expect(await submitOutreachAction(context, store, event.id)).toEqual({ state: "confirmed", actionId: "909" });
+    expect(mocks.api.mock.calls.find(([, o]) => o.method === "PATCH")[1].body).toMatchObject({
+      type: "Cultivation", status: "Completed", completed: true,
+    });
+    expect(store.claim).toHaveBeenCalledWith(context, event, expect.objectContaining({ type: "Cultivation" }));
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+  it("holds a mismatched action type for review instead of confirming or resending", async () => {
+    event.result.interactionType = "Cultivation";
+    // The mock still returns the original Solicitation type on read-back.
+    expect(await submitOutreachAction(context, store, event.id)).toMatchObject({ state: "review" });
+    expect(store.confirm).not.toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
   it("claims before creating, uses no write retries, checkpoints and confirms every field", async () => {
     expect(await submitOutreachAction(context, store, event.id)).toEqual({
       state: "confirmed",
