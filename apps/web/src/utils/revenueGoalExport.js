@@ -121,6 +121,11 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     cents: group.receivedCents,
   })), [cashGroups.length ? "Gross source cash, before the campaign funding allocation shown above."
     : cashData?.snapshot?.receivedCents === 0 ? "No net cash received to date." : "No saved cash breakdown is available."]);
+  if (goal.salary?.impactExcludedCents > 0) add("Impact Fund allocation", [
+    { label: "Campaign goal", cents: goal.salary.impactAllocatedCents },
+    { label: "P&L goal", cents: goal.salary.receivedCents - goal.salary.impactAllocatedCents - goal.salary.impactExcludedCents },
+    { label: "Excluded from both goals", cents: goal.salary.impactExcludedCents },
+  ], ["Breakdown of the gross Impact Fund total above, not additional funding."]);
 
   const sourceRows = [
     ["Gift re-investment / query 31074", data.snapshot?.refreshedAt],

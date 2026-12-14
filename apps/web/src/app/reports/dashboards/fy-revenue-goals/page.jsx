@@ -39,6 +39,7 @@ export default function FYRevenueGoalsPage() {
   const [draft, setDraft] = useState(initial), [fields, setFields] = useState(null);
   const [busy, setBusy] = useState(false), [setup, setSetup] = useState(null);
   const [cashData, setCashData] = useState(null);
+  const [impactEditing, setImpactEditing] = useState(false);
   const [samePeriodData, setSamePeriodData] = useState(undefined), [comparisonBlocked, setComparisonBlocked] = useState({});
   const [today, setToday] = useState(() => new Date());
   const [pledgeData, setPledgeData] = useState(null);
@@ -188,6 +189,7 @@ export default function FYRevenueGoalsPage() {
       {comparison && <section aria-label="FY26-based estimates"><h2>Projected Giving for the Rest of FY27</h2><SamePeriodTotals comparison={overlap.comparison} config={data.goal} /><a href="#same-period-heading">Review comparison sources</a></section>}
       </div>
       {data.canManage && <div className={styles.openWork} aria-live="polite">
+        {impactEditing && <p>An Impact Fund payment is open. <a href="#budget-cash-heading">Return to cash received</a> to save or cancel the split.</p>}
         {(manualBlocked || savingsBlocked || contingencyBlocked || goalsBlocked || overlapBlocked || percentagesBlocked || pledgeAdjusting || opportunityEditing) && <p>An entry is open or being saved. Your work is kept when switching views. <a href="#revenue-manage">Return to Manage Entries</a> to finish or cancel it.</p>}
         {(editing || unsaved || cashEditing || pledgeEditing || comparisonWorking) && <p>Source settings are open or have unsaved changes. <a href="#revenue-funding">Return to Funding Details</a> to finish them before refreshing all sources.</p>}
       </div>}
@@ -212,6 +214,8 @@ export default function FYRevenueGoalsPage() {
         : "See what makes up each goal, including received funding and projected amounts."}
         {!managing && data.canManage && <> To make changes, open <a href="#revenue-manage">Manage Entries</a>.</>}</p>
       <fieldset className={styles.refreshLock} disabled={allBusy || savedSync.busy}>
+      <RevenuePreviewContext.Provider value={{ config: data.goal, savings: data.savings ?? null, reinvestmentSnapshot: snapshot,
+        cashSnapshot: cashData?.snapshot, cashFundNames: cashData?.source?.fundNames, pledgeData, opportunityForecast, comparison, now: today }}>
       <div hidden={managing}>
       <div className={styles.status}><p>{snapshot ? `Re-investment last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Ready to connect your first revenue source."}</p>
         {data.canManage && data.source && <button disabled={busy || unsaved} onClick={() => command("refresh", data.source)}>{busy ? "Working..." : "Refresh re-investment totals"}</button>}</div>
@@ -249,12 +253,10 @@ export default function FYRevenueGoalsPage() {
         </form><p className={styles.help}>The previous successful totals stay visible while refreshing. Source settings and new totals are saved together only after all rows pass validation. Manage viewers in <a href="/report-configurations">Report configurations</a>.</p>
       </section>}
       {busy && <p role="status">Working with the shared reporting account. Previous totals stay visible; no NXT gifts are changed.</p>}
-      <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} onEditingChange={setCashEditing} />
+      <BudgetCashPanel goalConfig={data.goal} savings={data.savings ?? null} reinvestmentSnapshot={snapshot} onDataChange={setCashData} refreshResult={cashRefreshResult} onRefreshBlockedChange={setCashBlocked} onEditingChange={setCashEditing} onImpactEditingChange={setImpactEditing} />
       <SamePeriodPanel states={samePeriodData} comparison={overlap.comparison} config={data.goal} canManage={data.canManage} disabled={busy || allBusy} now={today} onData={comparisonChanged} onBlocked={comparisonBlocking}
         onAccessLost={message => { setError(message); setData(null); setCashData(null); setPledgeData(null); setSamePeriodData(undefined); }} />
       </div>
-      <RevenuePreviewContext.Provider value={{ config: data.goal, savings: data.savings ?? null, reinvestmentSnapshot: snapshot,
-        cashSnapshot: cashData?.snapshot, cashFundNames: cashData?.source?.fundNames, pledgeData, opportunityForecast, comparison, now: today }}>
       <ManualCashPanel config={data.goal} canManage={data.canManage} managementMode={managing} onRefreshBlockedChange={setManualBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />
       <ForecastOverlapPanel config={data.goal} comparison={comparison} opportunityForecast={opportunityForecast} canEdit={data.canEditGoals} managementMode={managing}
         onBlocked={setOverlapBlocked} onChange={goal => setData(previous => previous ? { ...previous, goal } : previous)} />

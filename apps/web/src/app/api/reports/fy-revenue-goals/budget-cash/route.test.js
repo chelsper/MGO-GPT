@@ -35,7 +35,7 @@ it("serves saved aggregates to a shared viewer without executing a query", async
 });
 it.each(["mgo", "executive"])("prevents %s from configuring, refreshing or reading source metadata", async role => {
   m.user.mockResolvedValue({ id: 2, role, active: true });
-  for (const operation of ["fields", "refresh"]) expect((await POST(request({ operation, input, revision: null }))).status).toBe(403);
+  for (const operation of ["fields", "refresh", "allocate-impact", "reset-impact"]) expect((await POST(request({ operation, input, revision: null }))).status).toBe(403);
   expect(m.transport).not.toHaveBeenCalled();
 });
 it("rejects inactive and unshared accounts", async () => {

@@ -68,7 +68,8 @@ export default function UnrestrictedGoalSummary({ config, savings, contingency, 
       <h3>What counts toward the goal</h3>
       <dl>
         <div><dt><a href="#budget-cash-heading">Budget-relieving cash received</a><small>Query 31075 · {refreshed(cashSnapshot)}</small>
-          {goal.salary && goal.salary.impactAllocatedCents !== 0 && <small>After {revenueMoney(goal.salary.impactAllocatedCents)} of Impact Fund cash allocated to the separate campaign goal.</small>}</dt><dd>{revenueMoney(goal.budgetCashCents)}</dd></div>
+          {goal.salary && goal.salary.impactAllocatedCents !== 0 && <small>After {revenueMoney(goal.salary.impactAllocatedCents)} of Impact Fund cash allocated to the separate campaign goal.</small>}
+          {goal.salary?.impactExcludedCents > 0 && <small>Also excludes {revenueMoney(goal.salary.impactExcludedCents)} of Impact Fund cash from both goals.</small>}</dt><dd>{revenueMoney(goal.budgetCashCents)}</dd></div>
         <div><dt><a href="#reinvestment-totals">Gift re-investment (10%)</a><small>10% of query 31074's received total · {refreshed(reinvestmentSnapshot)}</small>
           {config.salaryGoal?.includeReinvestment && <small>{revenueMoney(goal.reinvestmentCents)} allocated to campaign funding instead.</small>}</dt><dd>{revenueMoney(goal.unrestrictedReinvestmentCents)}</dd></div>
         {config.fixedContributions.filter(item => item.cents !== 0).map(item => <div key={item.key}><dt>{item.label}<small><a href="#manual-cash-heading">{EXISTING_CASH_LABEL} · {RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)]}</a></small></dt><dd>{revenueMoney(item.cents)}</dd></div>)}

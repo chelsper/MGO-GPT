@@ -4,6 +4,7 @@ import {MemoryRouter} from 'react-router';
 import Page from '@/app/reports/dashboards/fy-revenue-goals/page.jsx';
 import {BUDGET_CASH_GROUPS, defaultBudgetFundNames} from '@/utils/fyBudgetCash';
 import {manualSavingsTotals} from '@/utils/manualRevenueSavings';
+import {setImpactSplit} from '@/utils/impactGiftAllocations';
 import { samePeriodEstimates } from '@/utils/fySamePeriod';
 import { editForecastOverlap } from '@/utils/revenueForecastOverlaps';
 import { comparisonPercentages, parseComparisonPercentages } from '@/utils/comparisonPercentages';
@@ -19,6 +20,7 @@ export function revenueFixture() {
   const percentageMode = new URLSearchParams(window.location.search).has('percentages');
   const contingencyMode = new URLSearchParams(window.location.search).has('contingency');
   const fundingSourcesMode = new URLSearchParams(window.location.search).has('fundingSources');
+  const impactMode = new URLSearchParams(window.location.search).has('impactGifts');
   const RealDate = Date;
   let fixtureTime = RealDate.parse('2026-12-07T15:00:00Z');
   if (comparisonMode || attentionMode) {
@@ -71,6 +73,11 @@ export function revenueFixture() {
       list.matchedCount = 2;
     }
   }
+  if (impactMode) {
+    Object.assign(responses[`${base}/budget-cash`].snapshot, {impactPeriod:period.startsOn,impactGifts:[
+      {key:'52',giftId:'52',fundId:'105',donor:'Fictional donor',type:'Pledge Payment',date:`${year-1}-12-01`,cents:40000000},
+    ]});
+  }
   if (new URLSearchParams(window.location.search).has('insights')) {
     entries[1].expectedDate = '2027-01-15'; savingsEntries[1].date = '2027-02-01';
     responses[base].lastRefreshChange = {from:'2026-11-24T12:00:00Z',to:refreshedAt,beforeCents:8000000,afterCents:10000000,deltaCents:2000000};
@@ -116,6 +123,16 @@ export function revenueFixture() {
   }} : {})};
   window.fetch = async (url, options = {}) => {
     window.fixture.requests.push({url, method: options.method || 'GET'});
+    if (impactMode && url === `${base}/budget-cash` && options.method === 'POST') {
+      const command = JSON.parse(options.body), cash = responses[url];
+      if (!cash.canManage || command.revision !== cash.revision || !['allocate-impact','reset-impact'].includes(command.operation) ||
+        command.input.key !== '52' || !command.input.reason) throw new Error('Unexpected fictional cash split');
+      cash.snapshot = setImpactSplit(cash.snapshot, command.input.key, command.operation === 'reset-impact' ? null :
+        {campaignCents: Number(command.input.campaignAmount)*100, revenueCents: Number(command.input.revenueAmount)*100,
+          excludedCents: Number(command.input.excludedAmount)*100, reason: command.input.reason, updatedBy: 'Fictional Admin'});
+      cash.revision += '-saved';
+      return Response.json(cash);
+    }
     if (fundingSourcesMode && url === `${base}/manual-cash` && options.method === 'POST') {
       const command = JSON.parse(options.body), goal = responses[base].goal;
       if (!responses[base].canManage || command.operation !== 'save' || command.revision !== goal.manual.revision ||
