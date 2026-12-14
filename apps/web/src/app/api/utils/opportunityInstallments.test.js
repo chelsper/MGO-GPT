@@ -46,6 +46,36 @@ it("saves one annual amount for shared copies, audits it, and never writes an op
   expect((await f.save({ amount: "200" })).totalCents).toBe(20000);
   expect(f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries).toHaveLength(1);
 });
+it("splits the opportunity once across copies, rounding inherited campaign percentages to cents", async () => {
+  const f = fixture();
+  const result = await f.save({ amount: "100", campaignAmount: "50", conservativeAmount: "49.99", highEndAmount: "200", highEndCampaignAmount: "0" });
+  expect(result).toMatchObject({ totalCents: 10000, campaignTotalCents: 5000, conservativeTotalCents: 4999,
+    conservativeCampaignTotalCents: 2500, highEndTotalCents: 20000, highEndCampaignTotalCents: 0 });
+  expect(result.entries).toHaveLength(1);
+  expect((await f.read("2")).editor.entry).toMatchObject({ campaignCents: 5000, conservativeCampaignCents: null,
+    countedConservativeCampaignCents: 2500, highEndCampaignCents: 0 });
+  const legacySave = await f.save({ amount: "100" });
+  expect(legacySave.campaignTotalCents).toBe(5000);
+  expect(legacySave.history[0].after.campaignCents).toBe(5000);
+  const allCampaign = await f.save({ amount: "100", campaignAmount: "100", highEndCampaignAmount: "" });
+  expect(allCampaign).toMatchObject({ campaignTotalCents: 10000, conservativeCampaignTotalCents: 4999, highEndCampaignTotalCents: 20000 });
+  const cleared = await f.save({ amount: "100", campaignAmount: "" });
+  expect(cleared).toMatchObject({ campaignTotalCents: 0, conservativeCampaignTotalCents: 0, highEndCampaignTotalCents: 0 });
+  expect(cleared.history[0]).toMatchObject({ before: { campaignCents: 10000 }, after: { campaignCents: null } });
+});
+it.each([{ campaignAmount: "100.26" }, { campaignAmount: "-1" }, { campaignAmount: "1.234" }, { campaignAmount: 0 },
+  { conservativeAmount: "5", conservativeCampaignAmount: "5.01" }, { highEndCampaignAmount: "101" },
+  { amount: "", campaignAmount: "1", include: false }, { campaignCents: 999 }])("rejects invalid opportunity splits %j", async changes => {
+  const f = fixture(); await expect(f.save(changes)).rejects.toThrow(); expect(f.writes).toHaveLength(0);
+});
+it("excludes both portions on a linked pledge, and refuses a corrupt stored allocation", async () => {
+  const f = fixture(); await f.save({ campaignAmount: "17.50" });
+  f.links.push({ prospect_opportunity_id: 2, blackbaud_opportunity_id: "900", blackbaud_gift_id: "777" });
+  f.states[BUDGET_PLEDGE_CACHE_KEY].snapshot.rows.push({ giftId: "777" });
+  expect(await f.read()).toMatchObject({ totalCents: 0, campaignTotalCents: 0, conservativeCampaignTotalCents: 0, highEndCampaignTotalCents: 0 });
+  f.states[OPPORTUNITY_INSTALLMENTS_KEY].entries[0].campaignCents = 10026;
+  await expect(f.read()).rejects.toThrow("No partial total");
+});
 it("allows an optional blank amount or a draft amount without adding it to the dashboard", async () => {
   const f = fixture();
   const empty = await f.save({ amount: "", include: false, confirmed: false });

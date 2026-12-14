@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import OpportunityInstallmentEditor from "@/components/OpportunityInstallmentEditor";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
+import { opportunityGoalAmounts } from "@/utils/opportunityScenarios";
+import { REVENUE_SCENARIOS, SCENARIO_LABELS } from "@/utils/revenueScenarioBreakdown";
 import styles from "./revenue.module.css";
 import { revenueReviewTarget } from "@/utils/revenueAttention";
 
@@ -50,16 +52,24 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, refreshRe
   const canEdit = data?.canManage && managementMode;
   return <section className={styles.cashPanel} aria-labelledby="opportunity-installments-heading" aria-busy={busy}>
     <div className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="opportunity-installments-heading">Opportunity forecasts</h2>
-      <p>Selected opportunity installments for the P&L goal. These are app-only plans, not received cash or NXT pledges.</p></div>
+      <p>Only the portion assigned to each goal enters its projection. These amounts are not received cash or pledges.</p></div>
       <button disabled={busy || Boolean(editor) || Boolean(removal)} onClick={() => setReload(value => value + 1)}>{busy ? "Checking saved installments..." : "Reload opportunity installments"}</button></div>
     {error && <p role="alert" className={styles.error}>{error} The combined projection waits until these totals can be checked.</p>}
-    {forecast && <><p><strong>{revenueMoney(forecast.totalCents)}</strong> counted in the {forecast.period.label} P&L projection.</p>
-      <p>Alternative opportunity forecasts: Conservative <strong>{revenueMoney(forecast.conservativeTotalCents ?? forecast.totalCents)}</strong> / High-end <strong>{revenueMoney(forecast.highEndTotalCents ?? forecast.totalCents)}</strong>. These replace the expected opportunity amount; they are not added together. Blank scenarios use the expected amount.</p>
-      {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Counted this FY</th><th>Status</th>{canEdit && <th>Review</th>}</tr></thead>
+    {forecast && <>
+      {forecast.entries.length > 0 && <div className={styles.cashTableScroll}><table className={styles.cashTable}>
+        <caption>{forecast.period.label} opportunity projections by goal</caption>
+        <thead><tr><th>Scenario</th><th>Campaign</th><th>P&amp;L</th><th>Combined</th></tr></thead>
+        <tbody>{REVENUE_SCENARIOS.map(key => {
+          const parts = opportunityGoalAmounts(forecast, key);
+          return <tr key={key}><th scope="row">{SCENARIO_LABELS[key]}</th><td>{revenueMoney(parts?.campaign)}</td>
+            <td>{revenueMoney(parts?.revenue)}</td><td>{revenueMoney(parts ? parts.campaign + parts.revenue : null)}</td></tr>;
+        })}</tbody></table><p className={styles.help}>The dashboard uses Expected. The other rows are alternatives, not additional funding.</p></div>}
+      {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Expected split</th><th>Status</th>{canEdit && <th>Review</th>}</tr></thead>
         <tbody>{forecast.entries.map(entry => <tr key={entry.nxtOpportunityId} id={revenueReviewTarget("opportunity", entry.nxtOpportunityId)}><td>{entry.constituentName}<br />{entry.title}</td>
           <td>{entry.fundraisers.map(user => user.name).join(", ") || "Unassigned"}</td><td>{revenueMoney(entry.cents)}
             <br /><small>Conservative: {entry.conservativeCents == null ? "Use expected" : revenueMoney(entry.conservativeCents)}</small>
-            <br /><small>High-end: {entry.highEndCents == null ? "Use expected" : revenueMoney(entry.highEndCents)}</small></td><td>{revenueMoney(entry.countedCents)}</td>
+            <br /><small>High-end: {entry.highEndCents == null ? "Use expected" : revenueMoney(entry.highEndCents)}</small></td>
+          <td>Campaign: {revenueMoney(entry.countedCampaignCents ?? 0)}<br />P&amp;L: {revenueMoney(entry.countedCents - (entry.countedCampaignCents ?? 0))}</td>
           <td>{entry.issue || "Included"}</td>{canEdit && <td><button onClick={() => setEditor(entry.opportunityId)} disabled={busy || Boolean(removal)}>Review installment</button><button onClick={() => setRemoval({ entry, reason: "", uncertain: false })} disabled={busy || Boolean(removal)}>Remove from projection</button></td>}</tr>)}</tbody></table></div>
         : <p>No opportunity installments selected yet. In Opportunity Pipeline, open an opportunity's Details and choose Annual installment / FY goal.</p>}
       <p className={styles.help}>Shared opportunities count once. Linked pledges already in this year's installment list are held out. Unlinked gifts cannot be checked automatically; confirm that planned amounts are not already in cash or other goal entries. Uncheck an installment when it is received or counted elsewhere.</p>

@@ -61,7 +61,7 @@ export default function FundingSummary({ row, reloadKey = 0 }) {
     </>}
     <details className={styles.fundingGuide}><summary>Funded, expected, or received?</summary>
       <p><strong>Funded</strong> is the opportunity's recorded outcome. It may include a pledge and does not by itself confirm cash received.</p>
-      <p><strong>Expected this FY</strong> is an app-only planning amount included in the unrestricted projection when approved and eligible. It is not received cash.</p>
+      <p><strong>Expected this FY</strong> is an unpaid forecast. The campaign portion goes to the Campaign goal and the remainder to P&amp;L. It is not received cash.</p>
       <p><strong>Received</strong> describes cash recorded as received, not the opportunity's ask or funded status. This summary does not change dashboard totals.</p>
     </details>
     <p className={styles.source}>Saved app records only. Opening or reloading this summary does not contact NXT.</p>

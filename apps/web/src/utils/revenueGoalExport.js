@@ -61,7 +61,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
-  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Pledge payment plans use their own amounts and campaign-support splits for each scenario. Opportunities and manual funding entries use their own scenario amounts, without another percentage applied. Blank optional amounts use Expected."]);
+  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Pledges and opportunities use each scenario's split. Only the P&L portion contributes to this goal. Blank opportunity splits use the Expected campaign percentage."]);
   const salaryScenarios = revenueScenarioBreakdown(config, goal, expected).find(group => group.key === "salary");
   if (salaryScenarios) add("Campaign funding year-end scenarios", ["conservative", "expected", "highEnd"].map(key => ({
     label: { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key], cents: salaryScenarios.scenarios[key].total,

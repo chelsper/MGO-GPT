@@ -22,7 +22,8 @@ export function revenueScenarioBreakdown(config, goal, expected) {
       const salary = salaryGoalDisplay(goal, forecast);
       groups[1].scenarios[key] = { counted: salary.ready ? salary.counted : null,
         pledged: valid ? forecast.salaryExpectedCents : null,
-        projected: valid ? sum([forecast.salarySavingsExpectedCents, forecast.salarySamePeriodCents === undefined ? 0 : forecast.salarySamePeriodCents]) : null,
+        projected: valid ? sum([forecast.salarySavingsExpectedCents, forecast.salarySamePeriodCents === undefined ? 0 : forecast.salarySamePeriodCents,
+          forecast.salaryOpportunityCents === undefined ? 0 : forecast.salaryOpportunityCents]) : null,
         total: salary.projected, remaining: salary.projected === null ? null : Math.max(0, goal.salary.targetCents - salary.projected) };
     }
   }
