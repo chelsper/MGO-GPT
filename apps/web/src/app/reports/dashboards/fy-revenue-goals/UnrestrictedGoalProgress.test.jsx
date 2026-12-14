@@ -6,7 +6,7 @@ const config = { cents: 10000 };
 const goal = { activeFiscalYear: true, totalCents: 6000, receivedCents: 4000, remainingCents: 4000, aboveGoalCents: 0,
   budgetCashCents: 3000, unrestrictedReinvestmentCents: 0, fixedTotalCents: 2000, operatingSavingsCents: 1000,
   manual: { receivedCents: 1000, expectedCents: 1000, unclassifiedCents: 0, unclassifiedCount: 0 } };
-const bar = () => screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" });
+const bar = () => screen.getByRole("progressbar", { name: "P&L goal progress" });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("shows named, patterned source segments with visible amounts and accessible descriptions", () => {
   vi.stubGlobal("fetch", vi.fn());

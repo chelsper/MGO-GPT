@@ -1,5 +1,6 @@
 export const FY_REVENUE_KEY = "fy-revenue-goals";
 export const FY_REVENUE_TITLE = "Revenue for P+L and Campaign Goals";
+export const REVENUE_GOAL_LABELS = Object.freeze({ unrestricted: "P&L goal", salary: "Campaign goal" });
 export const FY_REVENUE_QUERY_ID = "31074";
 export const FY_REVENUE_QUERY_NAME = "Gifts Eligible for Gift Tax - JUMGOGPT";
 export const REVENUE_LABEL = "Total Gifts Received Eligible for Re-Investment";

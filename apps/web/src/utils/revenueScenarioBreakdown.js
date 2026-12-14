@@ -1,4 +1,5 @@
 import { salaryGoalDisplay } from "./revenueGoalDisplay";
+import { REVENUE_GOAL_LABELS } from "./fyRevenueGoals";
 
 export const REVENUE_SCENARIOS = ["conservative", "expected", "highEnd"];
 export const SCENARIO_LABELS = { conservative: "Conservative", expected: "Expected", highEnd: "High-end" };
@@ -6,8 +7,8 @@ const sum = values => values.every(Number.isSafeInteger) && Number.isSafeInteger
   ? Number(values.reduce((total, value) => total + BigInt(value), 0n)) : null;
 
 export function revenueScenarioBreakdown(config, goal, expected) {
-  const groups = [{ key: "unrestricted", label: "Unrestricted revenue", targetCents: config.cents, scenarios: {} }];
-  if (goal.salary) groups.push({ key: "salary", label: "Campaign funding", targetCents: goal.salary.targetCents, scenarios: {} });
+  const groups = [{ key: "unrestricted", label: REVENUE_GOAL_LABELS.unrestricted, targetCents: config.cents, scenarios: {} }];
+  if (goal.salary) groups.push({ key: "salary", label: REVENUE_GOAL_LABELS.salary, targetCents: goal.salary.targetCents, scenarios: {} });
   for (const key of REVENUE_SCENARIOS) {
     const forecast = expected.scenarios?.[key] || expected;
     const counted = expected.countedScenarios?.[key] ?? (key === "expected" ? goal.totalCents : null);

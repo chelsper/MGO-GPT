@@ -50,10 +50,10 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, refreshRe
   const canEdit = data?.canManage && managementMode;
   return <section className={styles.cashPanel} aria-labelledby="opportunity-installments-heading" aria-busy={busy}>
     <div className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="opportunity-installments-heading">Opportunity forecasts</h2>
-      <p>Selected opportunity installments for the unrestricted goal. These are app-only plans, not received cash or NXT pledges.</p></div>
+      <p>Selected opportunity installments for the P&L goal. These are app-only plans, not received cash or NXT pledges.</p></div>
       <button disabled={busy || Boolean(editor) || Boolean(removal)} onClick={() => setReload(value => value + 1)}>{busy ? "Checking saved installments..." : "Reload opportunity installments"}</button></div>
     {error && <p role="alert" className={styles.error}>{error} The combined projection waits until these totals can be checked.</p>}
-    {forecast && <><p><strong>{revenueMoney(forecast.totalCents)}</strong> counted in the {forecast.period.label} unrestricted projection.</p>
+    {forecast && <><p><strong>{revenueMoney(forecast.totalCents)}</strong> counted in the {forecast.period.label} P&L projection.</p>
       <p>Alternative opportunity forecasts: Conservative <strong>{revenueMoney(forecast.conservativeTotalCents ?? forecast.totalCents)}</strong> / High-end <strong>{revenueMoney(forecast.highEndTotalCents ?? forecast.totalCents)}</strong>. These replace the expected opportunity amount; they are not added together. Blank scenarios use the expected amount.</p>
       {forecast.entries.length ? <div className={styles.cashTableScroll}><table className={styles.cashTable}><thead><tr><th>Constituent / opportunity</th><th>Fundraiser</th><th>Annual installment</th><th>Counted this FY</th><th>Status</th>{canEdit && <th>Review</th>}</tr></thead>
         <tbody>{forecast.entries.map(entry => <tr key={entry.nxtOpportunityId} id={revenueReviewTarget("opportunity", entry.nxtOpportunityId)}><td>{entry.constituentName}<br />{entry.title}</td>

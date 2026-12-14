@@ -39,7 +39,7 @@ it("creates readable letter-size pages with exact totals, all sections and bound
   expect(obligation).toContain("May need operating-budget support at year end");
   const overlaps = pages.find(page => page.includes("Historical cash overlap adjustments"));
   expect(overlaps).toContain("Net historical cash estimate");
-  for (const goal of ["Unrestricted revenue goal", "Campaign funding obligation"]) {
+  for (const goal of ["P&L goal", "Campaign goal"]) {
     const statement = pages.find(page => page.includes(`${goal}: funding statement`));
     expect(statement).toContain(`${goal}: year-end outlook`);
     expect(statement).toContain("Projected year-end total");

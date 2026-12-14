@@ -53,10 +53,10 @@ function Review({ name, countedRows, expectedRows, estimateRows, counted, projec
 
 export function UnrestrictedProjectionReview({ config, goal, expected, comparison }) {
   const { countedRows, expectedRows, estimateRows } = unrestrictedProjectionRows(config, goal, expected);
-  return <Review name="Unrestricted" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
+  return <Review name="P&L" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={goal.totalCents} projected={expected.totalCents} comparison={comparison}>
     {comparison !== undefined && <>
-      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the campaign funding goal, not this goal. Only excess Impact Fund funding supports unrestricted revenue.</p>}
+      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the campaign goal, not this goal. Only excess Impact Fund funding supports the P&L goal.</p>}
       {!expected.samePeriodIncluded && <p className={styles.help}>Both comparison sources and the campaign funding allocation must be ready before the combined projection is shown.</p>}
       <aside id="projection-overlap-review" className={styles.overlapReview} aria-label="Review possible overlap">
         <h4>Review possible overlap</h4>
@@ -75,6 +75,6 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
 export function SalaryProjectionReview({ config, goal, expected, comparison, ready, counted, projected }) {
   const current = value => ready ? value : null;
   const { countedRows, expectedRows, estimateRows } = salaryProjectionRows(config, goal, expected, ready);
-  return <Review name="Campaign funding" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
+  return <Review name="Campaign" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={current(counted)} projected={projected} comparison={comparison} />;
 }

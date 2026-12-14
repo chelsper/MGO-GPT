@@ -95,7 +95,7 @@ export default function ManualCashPanel({ config, canManage: permission, managem
     <details hidden={permission && !managementMode} className={styles.details}><summary>Recent changes ({manual.historyCount})</summary>
       {manual.history.length ? <><p>Most recent 25 changes. The full change history is retained in the app.</p><ol>{manual.history.map((event, index) => <li key={`${event.at}:${index}`}>
         <strong>{event.operation === "goals" ? "Annual goals" : event.after?.label || event.before?.label}</strong>: {event.operation} · {event.by} · {new Date(event.at).toLocaleString()}<br />
-        {event.operation === "goals" ? `Unrestricted ${revenueMoney(event.after.unrestrictedCents)}; campaign funding ${revenueMoney(event.after.salaryCents)}.` : <>{event.before ? `${revenueMoney(event.before.cents)} / ${RECEIPT_STATUS_LABELS[contributionReceiptStatus(event.before)]}` : "New entry"} to {event.after.archived ? "Archived (not counted)" : `${revenueMoney(event.after.cents)} / ${RECEIPT_STATUS_LABELS[contributionReceiptStatus(event.after)]}`}. </>}{event.reason}
+        {event.operation === "goals" ? `P&L ${revenueMoney(event.after.unrestrictedCents)}; campaign funding ${revenueMoney(event.after.salaryCents)}.` : <>{event.before ? `${revenueMoney(event.before.cents)} / ${RECEIPT_STATUS_LABELS[contributionReceiptStatus(event.before)]}` : "New entry"} to {event.after.archived ? "Archived (not counted)" : `${revenueMoney(event.after.cents)} / ${RECEIPT_STATUS_LABELS[contributionReceiptStatus(event.after)]}`}. </>}{event.reason}
       </li>)}</ol></> : <p>No changes yet. The original entries have been preserved.</p>}
     </details>
   </section>;
