@@ -78,6 +78,14 @@ export async function revenueTransport(origin, queryId = FY_REVENUE_QUERY_ID) {
     metadata: () => blackbaudApiFetch(`/query/queries/${queryId}`, { userId: user.id, authUserId: user.id,
       origin, maxRetries: 0, searchParams: { product: "RE", module: "None" } }),
     execute: () => executeSavedQueryResults({ user, origin, queryId, maxBytes: REVENUE_LIMITS.bytes }),
+    ...(queryId === "31075" ? {
+      impactRead: (id, section) => {
+        if (typeof id !== "string" || !/^[1-9]\d{0,18}$/.test(id) || !["gift", "installments", "pledgepayments"].includes(section))
+          throw revenueError("Invalid Impact Fund payment read.");
+        const path = section === "gift" ? `/gift/v1/gifts/${id}` : `/gft-gifts/v2/gifts/${id}/${section}`;
+        return blackbaudApiFetch(path, { userId: user.id, authUserId: user.id, origin, maxRetries: 0 });
+      },
+    } : {}),
     ...(queryId === "31076" ? {
       pledge: (id, section) => {
         if (!/^[1-9]\d{0,18}$/.test(id) || !["gift", "installments"].includes(section)) throw revenueError("Invalid pledge read.");

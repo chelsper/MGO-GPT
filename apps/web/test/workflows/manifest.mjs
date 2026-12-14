@@ -310,6 +310,7 @@ export const workflowGroups = {
     "src/app/reports/dashboards/fy-revenue-goals/RevenuePlanningInsights.test.jsx",
     "src/app/api/utils/fyRevenueGoals.test.js",
     "src/app/api/utils/fyBudgetCash.test.js",
+    "src/app/api/utils/impactPledgePayments.test.js",
     "src/app/reports/dashboards/fy-revenue-goals/RevenueAttention.test.jsx",
     "src/utils/revenueGoalPdf.test.js",
     "src/app/reports/dashboards/fy-revenue-goals/RevenuePdfExport.test.jsx",

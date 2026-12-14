@@ -208,6 +208,29 @@ it("keeps draft name corrections after a refresh failure and never relabels old 
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it("explains an unconfirmed pledge match and lets a manager accept the default without a new NXT read", async () => {
+  const fiscal = getStandingsPeriods().fiscalYear;
+  const config = { ...fiscal, cents: 2000000, fixedContributions: [], salaryGoal: {
+    cents: 500000, includeReinvestment: true, fundGroup: "impact", fundName: source.fundNames.impact } };
+  const initial = { ...saved, snapshot: { ...saved.snapshot, impactPeriod: fiscal.startsOn, receivedCents: 110000,
+    groups: saved.snapshot.groups.map(group => group.key === "impact" ? { ...group, receivedCents: 10000 } : group),
+    impactGifts: [{ key: "51", giftId: "51", fundId: "105", cents: 10000, type: "Pledge Payment", donor: "Fictional donor",
+      pendingPledge: true, needsReview: true }] } };
+  const next = { ...initial, revision: "two", snapshot: setImpactSplit(initial.snapshot, "51", null) };
+  fetch.mockResolvedValueOnce(json(initial)).mockResolvedValueOnce(json(next));
+  render(<BudgetCashPanel goalConfig={config} reinvestmentSnapshot={{ receivedCents: 0 }} />);
+  fireEvent.click(await screen.findByRole("button", { name: /View gifts & payments/ }));
+  expect(screen.getByText(/could not confirm the pledge split/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Adjust allocation" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Use automatic allocation" }));
+  fireEvent.change(screen.getByLabelText(/Reason for this split/), { target: { value: "Use default" } });
+  fireEvent.click(screen.getByRole("button", { name: "Restore automatic allocation" }));
+  expect(await screen.findByText("Automatic")).toBeVisible();
+  expect(screen.queryByText(/could not confirm the pledge split/)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ operation: "reset-impact", revision: "one", input: { key: "51", reason: "Use default" } });
+});
+
 it("previews and saves the split on a received Impact payment without refreshing NXT or editing the pledge", async () => {
   const fiscal = getStandingsPeriods().fiscalYear;
   const config = { ...fiscal, cents: 2000000, fixedContributions: [], salaryGoal: {

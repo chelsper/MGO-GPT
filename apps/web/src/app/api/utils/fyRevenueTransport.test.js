@@ -36,7 +36,22 @@ it("reads only known gift and installment endpoints, without writes or inline re
   for (const [, options] of m.read.mock.calls) { expect(options).toMatchObject({ userId: 7, authUserId: 7, maxRetries: 0 }); expect(options.method).toBeUndefined(); }
   expect(() => transport.pledge("../bad", "gift")).toThrow(); expect(() => transport.pledge("123", "delete")).toThrow();
 });
-it("does not expand the original cash queries' capabilities or accept unknown query IDs", async () => {
+it("limits Impact Fund checks to read-only gift, schedule and payment lookups on 31075", async () => {
+  const cash = await revenueTransport("https://app.example", "31075");
+  await cash.impactRead("13", "gift");
+  await cash.impactRead("10", "installments");
+  await cash.impactRead("10", "pledgepayments");
+  expect(m.read.mock.calls.map(call => call[0])).toEqual(["/gift/v1/gifts/13", "/gft-gifts/v2/gifts/10/installments", "/gft-gifts/v2/gifts/10/pledgepayments"]);
+  for (const [, options] of m.read.mock.calls) {
+    expect(options).toMatchObject({ userId: 7, authUserId: 7, maxRetries: 0 });
+    expect(options.method).toBeUndefined();
+  }
+  expect(() => cash.impactRead("../bad", "gift")).toThrow();
+  expect(() => cash.impactRead("13", "delete")).toThrow();
+  for (const id of ["31074", "31076", "31162", "31163"])
+    expect(await revenueTransport("https://app.example", id)).not.toHaveProperty("impactRead");
+});
+it("does not expose the pledge refresh on either cash query or accept unknown query IDs", async () => {
   expect(await revenueTransport("https://app.example", "31074")).not.toHaveProperty("pledge");
   expect(await revenueTransport("https://app.example", "31075")).not.toHaveProperty("pledge");
   await expect(revenueTransport("https://app.example", "1")).rejects.toThrow("Unknown");

@@ -1,5 +1,15 @@
 # FY Revenue Goals
 
+## Future. Made. Impact Fund payments
+
+1. Use **Refresh all dashboard sources** after posting payments in NXT. Refreshing cash alone updates receipts but not the separate unpaid balance. Check that both sources finished.
+2. Under **Funding Details > Budget-relieving cash received > Future. Made. Impact Fund**, open **View gifts & payments**. Managers can see individual receipts and their P&L, campaign and excluded amounts. Excluded cash remains in gross receipts, not in either goal.
+3. **From pledge** identifies a new payment matched to a saved installment. **Adjust allocation** changes that payment only. The three amounts must add up to the receipt. Enter a reason, preview both goals and save. A saved change or reset to automatic allocation takes precedence on later refreshes of the same payment.
+
+Query 31075 needs Gift Type and Gift Date alongside the mapped system IDs, fund and amount. Constituent Name is for display only. A manager refresh can read NXT's payment, parent pledge, schedule and payment applications to verify a single fund and installment. The app never writes to NXT and does not match names. A payment that cannot be verified uses the normal campaign-first rule and is flagged for review. The receipt detail and pledge references are not returned to report-only viewers.
+
+The saved **Expected** split (or an earlier explicit installment split) is applied once. For partial payments the app uses the decrease in each planned amount, leaving excluded dollars for last. For example, a $100 installment with $50 P&L, $30 campaign and $20 excluded produces $25 P&L and $15 campaign on the first $40 payment. The last $60 payment gets $25 P&L, $15 campaign and $20 excluded. Manual changes to one receipt do not replan the balance.
+
 ## Opportunity forecast scenarios
 
 - Opportunity Pipeline's **Annual installment / FY goal** editor accepts optional **Conservative** and **High-end** amounts beside the expected annual installment. The same editor is available under Manage Entries in FY Revenue Goals.

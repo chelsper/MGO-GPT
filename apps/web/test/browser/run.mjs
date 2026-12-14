@@ -291,16 +291,20 @@ try{
   for (const width of [320,390,1440]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
-    await call('Page.navigate',{url:origin+'/?revenue=1&impactGifts=1'});
+    const fromPledge = width !== 320;
+    await call('Page.navigate',{url:origin+'/?revenue=1&impactGifts=1'+(fromPledge?'&fromPledge=1':'')});
     const cashPanel = `document.querySelector('[aria-labelledby="budget-cash-heading"]')`;
     await waitFor(`window.fixture&&!window.fixture.leavingDocument&&${cashPanel}?.textContent.includes('View gifts & payments')`);
     await clickNode(revenueNav('funding'));
     await click('View gifts & payments (1)',cashPanel);
     await click('Adjust allocation',cashPanel);
     first = `document.querySelector('form[aria-label="Impact Fund allocation"]')`;
+    if (fromPledge) {
+      await check(`${cashPanel}.innerText.includes('From pledge: Expected pledge plan')&&${first}.querySelector('input[name="campaignAmount"]').value==='300000.00'&&${first}.querySelector('input[name="revenueAmount"]').value==='75000.00'&&${first}.querySelector('input[name="excludedAmount"]').value==='25000.00'`, 'Inherited split was missing from the payment editor');
+    }
     await field('input[name="campaignAmount"]','150000');
     await field('input[maxlength="500"]','Fictional pledge split');
-    await check(`${button('Save allocation')}.disabled&&${first}.innerText.includes('$250,000.00 left to allocate')`,'Unallocated cash was accepted');
+    await check(`${button('Save allocation')}.disabled&&${first}.innerText.includes('${fromPledge?'$150,000.00':'$250,000.00'} left to allocate')`,'Unallocated cash was accepted');
     await field('input[name="revenueAmount"]','200000');
     await field('input[name="excludedAmount"]','50000');
     await check(`${first}.innerText.includes('All funds allocated')&&${first}.querySelectorAll('[data-revenue-preview="impact"] article').length===2`,'Cash split preview missing');

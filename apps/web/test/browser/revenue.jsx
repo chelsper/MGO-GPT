@@ -77,6 +77,11 @@ export function revenueFixture() {
     Object.assign(responses[`${base}/budget-cash`].snapshot, {impactPeriod:period.startsOn,impactGifts:[
       {key:'52',giftId:'52',fundId:'105',donor:'Fictional donor',type:'Pledge Payment',date:`${year-1}-12-01`,cents:40000000},
     ]});
+    if (new URLSearchParams(window.location.search).has('fromPledge')) {
+      const cash = responses[`${base}/budget-cash`];
+      cash.snapshot = setImpactSplit(cash.snapshot, '52', {source:'pledge',reason:'Expected pledge plan',dueDate:`${year}-01-01`,
+        campaignCents:30000000,revenueCents:7500000,excludedCents:2500000});
+    }
   }
   if (new URLSearchParams(window.location.search).has('insights')) {
     entries[1].expectedDate = '2027-01-15'; savingsEntries[1].date = '2027-02-01';
