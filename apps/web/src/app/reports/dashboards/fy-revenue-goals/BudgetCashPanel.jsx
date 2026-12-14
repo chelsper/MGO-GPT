@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { revenueMoney } from "@/utils/fyRevenueGoals";
 import { salaryCashAllocation } from "@/utils/unrestrictedRevenueGoal";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
-import { BUDGET_CASH_GROUPS, BUDGET_CASH_QUERY_ID, BUDGET_CASH_QUERY_NAME, correctedBudgetFundNames, defaultBudgetFundNames, normalizeBudgetFundName, suggestBudgetColumns } from "@/utils/fyBudgetCash";
+import { BUDGET_CASH_GROUPS, BUDGET_CASH_QUERY_ID, BUDGET_CASH_QUERY_NAME, correctedBudgetFundNames, defaultBudgetFundNames, normalizeBudgetFundName, suggestBudgetColumns, visibleCashFunds } from "@/utils/fyBudgetCash";
 import styles from "./revenue.module.css";
 
 const API = "/api/reports/fy-revenue-goals/budget-cash";
@@ -70,8 +70,9 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
   const correctedNames = correctedBudgetFundNames(draft.fundNames);
   const hasNameCorrections = JSON.stringify(correctedNames) !== JSON.stringify(draft.fundNames);
   const returnedNames = [...new Set((snapshot?.funds || []).map(fund => fund.name))].sort((a, b) => a.localeCompare(b));
-  const unmatched = snapshot?.groups.filter(group => group.key !== "other" && !group.fundCount) || [];
-  const canChart = snapshot?.receivedCents > 0 && snapshot.groups.every(group => group.receivedCents >= 0);
+  const groups = visibleCashFunds(snapshot?.groups);
+  const funds = visibleCashFunds(snapshot?.funds);
+  const canChart = snapshot?.receivedCents > 0 && groups.every(group => Number.isSafeInteger(group.receivedCents) && group.receivedCents >= 0);
   const columnLabels = [["giftId", "Gift system record ID"], ["fundId", "Fund system record ID"], ["fundName", "Fund name / description"],
     ["amount", draft.mode === "split" ? "Fund-split amount" : "Whole-gift amount"], ...(draft.mode === "split" ? [["splitId", "Gift split system record ID"]] : [])];
   return <section className={styles.cashPanel} aria-labelledby="budget-cash-heading">
@@ -88,26 +89,28 @@ export default function BudgetCashPanel({ goalConfig, savings, reinvestmentSnaps
     {!data ? <p role="status">{error ? "Budget cash panel unavailable. Other dashboard totals are unchanged." : "Loading saved cash totals..."}</p> : <>
       <div className={styles.cashTotal}><strong className={styles.amount}>{revenueMoney(snapshot?.receivedCents)}</strong>
         <p>{snapshot ? `${snapshot.giftCount.toLocaleString()} distinct gifts · Last refreshed ${new Date(snapshot.refreshedAt).toLocaleString()}` : "Connect and refresh the cash query to load the total and fund breakdown."}</p></div>
-      {salary && <p className={styles.goalNotice}>Source total before allocation: {revenueMoney(snapshot?.receivedCents)}. Impact Fund cash allocated to campaign funding: {revenueMoney(salary.impactAllocatedCents)}.
-        {" "}<strong>Cash toward the unrestricted goal: {revenueMoney(salary.budgetCashCents)}.</strong> <a href="#salary-goal-heading">View campaign funding goal</a>.</p>}
-      <table className={styles.cashTable}><caption>Budget-relieving cash received by fund</caption><thead><tr><th scope="col">Fund</th><th scope="col">Cash received</th></tr></thead>
-        <tbody>{BUDGET_CASH_GROUPS.map(group => {
-          const saved = snapshot?.groups.find(item => item.key === group.key);
-          return <tr key={group.key}><th scope="row"><span>{groupLabel(group.key)}</span>
-            {salary && group.key === goalConfig.salaryGoal.fundGroup && <small>Fills the remaining {revenueMoney(salary.targetCents)} campaign funding goal{goalConfig.salaryGoal.includeReinvestment ? " after the 10% re-investment" : ""}{salary.savingsCents > 0 && " and realized salary savings"}; only excess counts toward the unrestricted goal.</small>}
-            {saved && group.key !== "other" && !saved.fundCount && <small>No matching fund returned in the last refresh</small>}
-            {canChart && <span className={styles.cashBarTrack} aria-hidden="true"><span style={{ width: `${100 * saved.receivedCents / snapshot.receivedCents}%` }} /></span>}
-          </th><td>{revenueMoney(saved?.receivedCents)}</td></tr>;
-        })}</tbody><tfoot><tr><th scope="row">Total budget-relieving cash received</th><td>{revenueMoney(snapshot?.receivedCents)}</td></tr></tfoot>
-      </table>
-      {unmatched.length > 0 && <p className={styles.goalNotice}>The last query refresh did not return a matching fund for: {unmatched.map(group => groupLabel(group.key)).join("; ")}. Check the names and query 31075's criteria if you expected gifts here. Changing a name cannot add gifts that are absent from the query results.</p>}
-      <p className={styles.help}>All remaining funds returned by this query are included in Other Scholarships. These six amounts add up to the source cash total. {goalConfig?.salaryGoal?.includeReinvestment ? "The unrestricted goal uses cash after the campaign funding allocation; the 10% gift re-investment is allocated separately to campaign funding." : `The unrestricted goal combines ${salary ? "cash after the campaign funding allocation" : "this cash total"} with only the 10% re-investment amount, not the full eligible-gifts total.`}</p>
+      {salary && <p className={styles.goalNotice}>Source total before allocation: {revenueMoney(snapshot?.receivedCents)}.{" "}
+        {salary.impactAllocatedCents !== 0 && <>Impact Fund cash allocated to campaign funding: {revenueMoney(salary.impactAllocatedCents)}.{" "}</>}
+        <strong>Cash toward the P&amp;L goal: {revenueMoney(salary.budgetCashCents)}.</strong> <a href="#salary-goal-heading">View campaign goal</a>.</p>}
+      {groups.length > 0 ? <>
+        <table className={styles.cashTable}><caption>Budget-relieving cash received by fund</caption><thead><tr><th scope="col">Fund</th><th scope="col">Cash received</th></tr></thead>
+          <tbody>{groups.map(group => <tr key={group.key}><th scope="row"><span>{groupLabel(group.key)}</span>
+            {salary && group.key === goalConfig.salaryGoal.fundGroup && <small>Fills the remaining portion of the {revenueMoney(salary.targetCents)} campaign goal{goalConfig.salaryGoal.includeReinvestment ? " after the 10% re-investment" : ""}{salary.savingsCents > 0 && " and realized salary savings"}; only excess counts toward the P&amp;L goal.</small>}
+            {canChart && <span className={styles.cashBarTrack} aria-hidden="true"><span style={{ width: `${100 * group.receivedCents / snapshot.receivedCents}%` }} /></span>}
+          </th><td>{revenueMoney(group.receivedCents)}</td></tr>)}</tbody>
+          <tfoot><tr><th scope="row">Total budget-relieving cash received</th><td>{revenueMoney(snapshot.receivedCents)}</td></tr></tfoot>
+        </table>
+        <p className={styles.help}>{groups.some(group => group.key === "other") && "Other Scholarships includes funds outside the named groups. "}
+          {goalConfig?.salaryGoal?.includeReinvestment ? "The P&L goal uses cash after the campaign funding allocation; the 10% gift re-investment is allocated separately to campaign funding." : `The P&L goal combines ${salary ? "cash after the campaign funding allocation" : "this cash total"} with only the 10% re-investment amount, not the full eligible-gifts total.`}</p>
+      </> : snapshot && <p className={styles.help}>{snapshot.receivedCents === 0
+        ? "No net cash received to date. New gifts will appear here after the next refresh."
+        : "Fund breakdown unavailable."}</p>}
       {snapshot && <details className={styles.details}><summary>View included funds and calculation details</summary>
         <p>{snapshot.rawRows.toLocaleString()} rows checked; {snapshot.duplicateRows.toLocaleString()} repeated rows counted only once. {data.source.mode === "split" ? "Each gift split is counted once at its fund amount. A gift spanning funds is still one gift in the overall gift count." : "Each gift is counted once under its returned fund. Gifts returned under multiple funds require split outputs instead."}</p>
-        <div className={styles.cashTableScroll} role="region" aria-label="Included fund details" tabIndex={0}><table className={styles.cashTable}>
+        {funds.length > 0 && <div className={styles.cashTableScroll} role="region" aria-label="Included fund details" tabIndex={0}><table className={styles.cashTable}>
           <thead><tr><th scope="col">NXT fund</th><th scope="col">Group</th><th scope="col">Cash received</th></tr></thead>
-          <tbody>{snapshot.funds.map(fund => <tr key={fund.id}><td>{fund.name}<small>System ID {fund.id}</small></td><td>{groupLabel(fund.groupKey)}</td><td>{revenueMoney(fund.receivedCents)}</td></tr>)}</tbody>
-        </table></div><p>The fiscal period and cash eligibility follow query 31075. Named groups match NXT fund names, ignoring capitalization, spacing, periods, and curly apostrophes. No gifts or fund records are changed.</p>
+          <tbody>{funds.map(fund => <tr key={fund.id}><td>{fund.name}<small>System ID {fund.id}</small></td><td>{groupLabel(fund.groupKey)}</td><td>{revenueMoney(fund.receivedCents)}</td></tr>)}</tbody>
+        </table></div>}<p>The fiscal period and cash eligibility follow query 31075. Named groups match NXT fund names, ignoring capitalization, spacing, periods, and curly apostrophes. No gifts or fund records are changed.</p>
       </details>}
       {data.canManage && setup && <div className={styles.setup} id="budget-cash-source"><h3>Budget cash source</h3>
         <button disabled={busy} onClick={() => command("fields")}>Load cash query fields</button><p className={styles.help}>Reads output names only. No query results or NXT records are changed.</p>

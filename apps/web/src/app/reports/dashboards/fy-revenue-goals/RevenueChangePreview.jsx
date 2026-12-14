@@ -1,5 +1,5 @@
 import { createContext, useContext, useId } from "react";
-import { revenueMoney } from "@/utils/fyRevenueGoals";
+import { REVENUE_GOAL_LABELS, revenueMoney } from "@/utils/fyRevenueGoals";
 import { revenueChangePreview } from "@/utils/revenueChangePreview";
 import styles from "./revenue.module.css";
 
@@ -28,7 +28,7 @@ export default function RevenueChangePreview({ change, unavailable }) {
     {result.error ? <p role="status">{result.error}</p> : <>
       {result.warning && <p className={styles.goalNotice} role="status">{result.warning}</p>}
       <div className={styles.previewGoals} aria-live="polite" aria-atomic="true">
-        {[["unrestricted", "Unrestricted revenue goal"], ["salary", "Campaign funding goal"]].map(([key, title]) => {
+        {Object.entries(REVENUE_GOAL_LABELS).map(([key, title]) => {
           const before = result.current[key], after = result.proposed[key];
           const table = values => <dl>{values.filter(([field]) => field !== "aboveGoalCents" || before[field] > 0 || after[field] > 0).map(([field, label]) =>
             <div key={field} data-preview-metric={field} className={styles.previewMetric}><dt>{label}</dt><dd>

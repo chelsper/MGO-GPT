@@ -11,20 +11,20 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const snapshots = { reinvestmentSnapshot: { receivedCents: 425000000, projectedCents: 382500000, refreshedAt: "2026-10-19T12:00:00Z" }, cashSnapshot: { receivedCents: 32500000, groups: [{ key: "impact", receivedCents: 0 }], refreshedAt: "2026-10-18T12:00:00Z" } };
 it("shows the full cash roll-up, remaining amount, five components and their saved dates", () => {
   render(<UnrestrictedGoalSummary config={config} {...snapshots} pledgeSnapshot={noPledges} now={now} />);
-  fireEvent.click(screen.getByText("View unrestricted breakdown"));
-  fireEvent.click(screen.getByText("View campaign funding breakdown"));
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,355,000.00");
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,145,000.00");
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("$6,500,000.00")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Campaign funding obligation" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
+  fireEvent.click(screen.getByText("View P&L breakdown"));
+  fireEvent.click(screen.getByText("View campaign breakdown"));
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$3,355,000.00");
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,145,000.00");
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("$6,500,000.00")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Campaign goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
   expect(screen.getByText("$425,000.00 allocated to campaign funding instead.")).toBeVisible();
   expect(screen.queryByText("$3,825,000.00")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
   expect(screen.getByText("$230,000.00")).toBeVisible();
   expect(screen.getByText("$500,000.00")).toBeVisible();
   expect(screen.getAllByText(/Saved 10\/1[89]\/2026/)).toHaveLength(2);
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("51.6% of goal; $3,355,000.00 counted + pledged toward $6,500,000.00."));
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("This-Year Cash Received: $325,000.00; Prior-Year Funds: $3,030,000.00; Remaining: $3,145,000.00"));
+  expect(screen.getByRole("progressbar", { name: "P&L goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("51.6% of goal; $3,355,000.00 counted + pledged toward $6,500,000.00."));
+  expect(screen.getByRole("progressbar", { name: "P&L goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("This-Year Cash Received: $325,000.00; Prior-Year Funds: $3,030,000.00; Remaining: $3,145,000.00"));
   expect(screen.getAllByText("Counted toward goal")).toHaveLength(2);
   expect(screen.queryByText("CASH BASIS")).not.toBeInTheDocument();
   expect(screen.queryByText("Cash received to date")).not.toBeInTheDocument();
@@ -32,8 +32,8 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
 });
 it("does not show a misleading full total or progress when a query is missing", () => {
   render(<UnrestrictedGoalSummary config={config} reinvestmentSnapshot={snapshots.reinvestmentSnapshot} now={now} />);
-  fireEvent.click(screen.getByText("View unrestricted breakdown"));
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByRole("status")).toHaveTextContent("Waiting for saved budget-relieving cash totals");
+  fireEvent.click(screen.getByText("View P&L breakdown"));
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByRole("status")).toHaveTextContent("Waiting for saved budget-relieving cash totals");
   expect(screen.getAllByText("Awaiting source totals")).toHaveLength(1);
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
@@ -41,41 +41,41 @@ it("does not show a misleading full total or progress when a query is missing", 
 it("clamps the visual progress bar but reports the actual surplus and percentage", () => {
   render(<UnrestrictedGoalSummary config={config} pledgeSnapshot={noPledges} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 400000000, groups: [{ key: "impact", receivedCents: 0 }] }} now={now} />);
   expect(screen.getByText("$530,000.00 above goal including pledges")).toBeVisible();
-  const summary = within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
+  const summary = within(screen.getByRole("region", { name: "P&L goal" }));
   expect(summary.getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$0.00");
   expect(summary.getByRole("link", { name: "Gift re-investment (10%)" }).closest("dt").nextElementSibling).toHaveTextContent("$0.00");
   const legend = within(document.querySelector('[aria-label="Goal progress sources"]'));
   expect(legend.queryByText("Remaining")).not.toBeInTheDocument();
   expect(legend.getByText("Prior-Year Funds").nextElementSibling.querySelector("span")).toHaveTextContent("$3,030,000.00");
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuenow", "100");
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("108.2%"));
+  expect(screen.getByRole("progressbar", { name: "P&L goal progress" })).toHaveAttribute("aria-valuenow", "100");
+  expect(screen.getByRole("progressbar", { name: "P&L goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("108.2%"));
 });
 it("keeps all prior-year funds separate from this-year cash without changing the headline or adding them twice to the pledge projection", () => {
   const classified = { ...config, fixedContributions: [{ key: "r", label: "Received contribution", cents: 100000, status: "received" }, { key: "e", label: "Expected contribution", cents: 200000, status: "expected" }] };
   render(<UnrestrictedGoalSummary config={classified} reinvestmentSnapshot={{ receivedCents: 0 }} cashSnapshot={{ receivedCents: 50000, groups: [{ key: "impact", receivedCents: 0 }] }}
     pledgeSnapshot={{ period: { startsOn: config.startsOn, endsOn: config.endsOn }, outstandingCents: 25000, fundTotals: [{ fundName: "Other Scholarship", countableCents: 25000 }] }} now={now} />);
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("$3,500.00")).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,750.00");
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("$3,500.00")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,750.00");
   const status = document.querySelector('[aria-label="Goal progress sources"]');
   expect(status).toHaveTextContent("This-Year Cash Received$500.00");
   expect(status).toHaveTextContent("Prior-Year Funds$3,000.00");
   expect(screen.queryByText("Needs review")).not.toBeInTheDocument();
-  expect(screen.getByRole("progressbar", { name: "Unrestricted revenue goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("Prior-Year Funds: $3,000.00"));
+  expect(screen.getByRole("progressbar", { name: "P&L goal progress" })).toHaveAttribute("aria-valuetext", expect.stringContaining("Prior-Year Funds: $3,000.00"));
 });
 it("keeps FY27 labeled and requires a new configuration rather than carrying cash forward", () => {
   render(<UnrestrictedGoalSummary config={config} {...snapshots} now={new Date("2027-07-02T12:00:00Z")} />);
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByRole("status")).toHaveTextContent("apply to FY27 only");
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByRole("status")).toHaveTextContent("apply to FY27 only");
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.queryByText("$3,355,000.00")).not.toBeInTheDocument();
 });
 it("caps salary progress visually while retaining the full set-aside above its target", () => {
   render(<UnrestrictedGoalSummary config={config} pledgeSnapshot={noPledges} reinvestmentSnapshot={{ receivedCents: 900000000 }}
     cashSnapshot={{ receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }} now={now} />);
-  const salary = within(screen.getByRole("region", { name: "Campaign funding obligation" }));
+  const salary = within(screen.getByRole("region", { name: "Campaign goal" }));
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("105.9%"));
-  expect(salary.getByText(/\$50,000.00 above the campaign funding goal/)).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,130,000.00");
+  expect(salary.getByText(/\$50,000.00 above the campaign goal/)).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,130,000.00");
 });
 
 it("puts unrestricted first with matching goal metrics and closed, accessible breakdowns", () => {
@@ -99,14 +99,14 @@ it("keeps the projection pending, not zero, when opportunity totals are unavaila
   const pledges = { period: config, outstandingCents: 10000, fundTotals: [{ fundName: "Other Scholarship", countableCents: 10000 }] };
   const props = { config, ...snapshots, now, pledgeSnapshot: pledges, opportunityForecast: null };
   const { rerender } = render(<UnrestrictedGoalSummary {...props} />);
-  const scope = within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
+  const scope = within(screen.getByRole("region", { name: "P&L goal" }));
   expect(scope.getByText("Projected year-end total").nextElementSibling).toHaveTextContent("Awaiting projection");
   expect(scope.getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,355,000.00");
-  fireEvent.click(scope.getByText("View unrestricted breakdown"));
+  fireEvent.click(scope.getByText("View P&L breakdown"));
   const forecast = { period: config, activeFiscalYear: true, totalCents: 50000, pledgeRefreshedAt: undefined };
   rerender(<UnrestrictedGoalSummary {...props} opportunityForecast={forecast} />);
   expect(scope.getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$3,355,600.00");
-  expect(scope.getByText("View unrestricted breakdown").parentElement).toHaveAttribute("open");
+  expect(scope.getByText("View P&L breakdown").parentElement).toHaveAttribute("open");
 });
 it("shows three alternative year-end forecasts without changing counted cash", () => {
   const pledges = { period: config, outstandingCents: 10000, refreshedAt: "saved", fundTotals: [{ fundName: "Other Scholarship", countableCents: 10000 }] };
@@ -115,7 +115,7 @@ it("shows three alternative year-end forecasts without changing counted cash", (
   const scenarios = within(screen.getByRole("region", { name: "Funding scenarios" }));
   const totals = scenarios.getAllByRole("rowheader", { name: "Year-end total" })[0].parentElement;
   expect([...totals.querySelectorAll("td")].map(cell => cell.textContent)).toEqual(["$3,355,100.00", "$3,355,600.00", "$3,356,100.00"]);
-  expect(within(screen.getByRole("region", { name: "Unrestricted revenue goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,355,000.00");
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,355,000.00");
   rerender(<UnrestrictedGoalSummary config={config} {...snapshots} now={now} pledgeSnapshot={pledges} opportunityForecast={null} />);
   expect([...totals.querySelectorAll("td")].map(cell => cell.textContent)).toEqual(["Awaiting source", "Awaiting source", "Awaiting source"]);
 });
@@ -133,7 +133,7 @@ it("updates both prominent year-end totals and sources from either toggle, and r
   const props = { ...contingencyProps(), contingency: contingencyFixture([contingencyEntry,
     { ...contingencyEntry, key: "campaign", goal: "salary", cents: 200000, conservativeCents: 0, highEndCents: 300000 }]) }, before = structuredClone(props);
   render(<UnrestrictedGoalSummary {...props} />);
-  const revenue = goalCard("Unrestricted revenue goal"), salary = goalCard("Campaign funding obligation");
+  const revenue = goalCard("P&L goal"), salary = goalCard("Campaign goal");
   const counted = metric(revenue, "Counted + pledged"), salaryCounted = metric(salary, "Counted + pledged");
   const bars = screen.getAllByRole("progressbar").map(bar => bar.outerHTML);
   const toggles = screen.getAllByLabelText("With contingency funding");
@@ -159,7 +159,7 @@ it("keeps the selected view current after saved entries change, explains zero en
   const props = contingencyProps();
   const { rerender } = render(<UnrestrictedGoalSummary {...props} contingency={contingencyFixture()} />);
   fireEvent.click(screen.getAllByLabelText("With contingency funding")[0]);
-  const revenue = goalCard("Unrestricted revenue goal"), salary = goalCard("Campaign funding obligation");
+  const revenue = goalCard("P&L goal"), salary = goalCard("Campaign goal");
   expect(salary.getByText("No contingency funding entered for this goal.")).toBeVisible();
   rerender(<UnrestrictedGoalSummary {...props} contingency={contingencyFixture([{ ...contingencyEntry, cents: 200000, highEndCents: 300000 }])} />);
   expect(metric(revenue, "Year-end total with contingency")).toBe("$1,232,000.00");

@@ -13,7 +13,7 @@ const cash = { revision: "c1", canManage: true, source: { columns: {}, mode: "gi
   snapshot: { receivedCents: 200000, giftCount: 1, rawRows: 1, duplicateRows: 0, funds: [], refreshedAt: "2026-12-02T12:00:00Z",
     groups: BUDGET_CASH_GROUPS.map((group, index) => ({ ...group, receivedCents: index === 0 ? 200000 : 0, fundCount: index === 0 ? 1 : 0 })) } };
 let pledge, forecast;
-const scope = () => within(screen.getByRole("region", { name: "Unrestricted revenue goal" }));
+const scope = () => within(screen.getByRole("region", { name: "P&L goal" }));
 const show = label => fireEvent.click(within(screen.getByRole("navigation", { name: "FY Revenue Goals views" })).getByRole("link", { name: label }));
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async url => Response.json(url === OPP ? { forecast, canManage: true } : url.endsWith("/budget-pledges") ? pledge : url.endsWith("/budget-cash") ? cash : revenue)));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-it("shows selected annual amounts separately and adds them only to the unrestricted projection", async () => {
+it("shows selected annual amounts separately and adds them only to the P&L projection", async () => {
   render(<Page />);
   await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
   expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");

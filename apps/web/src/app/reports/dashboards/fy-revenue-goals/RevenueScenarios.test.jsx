@@ -14,7 +14,7 @@ const props = (input = revenueExportFixture()) => {
   const goal = unrestrictedRevenueGoal(config, input.data.snapshot, input.cashData.snapshot, exportTime, input.cashData.source.fundNames, input.data.savings);
   return { config, goal, expected: projectedRevenueGoal(config, goal, input.pledgeData.snapshot, input.opportunityForecast, samePeriodEstimates(input.samePeriodData, exportTime, config.salaryGoal.fundName)) };
 };
-const statement = () => screen.getByRole("article", { name: "Unrestricted revenue goal statement" });
+const statement = () => screen.getByRole("article", { name: "P&L goal statement" });
 const row = key => statement().querySelector(`[data-statement-row="${key}"] td`);
 function RevenueScenarios(props) {
   const [withContingency, onContingencyChange] = React.useState(false);
@@ -23,7 +23,7 @@ function RevenueScenarios(props) {
 it("shows the projected sources directly on the main card, distinguishing other current-year revenue without double counting", () => {
   const input = revenueExportFixture(); input.data.goal.fixedContributions[0].fundingSource = "other_current_year";
   render(<GoalFundingSources {...props(input)} goalKey="unrestricted" />);
-  const region = screen.getByRole("region", { name: "Unrestricted revenue goal projected funding sources" });
+  const region = screen.getByRole("region", { name: "P&L goal projected funding sources" });
   const scope = within(region);
   expect(scope.getByRole("link", { name: "Other Current-Year Revenue" }).closest("th").nextElementSibling).toHaveTextContent("$100,000.00");
   expect(scope.getByRole("link", { name: "Prior-year funds approved by Finance" }).closest("th").nextElementSibling).toHaveTextContent("$200,000.00");

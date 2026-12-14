@@ -4,7 +4,7 @@ vi.mock("@/app/reports/SharedReportHeader", () => ({ default: ({ title, action }
 vi.mock("./BudgetCashPanel", () => ({ default: () => <section aria-label="Independent budget cash panel" /> }));
 vi.mock("./BudgetPledgePanel", () => ({ default: () => <section aria-label="Independent pledge panel" /> }));
 vi.mock("./OpportunityInstallmentsPanel", () => ({ default: () => <section aria-label="Independent expected opportunities panel" /> }));
-vi.mock("./UnrestrictedGoalSummary", () => ({ default: () => <section aria-label="Unrestricted revenue goal" /> }));
+vi.mock("./UnrestrictedGoalSummary", () => ({ default: () => <section aria-label="P&L goal" /> }));
 import Page from "./page";
 import { contingencyFixture } from "../../../../../test/fixtures/contingency.mjs";
 const source = { queryId: "31074", queryName: "Eligible gifts", columns: { giftId: "System Record ID", amount: "Gift Amount" }, projection: "remaining", confirmed: true };

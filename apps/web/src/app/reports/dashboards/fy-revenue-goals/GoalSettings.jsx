@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { revenueMoney } from "@/utils/fyRevenueGoals";
+import { REVENUE_GOAL_LABELS, revenueMoney } from "@/utils/fyRevenueGoals";
 import styles from "./revenue.module.css";
 import RevenueChangePreview from "./RevenueChangePreview";
 
@@ -19,14 +19,14 @@ export default function GoalSettings({ config, canEdit, onChange, onBlocked }) {
     } catch (caught) { setError(caught.message); } finally { setBusy(false); }
   }
   return <section className={styles.cashPanel} aria-label="Annual goal settings"><h2>Annual goals</h2>
-    <p>Unrestricted: {revenueMoney(config.cents)}. Campaign funding: {revenueMoney(config.salaryGoal.cents)}.</p>
-    <p className={styles.help}>Changing the campaign funding goal also changes how Impact Fund amounts are allocated between the two goals. Received gifts and pledges are not edited.</p>
+    <p>{REVENUE_GOAL_LABELS.unrestricted}: {revenueMoney(config.cents)}. {REVENUE_GOAL_LABELS.salary}: {revenueMoney(config.salaryGoal.cents)}.</p>
+    <p className={styles.help}>Changing the campaign goal also changes how Impact Fund amounts are allocated between the two goals. Received gifts and pledges are not edited.</p>
     {!draft && <button onClick={() => { setError(""); setNotice(""); setDraft({ revision: config.manual.revision,
       unrestrictedAmount: (config.cents / 100).toFixed(2), salaryAmount: (config.salaryGoal.cents / 100).toFixed(2), reason: "", confirmed: false }); }}>Edit annual goals</button>}
     {error && <p role="alert">{error} Your entered values are retained. Reload the dashboard if the saved goals changed.</p>}
     {notice && <p role="status">{notice}</p>}
     {draft && <form onSubmit={save}><fieldset disabled={busy}><legend>Edit {config.label} goals</legend>
-      <div className={styles.formGrid}>{[["unrestrictedAmount", "Unrestricted annual goal"], ["salaryAmount", "Campaign funding annual goal"]].map(([key, label]) =>
+      <div className={styles.formGrid}>{[["unrestrictedAmount", "Annual P&L goal"], ["salaryAmount", "Annual campaign goal"]].map(([key, label]) =>
         <label key={key}>{label}<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value={draft[key]}
           onChange={event => setDraft({ ...draft, [key]: event.target.value, confirmed: false })} /></label>)}</div>
       <label>Reason for change<input required maxLength={500} value={draft.reason} onChange={event => setDraft({ ...draft, reason: event.target.value, confirmed: false })} /></label>

@@ -2,6 +2,8 @@ import { revenueError, suggestRevenueColumns } from "./fyRevenueGoals";
 
 export const BUDGET_CASH_QUERY_ID = "31075";
 export const BUDGET_CASH_QUERY_NAME = "Budget Relieving Cash - JUMGOGPT";
+// Hide only known zero balances. Keep credits and unavailable amounts distinct.
+export const visibleCashFunds = rows => (rows ?? []).filter(row => row.receivedCents !== 0);
 export const BUDGET_CASH_GROUPS = Object.freeze([
   { key: "greatest_needs", label: "JU's Greatest Needs" },
   { key: "parent", label: "JU Parents Fund" },

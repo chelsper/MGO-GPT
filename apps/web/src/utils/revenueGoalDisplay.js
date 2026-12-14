@@ -84,12 +84,12 @@ export function salaryProjectionRows(config, goal, expected, ready) {
   return {
     countedRows: [
       { label: "Impact Fund cash allocated to campaign funding", cents: current(salary.impactAllocatedCents), href: "#budget-cash-heading" },
-      ...(config.salaryGoal.includeReinvestment ? [{ label: "Gift re-investment allocated to campaign funding", cents: current(salary.reinvestmentCents), href: "#reinvestment-totals", note: "Full 10% set-aside; not counted toward the unrestricted goal." }] : []),
+      ...(config.salaryGoal.includeReinvestment ? [{ label: "Gift re-investment allocated to campaign funding", cents: current(salary.reinvestmentCents), href: "#reinvestment-totals", note: "Full 10% set-aside; not counted toward the P&L goal." }] : []),
       { label: "Realized salary savings", cents: current(salary.savingsCents), href: "#manual-savings" },
     ],
     expectedRows: [
       { label: "Pledge installments allocated to campaign funding", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Saved splits take priority; unassigned Impact Fund installments fill the remaining campaign funding need." },
-      { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to unrestricted revenue." },
+      { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to the P&L goal." },
     ],
     estimateRows: [{ label: "Estimates allocated to campaign funding", cents: current(expected.salarySamePeriodCents), href: "#same-period-heading",
       note: `${config.salaryGoal.includeReinvestment ? "Projected gift tax and any" : "Any"} needed Impact Fund cash estimate.` }],

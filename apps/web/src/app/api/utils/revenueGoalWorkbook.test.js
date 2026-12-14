@@ -21,6 +21,28 @@ async function exported(input = revenueExportFixture()) {
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
   return { workbook, result };
 }
+it("keeps both export goal labels and omits zero cash funds without dropping credits", async () => {
+  const input = revenueExportFixture();
+  const snapshot = input.cashData.snapshot;
+  snapshot.groups.push({ key: "parent", label: "JU Parents Fund", receivedCents: 0 });
+  snapshot.groups.push({ key: "scholarship", label: "JU Scholarship Fund", receivedCents: -100 });
+  snapshot.receivedCents -= 100;
+  snapshot.funds = snapshot.groups.map(group => ({ name: group.label || group.key, receivedCents: group.receivedCents }));
+  const { workbook } = await exported(input);
+  const summary = workbook.getWorksheet("Summary");
+  expect(summary.getCell("B7").value).toBe("P&L goal");
+  expect(summary.getCell("B15").value).toBe("Campaign goal");
+  const savings = workbook.getWorksheet("Savings");
+  expect(savings.getCell("C7").value).toBe("P&L goal");
+  expect(savings.getCell("C8").value).toBe("Campaign goal");
+  const cash = workbook.getWorksheet("Cash Sources").getSheetValues();
+  expect(cash.some(row => row?.[2] === "JU Parents Fund")).toBe(false);
+  expect(cash.some(row => row?.[2] === "JU Scholarship Fund" && row[3] === -1)).toBe(true);
+  const block = revenueGoalExport(input, exportTime).blocks.find(item => item.title === "Budget-relieving cash by fund");
+  expect(block.rows.map(row => row.label)).not.toContain("JU Parents Fund");
+  expect(block.rows).toContainEqual({ label: "JU Scholarship Fund", cents: -100 });
+  expect(block.rows.reduce((sum, row) => sum + row.cents, 0)).toBe(snapshot.receivedCents);
+});
 it("reconciles per-payment scenarios and goal splits across preview, PDF, and Excel", async () => {
   const input = revenueExportFixture(), sources = revenuePreviewFixture(), row = sources.pledgeData.rows[0];
   const plan = createPledgePlan(row, { conservative: { amount: "80000", salaryAmount: "10000" }, expected: { amount: "100000", salaryAmount: "40000" }, highEnd: { amount: "200000", salaryAmount: "20000" } });
@@ -37,7 +59,7 @@ it("reconciles per-payment scenarios and goal splits across preview, PDF, and Ex
     expect(summary.getCell(`${column}13`).value.result).toBe(totals.unrestricted[field] / 100);
     expect(summary.getCell(`${column}21`).value.result).toBe(totals.salary[field] / 100);
   }
-  expect(pdf.blocks.find(block => block.title === "Unrestricted revenue goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(totals.unrestricted.projectedCents);
+  expect(pdf.blocks.find(block => block.title === "P&L goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(totals.unrestricted.projectedCents);
 });
 it("puts current-year manual revenue in its own PDF and Excel category without changing either goal", async () => {
   const input = revenueExportFixture(), before = await exported(input);
@@ -62,8 +84,8 @@ it("reconciles fallback funding in PDF and Excel without changing the main plan,
   input.data.contingency = contingencyFixture([contingencyEntry, { ...contingencyEntry, key: "salary", goal: "salary", label: '=HYPERLINK("https://example.org")' },
     { ...contingencyEntry, key: "old", archived: true, label: "Archived reserve" }]);
   const pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
-  expect(pdf.blocks.find(block => block.title === "Unrestricted revenue goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(123000000);
-  expect(pdf.blocks.find(block => block.title === "Unrestricted revenue: fallback comparison").rows.find(row => row.label === "Year-end total with contingency").cents).toBe(123100000);
+  expect(pdf.blocks.find(block => block.title === "P&L goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(123000000);
+  expect(pdf.blocks.find(block => block.title === "P&L goal: fallback comparison").rows.find(row => row.label === "Year-end total with contingency").cents).toBe(123100000);
   expect(workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1230000);
   const fallback = workbook.getWorksheet("With Contingency");
   expect(fallback.getCell("E9").value).toEqual({ formula: 'IF(COUNT(E7:E8)=2,SUM(E7:E8),"")', result: 1231000 });
@@ -81,8 +103,8 @@ it("reconciles reviewed overlaps across screen math, PDF and workbook and preser
   input.data.goal.overlaps.entries = [editForecastOverlap([], "save", draft, sources.comparison, sources.opportunityForecast)];
   const pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
   const row = (title, label) => pdf.blocks.find(block => block.title === title).rows.find(item => item.label === label).cents;
-  expect(row("Unrestricted revenue goal", "Projected year-end total")).toBe(119000000);
-  expect(row("Unrestricted revenue goal", "Counted toward goal")).toBe(81000000);
+  expect(row("P&L goal", "Projected year-end total")).toBe(119000000);
+  expect(row("P&L goal", "Counted toward goal")).toBe(81000000);
   expect(row("Historical cash overlap adjustments", "Net historical cash estimate")).toBe(26000000);
   expect(row("Campaign funding obligation", "Still to cover with current funding")).toBe(35000000);
   expect(workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1190000);
@@ -119,7 +141,7 @@ it("reconciles custom percentages after overlaps across screen, PDF and Excel, i
     reason: 'Fictional forecast review', updatedBy: 'Fictional Admin', updatedAt: exportTime.toISOString() };
   const screen = previewGoalTotals(sources), pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
   expect(screen.unrestricted).toMatchObject({ conservativeCents: 100600000, projectedCents: 119000000, highEndCents: 139000000 });
-  expect(pdf.blocks.find(block => block.title === "Unrestricted year-end scenarios").rows.map(row => row.cents)).toEqual([100600000, 119000000, 139000000]);
+  expect(pdf.blocks.find(block => block.title === "P&L year-end scenarios").rows.map(row => row.cents)).toEqual([100600000, 119000000, 139000000]);
   const summary = workbook.getWorksheet("Summary");
   expect(['D13', 'E13', 'F13'].map(cell => summary.getCell(cell).value.result)).toEqual([1006000, 1190000, 1390000]);
   expect(['D21', 'E21', 'F21'].map(cell => summary.getCell(cell).value.result)).toEqual([830000, 850000, 850000]);

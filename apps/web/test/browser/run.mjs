@@ -260,7 +260,7 @@ try{
     }
     await field('input[maxlength="500"]','Reviewed fictional pledge plan');
     const preview=`${first}.querySelector('[data-revenue-preview="pledge"]')`;
-    for(const [goal,values] of [['Unrestricted revenue',['$1,170,000.00','$1,250,000.00','$1,420,000.00']],['Campaign funding',['$690,000.00','$760,000.00','$740,000.00']]]) {
+    for(const [goal,values] of [['P&L',['$1,170,000.00','$1,250,000.00','$1,420,000.00']],['Campaign',['$690,000.00','$760,000.00','$740,000.00']]]) {
       const expected=JSON.stringify(values);
       await check(`JSON.stringify([...${preview}.querySelectorAll('[aria-label="${goal} goal preview"] strong')].map(el=>el.textContent))===${JSON.stringify(expected)}`,'Scenario preview does not reconcile: '+goal);
     }
@@ -292,7 +292,7 @@ try{
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await evaluate(`if(window.fixture)window.fixture.leavingDocument=true`);
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&fundingSources=1'});
-    const sources=`document.querySelector('[aria-label="Unrestricted revenue goal projected funding sources"]')`;
+    const sources=`document.querySelector('[aria-label="P&L goal projected funding sources"]')`;
     await waitFor(`window.fixture&&!window.fixture.leavingDocument&&${sources}?.innerText.includes('$1,230,000.00')`);
     await check(`${sources}.checkVisibility()&&!${sources}.closest('details')`,'Projected sources must be visible without another click');
     await check(`${sources}.innerText.includes('Other Current-Year Revenue')&&${sources}.innerText.includes('$100,000.00')&&${sources}.innerText.includes('$200,000.00')`,'Current-year manual revenue was not separated');
@@ -322,8 +322,8 @@ try{
     const fallback=`document.querySelector('[aria-label="Contingency funding comparison"]')`;
     const topToggle=`document.querySelector('[aria-label="Contingency planning"] input')`;
     const revenueCard=`document.querySelector('[aria-labelledby="unrestricted-goal-heading"]')`;
-    const sourceTable=`document.querySelector('[aria-label="Unrestricted revenue goal projected funding sources"]')`;
-    const statement=`document.querySelector('article[aria-label="Unrestricted revenue goal statement"]')`;
+    const sourceTable=`document.querySelector('[aria-label="P&L goal projected funding sources"]')`;
+    const statement=`document.querySelector('article[aria-label="P&L goal statement"]')`;
     const counted = await evaluate(`[...${revenueCard}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent`);
     const bars = await evaluate(`[...document.querySelectorAll('[role="progressbar"]')].map(el=>el.outerHTML)`);
     await check(`!${fallback}.querySelector('input').checked&&!${fallback}.querySelector('table')`,'Contingency must be off by default');
@@ -380,7 +380,7 @@ try{
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1'});
     first=`document.querySelector('[aria-label="Funding scenarios"]')`;
     await waitFor(`${first}?.innerText.includes('$1,230,000.00')`);
-    const statement=`${first}.querySelector('article[aria-label="Unrestricted revenue goal statement"]')`;
+    const statement=`${first}.querySelector('article[aria-label="P&L goal statement"]')`;
     const amount=key=>`${statement}.querySelector('[data-statement-row="${key}"] td').textContent`;
     const reads=await evaluate('window.fixture.requests.length');
     await check(`${amount('counted-subtotal')}==='$810,000.00'&&${amount('covered')}==='$910,000.00'&&${amount('projected-subtotal')}==='$320,000.00'`,'Statement subtotals do not reconcile');
@@ -590,8 +590,8 @@ try{
     await check(`${scenarios}.innerText.includes('$1,100,000.00')&&${scenarios}.innerText.includes('$1,230,000.00')&&${scenarios}.innerText.includes('$1,280,000.00')`,'Year-end scenarios must apply the historical 80% and opportunity amounts without double counting');
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$850,000.00')`,'Historical estimates changed received totals or campaign funding allocation');
     await check(`${comparison}.innerText.includes('Dec 8, 2025 through Jun 30, 2026')&&${comparison}.innerText.includes('$100,000.00')&&${comparison}.innerText.includes('$300,000.00')`,'Comparison dates or amounts incorrect');
-    const review=`document.querySelector('[aria-label="Unrestricted projection review"]')`;
-    const salaryReview=`document.querySelector('[aria-label="Campaign funding projection review"]')`;
+    const review=`document.querySelector('[aria-label="P&L projection review"]')`;
+    const salaryReview=`document.querySelector('[aria-label="Campaign projection review"]')`;
     const overlap=`${review}.querySelector('[aria-label="Review possible overlap"]')`;
     const reviewReads=await evaluate('window.fixture.requests.length');
     await clickNode(`${unrestricted}.querySelector('summary')`);
@@ -654,7 +654,7 @@ try{
     await field('input[inputmode="decimal"]','40000'); await field('input[maxlength="500"]','Approved fictional split');
     await check(`${first}.querySelector('output').textContent==='$160,000.00'`,'Salary/revenue remainder does not reconcile');
     const preview=`${first}.querySelector('[data-revenue-preview="pledge"]')`;
-    await check(`${preview}.querySelector('[aria-label="Unrestricted revenue goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$1,070,000.00'&&${preview}.querySelector('[aria-label="Campaign funding goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$540,000.00'`,'Pledge preview does not match both proposed goals');
+    await check(`${preview}.querySelector('[aria-label="P&L goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$1,070,000.00'&&${preview}.querySelector('[aria-label="Campaign goal preview"] [data-preview-metric="coveredCents"] strong').textContent==='$540,000.00'`,'Pledge preview does not match both proposed goals');
     await check(`${metric(unrestricted,'Counted + pledged')}==='$910,000.00'&&window.fixture.requests.every(r=>r.method==='GET')`,'Unsaved preview changed the report or made a write');
     await check(`${button('Refresh all dashboard sources','document')}.disabled&&${button('Download PDF','document')}.disabled`,'Allocation draft did not block refresh/export');
     await shot('revenue-pledge-split-form-'+width);
@@ -678,14 +678,14 @@ try{
     first=`document.querySelector('[aria-label="Annual goal settings"] form')`;
     await evaluate(`(()=>{const el=[...${first}.querySelectorAll('input[inputmode="decimal"]')][1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'300000');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     const preview=`document.querySelector('form [data-revenue-preview]')`;
-    await waitFor(`${preview}.querySelector('[aria-label="Campaign funding goal preview"] [data-preview-metric="targetCents"] strong').textContent==='$300,000.00'`);
+    await waitFor(`${preview}.querySelector('[aria-label="Campaign goal preview"] [data-preview-metric="targetCents"] strong').textContent==='$300,000.00'`);
     await evaluate(`${preview}.scrollIntoView({block:'start'})`);await shot('revenue-change-preview-'+width);
     await click('Cancel');
     await click('Add savings','document');first=`document.querySelector('form[aria-label="Savings entry"]')`;
     await field('select','operating');await field('input[inputmode="decimal"]','10000');
     await evaluate(`(()=>{const el=[...${first}.querySelectorAll('select')][1];Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,'expected');el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await waitFor(`${preview}.textContent.includes('Increase of $10,000.00')`);
-    await check(`${preview}.querySelector('[aria-label="Unrestricted revenue goal preview"] [data-preview-metric="coveredCents"]').textContent.includes('No change')`,'Expected savings changed counted/pledged headline');
+    await check(`${preview}.querySelector('[aria-label="P&L goal preview"] [data-preview-metric="coveredCents"]').textContent.includes('No change')`,'Expected savings changed counted/pledged headline');
     await click('Cancel');
     await click('Edit Fictional counted contribution','document');first=`document.querySelector('form[aria-label="Manual contribution"]')`;
     await field('input[inputmode="decimal"]','250000');
@@ -703,6 +703,7 @@ try{
     const salary=`document.querySelector('[aria-labelledby="salary-goal-heading"]')`;
     const overview=`document.querySelector('[aria-label="Fiscal year goals"]')`;
     await waitFor(`!!${unrestricted} && ${unrestricted}.innerText.includes('$960,000.00')`);
+    await check(`${unrestricted}.querySelector('h2').textContent==='P&L goal'&&${salary}.querySelector('h2').textContent==='Campaign goal'`,'Goal headings do not match');
     await check(`${unrestricted}.innerText.includes('$810,000.00')&&${salary}.innerText.includes('$500,000.00')&&${salary}.innerText.includes('$720,000.00')`,'Revenue headline/projection allocations changed');
     await check(`${unrestricted}.querySelector('dl dd').textContent==='$6,500,000.00'`,'Annual goal changed unexpectedly');
     await check(`[...${unrestricted}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent==='$910,000.00'&&[...${salary}.querySelectorAll('dt')].find(el=>el.textContent==='Counted + pledged').nextElementSibling.textContent==='$700,000.00'`,'Headline does not include allocated pledges');
@@ -738,6 +739,8 @@ try{
     await waitFor(`${revenueNav('funding')}.getAttribute('aria-current')==='page'`);
     await waitFor(`document.activeElement.id==='manual-savings'`);
     await check(`!${overview}.checkVisibility()`,'Overview was not hidden');
+    const fundTable = `document.querySelector('[aria-labelledby="budget-cash-heading"] table')`;
+    await check(`${fundTable}.querySelectorAll('tbody tr').length===2 && !${fundTable}.textContent.includes('JU Parents Fund') && ${fundTable}.querySelector('tfoot td').textContent==='$900,000.00'`,'Cash breakdown must hide zero funds and preserve total');
     await check(`![...document.querySelectorAll('button')].some(b=>b.textContent==='Add contribution'&&b.checkVisibility())`,'Funding Details exposes entry edits');
     await shot('revenue-funding-'+width);
     await evaluate(`${revenueNav('manage')}.focus()`);

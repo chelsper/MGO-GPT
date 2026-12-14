@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EXISTING_CASH_LABEL, revenueMoney } from "@/utils/fyRevenueGoals";
+import { EXISTING_CASH_LABEL, REVENUE_GOAL_LABELS, revenueMoney } from "@/utils/fyRevenueGoals";
 import { unrestrictedRevenueGoal } from "@/utils/unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "@/utils/fySamePeriodGoal";
 import { contributionReceiptStatus, RECEIPT_STATUS_LABELS } from "@/utils/manualRevenueContributions";
@@ -37,7 +37,7 @@ export default function UnrestrictedGoalSummary({ config, savings, contingency, 
     <p className={styles.help}>This view does not save changes, approve funds, or change NXT. PDF and Excel include separate comparisons with and without contingency.</p>
   </section><div className={styles.goalOverview} aria-label="Fiscal year goals"><section className={styles.goalSummary} aria-labelledby="unrestricted-goal-heading">
     <header className={styles.goalHeader}><div><p className={styles.eyebrow}>{config.label} · {dateLabel(config.startsOn)} - {dateLabel(config.endsOn)}</p>
-      <h2 id="unrestricted-goal-heading">Unrestricted revenue goal</h2><p>Budget-relieving cash and {EXISTING_CASH_LABEL}{hasSavings && ", plus realized operating savings"}{goal.salary && ", after the campaign funding allocation"}.</p></div></header>
+      <h2 id="unrestricted-goal-heading">{REVENUE_GOAL_LABELS.unrestricted}</h2><p>Budget-relieving cash and {EXISTING_CASH_LABEL}{hasSavings && ", plus realized operating savings"}{goal.salary && ", after the campaign funding allocation"}.</p></div></header>
     <dl className={styles.goalTarget}><div><dt>Annual goal</dt><dd>{revenueMoney(config.cents)}</dd></div></dl>
     <dl className={styles.goalMetrics}>
       <div><dt>Counted + pledged</dt><dd className={styles.goalTotal}>{coverage ? revenueMoney(coverage.totalCents) : <span className={styles.goalPending}>{complete ? "Awaiting pledge allocation" : pending}</span>}</dd></div>
@@ -53,7 +53,7 @@ export default function UnrestrictedGoalSummary({ config, savings, contingency, 
       : goal.overflow ? "A source amount exceeds the supported reporting range. The combined total has not been calculated."
       : `Waiting for saved ${goal.missing.join(" and ")} totals. The full goal total and remaining amount will appear once all required sources are available.`}</p>}
     <p className={styles.help}>The year-end projection includes the counted and pledged amounts above, then adds opportunity forecasts, expected operating savings, and FY26-based estimates. Pledges are included once, not added again.</p>
-    <details className={styles.goalDetails}><summary>View unrestricted breakdown</summary>
+    <details className={styles.goalDetails}><summary>View P&L breakdown</summary>
     {withContingency && <p className={styles.help}>The breakdown below shows the main plan without contingency. Optional contingency is added in the source table above.</p>}
     <UnrestrictedProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} />
     <div className={styles.projectionNotes}>
@@ -68,10 +68,10 @@ export default function UnrestrictedGoalSummary({ config, savings, contingency, 
       <h3>What counts toward the goal</h3>
       <dl>
         <div><dt><a href="#budget-cash-heading">Budget-relieving cash received</a><small>Query 31075 · {refreshed(cashSnapshot)}</small>
-          {goal.salary && <small>After {revenueMoney(goal.salary.impactAllocatedCents)} of Impact Fund cash allocated to the separate campaign funding goal.</small>}</dt><dd>{revenueMoney(goal.budgetCashCents)}</dd></div>
+          {goal.salary && goal.salary.impactAllocatedCents !== 0 && <small>After {revenueMoney(goal.salary.impactAllocatedCents)} of Impact Fund cash allocated to the separate campaign goal.</small>}</dt><dd>{revenueMoney(goal.budgetCashCents)}</dd></div>
         <div><dt><a href="#reinvestment-totals">Gift re-investment (10%)</a><small>10% of query 31074's received total · {refreshed(reinvestmentSnapshot)}</small>
           {config.salaryGoal?.includeReinvestment && <small>{revenueMoney(goal.reinvestmentCents)} allocated to campaign funding instead.</small>}</dt><dd>{revenueMoney(goal.unrestrictedReinvestmentCents)}</dd></div>
-        {config.fixedContributions.map(item => <div key={item.key}><dt>{item.label}<small><a href="#manual-cash-heading">{EXISTING_CASH_LABEL} · {RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)]}</a></small></dt><dd>{revenueMoney(item.cents)}</dd></div>)}
+        {config.fixedContributions.filter(item => item.cents !== 0).map(item => <div key={item.key}><dt>{item.label}<small><a href="#manual-cash-heading">{EXISTING_CASH_LABEL} · {RECEIPT_STATUS_LABELS[contributionReceiptStatus(item)]}</a></small></dt><dd>{revenueMoney(item.cents)}</dd></div>)}
         {goal.operatingSavingsCents > 0 && <div><dt><a href="#manual-savings">Realized operating savings</a><small>Costs avoided, not cash received</small></dt><dd>{revenueMoney(goal.operatingSavingsCents)}</dd></div>}
       </dl>
       <p className={styles.help}>{EXISTING_CASH_LABEL} totals {revenueMoney(goal.fixedTotalCents)}. These are manual entries; Expected status does not mean cash received. The roll-up adds these to budget-relieving cash{goal.salary ? " after the campaign funding allocation" : ""}{config.salaryGoal?.includeReinvestment ? ". The 10% re-investment is allocated separately to campaign funding" : " plus the 10% re-investment amount, not the full eligible-gifts total"}. Manual entries must be separate from these sources. No NXT records are changed.</p>

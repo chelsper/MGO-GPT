@@ -64,13 +64,13 @@ export function revenueFundingStatement(config, goal, expected) {
       const total = verified(Object.values(totals), group.scenarios[scenario].total);
       put("total", "Projected year-end total", "total", "outlook", scenario, total,
         { components: ["counted-subtotal", "pledged-subtotal", "projected-subtotal"], note: "Counted + pledged + projected. Subtotals are not extra funding." });
-      put("target", salary ? "Annual campaign funding obligation" : "Annual revenue goal", "reference", "outlook", scenario, group.targetCents);
+      put("target", "Annual goal", "reference", "outlook", scenario, group.targetCents);
       const gap = total === null ? null : safe(Number(BigInt(group.targetCents) - BigInt(total)));
       put("remaining", "Remaining after projection", "reference", "outlook", scenario, gap === null ? null : Math.max(0, gap),
         { note: salary ? "Any uncovered amount needs operating-budget support outside this report; it is not subtracted from the revenue goal." : "Goal less year-end total, with a minimum of zero." });
       put("above", "Projected above goal", "reference", "outlook", scenario, gap === null ? null : Math.max(0, -gap));
     }
-    return { key: group.key, label: group.key === "salary" ? "Campaign funding obligation" : "Unrestricted revenue goal",
+    return { key: group.key, label: group.label,
       rows: [...rows.values()], targetCents: group.targetCents };
   });
 }

@@ -12,7 +12,7 @@ export default function UnrestrictedGoalProgress({ config, goal, coverage, expec
   const basis = expectedSavingsCents > 0 ? "including pledged funding and expected savings" : coverage ? "counted + pledged" : "counted toward goal";
   const total = (coverage?.totalCents ?? goal.totalCents) + expectedSavingsCents;
   return <div className={styles.segmentedProgress}>
-    <div className={styles.segmentedTrack} role="progressbar" aria-label="Unrestricted revenue goal progress"
+    <div className={styles.segmentedTrack} role="progressbar" aria-label="P&L goal progress"
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={breakdown.progress}
       aria-valuetext={`${percent(breakdown.percent)} of goal; ${revenueMoney(total)} ${!coverage && expectedSavingsCents === 0 ? "counted" : basis} toward ${revenueMoney(config.cents)}. ${description}. Prior-year funds are not new gifts received this year. Operating savings are costs avoided, not cash.${coverage ? " Pledged amounts are unpaid installments due this fiscal year." : ""}`}>
       {breakdown.segments.filter(item => item.width > 0).map(item => <span key={item.key} data-status={item.key} aria-hidden="true" style={{ width: `${item.width}%` }} />)}

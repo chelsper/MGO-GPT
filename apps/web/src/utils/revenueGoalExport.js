@@ -1,10 +1,10 @@
-import { EXISTING_CASH_LABEL, FY_REVENUE_TITLE } from "./fyRevenueGoals";
+import { EXISTING_CASH_LABEL, FY_REVENUE_TITLE, REVENUE_GOAL_LABELS } from "./fyRevenueGoals";
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
 import { projectedRevenueGoal } from "./fySamePeriodGoal";
 import { samePeriodEstimates } from "./fySamePeriod";
 import { contributionReceiptStatus, contributionFundingSource, MANUAL_FUNDING_SOURCES, RECEIPT_STATUS_LABELS } from "./manualRevenueContributions";
 import { SAVINGS_CATEGORIES, SAVINGS_STATUSES } from "./manualRevenueSavings";
-import { BUDGET_CASH_GROUPS } from "./fyBudgetCash";
+import { BUDGET_CASH_GROUPS, visibleCashFunds } from "./fyBudgetCash";
 import { salaryGoalDisplay, salaryObligationRows, revenuePledgedCoverage, coverageWithExpectedSavings } from "./revenueGoalDisplay";
 import { revenueFundingStatement, FUNDING_SECTIONS } from "./revenueFundingStatement";
 import { revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
@@ -36,11 +36,11 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Projected year-end total", cents: projected },
     ...(covered?.aboveGoalCents > 0 ? [{ label: "Above goal including pledges", cents: covered.aboveGoalCents }] : []),
   ];
-  add("Unrestricted revenue goal", overviewRows(config.cents, goal.totalCents, coverage.unrestricted, expected.totalCents), [
+  add(REVENUE_GOAL_LABELS.unrestricted, overviewRows(config.cents, goal.totalCents, coverage.unrestricted, expected.totalCents), [
     "Counted includes current funding, Finance-approved manual funding, and realized operating savings. It is not all cash received this year.",
     "Pledged means adjusted unpaid installments due this fiscal year, after campaign funding allocation. Pledges are included once in the headline and once in the year-end projection; they are not received cash.",
   ]);
-  if (goal.salary) add("Campaign funding goal", overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
+  if (goal.salary) add(REVENUE_GOAL_LABELS.salary, overviewRows(goal.salary.targetCents, salary.ready ? salary.counted : null,
     coverage.salary, salary.projected), [
     "Impact Fund cash and the configured re-investment allocation support campaign funding first. Savings are costs avoided, not gifts or payroll payments.",
   ]);
@@ -49,7 +49,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     "Any uncovered obligation must come from the operating budget, outside this report. Future pledges and estimates are not available cash; this report does not track transfers to Finance.",
   ]);
   const addProgressBreakdown = () => add("Progress bars including expected savings", [
-    ["Unrestricted", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
+    ["P&L", config.cents, coverage.unrestricted, expected.operatingSavingsExpectedCents],
     ...(goal.salary ? [["Campaign funding", goal.salary.targetCents, coverage.salary, expected.salarySavingsExpectedCents]] : []),
   ].flatMap(([label, target, covered, savings]) => {
     const bar = coverageWithExpectedSavings(target, covered, savings);
@@ -57,7 +57,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
       { label: `${label}: counted + pledged + expected savings`, cents: bar?.totalCents ?? null },
       { label: `${label}: remaining after expected savings`, cents: bar?.remainingCents ?? null }];
   }), ["Expected savings are not yet realized or cash received. This bar view is a subtotal of the year-end projection, not additional funding or a change to the Counted + pledged headline."]);
-  add("Unrestricted year-end scenarios", [
+  add("P&L year-end scenarios", [
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
@@ -115,10 +115,12 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   add("Operating and salary savings", savings.map(item => ({ label: item.label, cents: item.cents,
     note: `${SAVINGS_CATEGORIES[item.category]} / ${SAVINGS_STATUSES[item.status]}` })),
   [!goal.savings.available ? "Savings are unavailable; combined totals are held." : !savings.length ? "No active savings entries." : "Realized savings count toward their corresponding goals. Expected savings appear in the bars and projections, not the Counted + pledged headline."]);
-  add("Budget-relieving cash by fund", (cashData?.snapshot?.groups || []).map(group => ({
+  const cashGroups = visibleCashFunds(cashData?.snapshot?.groups);
+  add("Budget-relieving cash by fund", cashGroups.map(group => ({
     label: cashData.source?.fundNames?.[group.key] || BUDGET_CASH_GROUPS.find(item => item.key === group.key)?.label || group.label || "Other scholarships",
     cents: group.receivedCents,
-  })), [cashData?.snapshot ? "Gross source cash, before the Impact Fund campaign funding allocation shown above." : "No saved cash breakdown is available."]);
+  })), [cashGroups.length ? "Gross source cash, before the campaign funding allocation shown above."
+    : cashData?.snapshot?.receivedCents === 0 ? "No net cash received to date." : "No saved cash breakdown is available."]);
 
   const sourceRows = [
     ["Gift re-investment / query 31074", data.snapshot?.refreshedAt],

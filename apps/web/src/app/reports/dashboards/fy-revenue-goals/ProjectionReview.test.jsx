@@ -28,11 +28,11 @@ const props = {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function reviews(overrides = {}) {
   const result = render(<UnrestrictedGoalSummary {...props} {...overrides} />);
-  fireEvent.click(screen.getByText("View unrestricted breakdown"));
-  const salaryToggle = screen.queryByText("View campaign funding breakdown");
+  fireEvent.click(screen.getByText("View P&L breakdown"));
+  const salaryToggle = screen.queryByText("View campaign breakdown");
   if (salaryToggle) fireEvent.click(salaryToggle);
-  return { ...result, unrestricted: within(screen.getByRole("region", { name: "Unrestricted projection review" })),
-    salary: salaryToggle ? within(screen.getByRole("region", { name: "Campaign funding projection review" })) : null };
+  return { ...result, unrestricted: within(screen.getByRole("region", { name: "P&L projection review" })),
+    salary: salaryToggle ? within(screen.getByRole("region", { name: "Campaign projection review" })) : null };
 }
 const value = (scope, label) => scope.getByText(label).closest("dt").nextElementSibling.textContent;
 const numeric = text => Math.round(Number(text.replace(/[^\d.-]/g, "")) * 100);
@@ -51,7 +51,7 @@ it("reconciles every displayed component to the existing headline and projection
   expect(value(salary, "Pledge installments allocated to campaign funding")).toBe("$200,000.00");
   expect(value(salary, "Expected salary savings")).toBe("$20,000.00");
   expect(value(salary, "Estimates allocated to campaign funding")).toBe("$130,000.00");
-  for (const name of ["Unrestricted", "Campaign funding"]) {
+  for (const name of ["P&L", "Campaign"]) {
     const region = screen.getByRole("region", { name: `${name} projection review` });
     const card = within(region.closest("details").parentElement);
     const groups = region.querySelectorAll("dl");
@@ -119,7 +119,7 @@ it("keeps gift tax in unrestricted only when the existing salary configuration d
   const { unrestricted } = reviews({ config: { ...props.config, salaryGoal: undefined } });
   expect(value(unrestricted, "Gift tax estimate (10%)")).toBe("$100,000.00");
   expect(value(unrestricted, "Budget-relieving cash estimate")).toBe("$300,000.00");
-  expect(unrestricted.queryByText(/gift tax estimate supports the campaign funding goal/)).not.toBeInTheDocument();
+  expect(unrestricted.queryByText(/gift tax estimate supports the campaign goal/)).not.toBeInTheDocument();
 });
 
 it("omits comparison claims for legacy inputs and preserves the existing projection", () => {

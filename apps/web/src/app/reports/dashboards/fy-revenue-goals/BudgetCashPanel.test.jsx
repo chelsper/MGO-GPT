@@ -10,19 +10,51 @@ const saved = { revision: "one", canManage: true, source, snapshot: { receivedCe
 const json = (data, ok = true, status = 200) => ({ ok, status, json: async () => data });
 beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(saved))));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-it("reads only saved cash data and displays all six fund rows and the reconciled total", async () => {
+it("shows only nonzero fund rows and the reconciled total without refreshing the source", async () => {
   render(<BudgetCashPanel />);
   await screen.findAllByText("$1,000.00");
   const table = screen.getByRole("table", { name: "Budget-relieving cash received by fund" });
-  expect(within(table).getAllByRole("row")).toHaveLength(8);
-  for (const group of BUDGET_CASH_GROUPS) expect(within(table).getByRole("rowheader", { name: new RegExp(group.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })).toBeInTheDocument();
+  expect(within(table).getAllByRole("row")).toHaveLength(4);
+  expect(within(table).getByRole("row", { name: "JU's Greatest Needs $750.00" })).toBeVisible();
+  expect(within(table).getByRole("row", { name: "Other Scholarships $250.00" })).toBeVisible();
+  expect(within(table).getByRole("row", { name: "Total budget-relieving cash received $1,000.00" })).toBeVisible();
   expect(screen.getByText(/only the 10% re-investment amount/)).toBeVisible();
-  expect(screen.getByText(/Changing a name cannot add gifts/)).toHaveTextContent("query 31075's criteria");
+  expect(screen.queryByText(/JU Parents Fund|matching fund returned|six amounts/i)).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(1); expect(fetch.mock.calls[0][0]).toBe("/api/reports/fy-revenue-goals/budget-cash");
   expect(fetch.mock.calls[0][1].method).toBeUndefined();
   fireEvent.click(screen.getByText("View included funds and calculation details"));
   expect(screen.getByText("Named Scholarship")).toBeVisible();
   expect(screen.getByText("System ID 102")).toBeVisible();
+});
+it("restores a funded row on refresh, hides it again at zero and keeps credits visible", async () => {
+  const refreshed = receivedCents => ({
+    ...saved, canManage: false,
+    snapshot: { ...saved.snapshot, receivedCents: saved.snapshot.receivedCents + receivedCents,
+      groups: saved.snapshot.groups.map(group => group.key === "parent" ? { ...group, fundCount: 1, receivedCents } : group),
+      funds: [...saved.snapshot.funds, { id: "103", name: "JU Parents Fund", groupKey: "parent", receivedCents }] },
+  });
+  fetch.mockResolvedValueOnce(json(refreshed(0)));
+  const { rerender } = render(<BudgetCashPanel />);
+  fireEvent.click(await screen.findByText("View included funds and calculation details"));
+  expect(screen.queryByText(/JU Parents Fund/)).not.toBeInTheDocument();
+  rerender(<BudgetCashPanel refreshResult={refreshed(1)} />);
+  expect(screen.getByRole("row", { name: "JU Parents Fund $0.01" })).toBeVisible();
+  expect(screen.getByRole("row", { name: "Total budget-relieving cash received $1,000.01" })).toBeVisible();
+  expect(screen.getByText("System ID 103")).toBeVisible();
+  rerender(<BudgetCashPanel refreshResult={refreshed(0)} />);
+  expect(screen.queryByText(/JU Parents Fund/)).not.toBeInTheDocument();
+  rerender(<BudgetCashPanel refreshResult={refreshed(-500)} />);
+  expect(screen.getByRole("row", { name: "JU Parents Fund -$5.00" })).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it("shows a neutral message rather than an empty table or missing-fund warning when all rows net to zero", async () => {
+  fetch.mockResolvedValueOnce(json({ ...saved, snapshot: { ...saved.snapshot, receivedCents: 0, funds: [],
+    groups: saved.snapshot.groups.map(group => ({ ...group, receivedCents: 0, fundCount: 0 })) } }));
+  render(<BudgetCashPanel />);
+  expect(await screen.findByText(/No net cash received to date/)).toBeVisible();
+  expect(screen.getByText("$0.00")).toBeVisible();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 it("keeps the last successful total when refreshing fails and uses saved cash settings", async () => {
   render(<BudgetCashPanel />); await screen.findAllByText("$1,000.00");
@@ -36,7 +68,8 @@ it("connects the cash query with suggested fields and one explicit confirmation"
   fetch.mockResolvedValueOnce(json({ revision: null, source: null, snapshot: null, canManage: true }));
   render(<BudgetCashPanel />);
   fireEvent.click(await screen.findByRole("button", { name: "Connect cash query" }));
-  expect(screen.getAllByText("Not refreshed")).toHaveLength(8);
+  expect(screen.getByText("Not refreshed")).toBeVisible();
+  expect(screen.queryByText(/No net cash/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save cash source and refresh" })).toBeDisabled();
   fetch.mockResolvedValueOnce(json({ fields: Object.values(source.columns), queryName: source.queryName }));
   fireEvent.click(screen.getByRole("button", { name: "Load cash query fields" }));
@@ -120,7 +153,7 @@ it("saves corrected fund names without loading metadata and shows persisted labe
   const table = screen.getByRole("table", { name: "Budget-relieving cash received by fund" });
   expect(within(table).getByRole("row", { name: "JU Parents Fund $750.00" })).toBeVisible();
   expect(within(table).getByRole("row", { name: "Future. Rising. Scholarship Fund $250.00" })).toBeVisible();
-  expect(within(table).getByRole("row", { name: "Other Scholarships $0.00" })).toBeVisible();
+  expect(within(table).queryByRole("row", { name: /Other Scholarships/ })).not.toBeInTheDocument();
   expect(within(table).getByRole("row", { name: "Total budget-relieving cash received $1,000.00" })).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(2);
   view.unmount(); render(<BudgetCashPanel />);
@@ -146,14 +179,12 @@ it("offers the exact legacy-name correction without silently changing saved data
   expect(screen.getByLabelText("NXT fund name for JU Parents Fund")).toHaveValue("JU Parents Fund");
 });
 
-it("displays already-saved corrected names but explains when neither fund was returned", async () => {
+it("keeps all named funds available for setup even when their balances are zero", async () => {
   render(<BudgetCashPanel />); await screen.findAllByText("$1,000.00");
-  expect(screen.getByRole("row", { name: "JU Parents Fund No matching fund returned in the last refresh $0.00" })).toBeVisible();
-  expect(screen.getByRole("row", { name: "Future. Rising. Scholarship Fund No matching fund returned in the last refresh $0.00" })).toBeVisible();
-  expect(screen.queryByText("JU Parent Fund", { exact: true })).not.toBeInTheDocument();
-  expect(screen.queryByText("Future Rising Scholarship Fund", { exact: true })).not.toBeInTheDocument();
-  expect(screen.getByText(/Changing a name cannot add gifts/)).toHaveTextContent("JU Parents Fund");
+  expect(screen.queryByText(/JU Parents Fund|Future. Rising. Scholarship Fund/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Manage cash source" }));
+  for (const name of Object.values(source.fundNames))
+    expect(screen.getByLabelText("NXT fund name for " + name)).toHaveValue(name);
   expect(screen.queryByRole("button", { name: "Use corrected standard names" })).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -168,7 +199,8 @@ it("keeps draft name corrections after a refresh failure and never relabels old 
   fireEvent.click(screen.getByRole("button", { name: "Save cash source and refresh" }));
   await screen.findByRole("alert");
   expect(screen.getByLabelText("NXT fund name for JU Parents Fund")).toHaveValue("Named Scholarship");
-  expect(screen.getByRole("row", { name: /JU Parents Fund No matching fund/ })).toBeVisible();
+  expect(screen.queryByRole("row", { name: /JU Parents Fund/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("row", { name: "Other Scholarships $250.00" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Save cash source and refresh" })).toBeEnabled();
   expect(fetch).toHaveBeenCalledTimes(2);
 });
