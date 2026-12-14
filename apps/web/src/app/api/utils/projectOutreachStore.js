@@ -472,7 +472,7 @@ export function createProjectOutreachStore(db = sql) {
       const result = {
         ...r,
         notes: r.notes.trim(),
-        interactionType: project.settings.interactionType,
+        interactionType: r.interactionType ?? project.settings.interactionType,
         projectTitle: c.report.title,
       };
       return mutate(

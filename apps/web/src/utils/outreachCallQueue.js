@@ -50,6 +50,7 @@ export function recordedCallOutcome(saved, attempt) {
     "taskId",
     "version",
     "outcome",
+    "interactionType",
     "actionDate",
     "stage",
     "nextDate",

@@ -42,6 +42,7 @@ it.each(["Reached", "Left voicemail", "No answer", "Follow-up needed", "Declined
 it("preserves edited notes and the retry date, but requires confirmation again and keeps a new unsuccessful attempt open", async () => {
   await open();
   select("Reached");
+  fireEvent.change(screen.getByLabelText("NXT action type for this call"), {target:{value:"Cultivation"}});
   fireEvent.change(screen.getByLabelText("Notes"), {target:{value:"Actual fictional notes"}});
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
   fireEvent.click(screen.getByRole("button", {name:"Tomorrow",exact:true}));
@@ -54,6 +55,7 @@ it("preserves edited notes and the retry date, but requires confirmation again a
   expect(screen.getByText(/You chose to finish outreach/)).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText(/I confirm this records/));
   select("No answer");
+  expect(screen.getByLabelText("NXT action type for this call")).toHaveValue("Cultivation");
   expect(screen.getByLabelText("Next step")).toHaveValue("follow_up");
   expect(screen.getByLabelText("Follow-up date")).toHaveValue("");
   expect(screen.getByLabelText("Notes")).toHaveValue("Actual fictional notes");
@@ -93,6 +95,7 @@ it.each([["No answer","no_answer","Called; no answer."],["Left voicemail","voice
   "saves %s only after a valid retry date and explicit confirmation, retaining the draft on failure", async (name, outcome, notes) => {
     await open();
     select(name);
+    fireEvent.change(screen.getByLabelText("NXT action type for this call"), {target:{value:"Stewardship"}});
     fireEvent.click(screen.getByLabelText(/I confirm this records/));
     expect(save()).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Follow-up date"), {target:{value:"2026-11-19"}});
@@ -103,7 +106,8 @@ it.each([["No answer","no_answer","Called; no answer."],["Left voicemail","voice
     fireEvent.click(save());
     await screen.findByRole("alert");
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({operation:"record",result:{outcome,notes,stage:"follow_up",nextDate:"2026-11-21",outcomeConfirmed:true}});
+    expect(requests[0]).toMatchObject({operation:"record",result:{outcome,notes,stage:"follow_up",nextDate:"2026-11-21",outcomeConfirmed:true,interactionType:"Stewardship"}});
+    expect(screen.getByLabelText("NXT action type for this call")).toHaveValue("Stewardship");
     expect(screen.getByLabelText("Notes")).toHaveValue(notes);
     expect(screen.getByLabelText("Follow-up date")).toHaveValue("2026-11-21");
   });
@@ -191,6 +195,7 @@ it("records the unchanged outcome code only after an explicit save and disables 
   fireEvent.click(save());
   await waitFor(() => expect(requests).toHaveLength(1));
   for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+  expect(screen.getByLabelText("NXT action type for this call")).toBeDisabled();
   for (const name of ["Tomorrow","Next week","Choose date"]) {
     expect(screen.getByRole("button", {name,exact:true})).toBeDisabled();
   }

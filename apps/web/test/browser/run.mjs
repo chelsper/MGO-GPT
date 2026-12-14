@@ -804,6 +804,28 @@ try{
   await finish('revenue-shared-viewer-navigation',390);
   for(const width of [1280,390,320]){
     await load(width);
+    await prepare();
+    const typeSelector='form select[name="interactionType"]';
+    const type=`${first}.querySelector('${typeSelector}')`;
+    await check(`${type}.value==='Solicitation' && ${type}.options.length===6 && ${type}.getBoundingClientRect().height>=44`,'Action type default or tap target missing');
+    await field(typeSelector,'Cultivation');
+    await check(`${button('Save to NXT')}.disabled && !${first}.querySelector('form input[type="checkbox"]').checked`,'Type change must require confirmation again');
+    await evaluate(`${type}.scrollIntoView({block:'center'})`);
+    await pause(200);
+    await check(`(()=>{const el=${type},r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el;})()`,'Action type is clipped or covered');
+    await shot('outreach-action-type-'+width);
+    assert.deepEqual(await ops(),[]);
+    await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
+    await click('Save to NXT');await confirmation();
+    await check(`window.fixture.state.tasks[0].events[0].result.interactionType==='Cultivation'&&${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes('Action type: Cultivation')`,'Selected type lost on save');
+    await click('Go to next person');
+    const next=`document.querySelector('article[aria-label="Fictional Blake"]')`;
+    await click('No answer',next);
+    await check(`${next}.querySelector('${typeSelector}').value==='Solicitation'`,'Previous action type leaked into next call');
+    assert.deepEqual(await ops(),['record','submit']);
+    await finish('per-call-action-type-and-next-person-default',width);
+
+    await load(width);
     await call('Page.bringToFront');
     await pause(200);
     await evaluate(`${button('Spoke with them')}.focus()`);
@@ -943,6 +965,7 @@ try{
     await finish('confirmed-submit-double-click',width);
 
     await load(width);await click('No action needed');await waitFor(`!!${first}.querySelector('form')`);
+    await check(`!${first}.querySelector('select[name="interactionType"]')`,'App-only decision offered an action type');
     await check(`${button('Save no action needed (app only)')}.disabled`,'Reason must be required');
     await clickNode(`[...${first}.querySelectorAll('label')].find(l=>l.textContent.trim()==='Other').querySelector('input')`);
     await check(`${button('Save no action needed (app only)')}.disabled`,'Other must require explanation');
@@ -957,6 +980,7 @@ try{
     await waitFor(`${first}.querySelectorAll('[aria-label="Recent completed actions"] li').length===3`);
     await check(`!${first}.innerText.includes('system record ID')`,'Manual ID option');
     await click('Review action: Fictional recorded call 1');await waitFor(`!!${first}.querySelector('[aria-label="Verified action details"]')`);
+    await check(`!${first}.querySelector('select[name="interactionType"]')`,'Linking an existing action offered to change its type');
     await check(`${button('Link existing action')}.disabled`,'Link requires explicit confirmation');
     await field('form select','reached');await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
     await click('Link existing action');await confirmation();
@@ -1033,8 +1057,10 @@ try{
     await click('Other outcome');
     await clickNode(`${first}.querySelector('input[value="reached"]')`);
     await field('form select','complete');await field('form textarea','Fictional practice call');
+    await field('form select[name="interactionType"]','Stewardship');
     await clickNode(`${first}.querySelector('form input[type="checkbox"]')`);
     await click('Save practice action');await confirmation();
+    await check(`${first}.querySelector('[aria-label="Saved assignment confirmation"]').innerText.includes('Action type: Stewardship')`,'Practice action type did not persist');
     await check(`${first}.innerText.includes('No real NXT action is created in practice.')`,'Practice save misleading');
     assert.deepEqual(await evaluate('window.fixture.requests'),[],'Practice used live client transport');
     await click('Restart practice','document');
@@ -1145,7 +1171,7 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,154,'Incomplete browser scenario suite');
+  assert.equal(results.length,157,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
