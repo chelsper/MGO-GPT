@@ -21,6 +21,7 @@ export default function ImpactGiftList({ snapshot, salary, config, revision, bus
     <h3>Impact Fund gifts &amp; payments</h3>
     <p className={styles.help}>Use <strong>Refresh all dashboard sources</strong> to update payments and unpaid balances together. New payments that match a planned installment use its Expected split.</p>
     <p className={styles.help}>Adjusting a payment changes only this report, not NXT or the unpaid pledge. Payments without a split fill the campaign goal first, then go to P&amp;L.</p>
+    {salary?.manualImpactToRevenueCents > 0 && <p>The saved splits below are unchanged. The report applies {revenueMoney(salary.manualImpactToRevenueCents)} above the Campaign goal to P&amp;L.</p>}
     {rows.some(row => !row.donor || !row.date || !row.type) && <p className={styles.help}>To show missing details, include Constituent Name, Gift Date and Gift Type in query 31075 and refresh cash totals.</p>}
     <label>Find a gift or payment<input type="search" value={search} disabled={disabled} placeholder="Donor, date, type or amount"
       onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>

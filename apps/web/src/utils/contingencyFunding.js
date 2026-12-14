@@ -49,12 +49,18 @@ export function contingencyFundingTotals(entries) {
 export function contingencyFundingComparison(groups, ledger, startsOn) {
   let totals = null;
   try { if (ledger?.period?.startsOn === startsOn && ledger.activeFiscalYear === true) totals = contingencyFundingTotals(ledger.entries); } catch { /* Keep unavailable amounts unknown, not zero. */ }
+  const campaign = groups.find(group => group.key === "salary");
   return groups.map(group => ({ key: group.key, label: CONTINGENCY_GOALS[group.key], targetCents: group.targetCents,
     scenarios: Object.fromEntries(REVENUE_SCENARIOS.map(scenario => {
       const mainCents = group.scenarios[scenario].total;
-      const contingencyCents = totals?.[group.key]?.[scenario] ?? null;
+      const assignedCents = totals?.[group.key]?.[scenario] ?? null;
+      const campaignTotal = campaign?.scenarios[scenario].total;
+      const transferCents = !campaign || !totals?.salary[scenario] ? 0 :
+        Number.isSafeInteger(campaignTotal) && Number.isSafeInteger(campaign.targetCents)
+          ? Math.max(0, totals.salary[scenario] - Math.max(0, campaign.targetCents - campaignTotal)) : null;
+      const contingencyCents = transferCents === null ? null : sum(assignedCents, group.key === "salary" ? -transferCents : transferCents);
       const combinedCents = sum(mainCents, contingencyCents);
-      return [scenario, { mainCents, contingencyCents, combinedCents,
+      return [scenario, { mainCents, assignedCents, transferCents, contingencyCents, combinedCents,
         remainingCents: combinedCents === null || !Number.isSafeInteger(group.targetCents) ? null : Math.max(0, group.targetCents - combinedCents),
         aboveCents: combinedCents === null || !Number.isSafeInteger(group.targetCents) ? null : Math.max(0, combinedCents - group.targetCents) }];
     })) }));

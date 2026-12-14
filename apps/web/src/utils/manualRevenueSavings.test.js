@@ -63,17 +63,19 @@ it("releases existing Impact cash only after expected salary savings become real
   expect(unrestrictedExpectedGoal(config, before, pledges()).salarySavingsExpectedCents).toBe(15000000);
   expect(after.salary.impactAllocatedCents).toBe(55000000);
   expect(after.totalCents).toBe(before.totalCents + 5000000);
-  expect(unrestrictedExpectedGoal(config, after, pledges()).totalCents).toBe(unrestrictedExpectedGoal(config, before, pledges()).totalCents + 5000000);
+  expect(unrestrictedExpectedGoal(config, after, pledges()).totalCents).toBe(unrestrictedExpectedGoal(config, before, pledges()).totalCents);
 });
-it("does not transfer excess salary savings to unrestricted savings or negative cash", () => {
+it("moves excess realized savings to P&L without reporting them as cash", () => {
   const result = goal([entry("salary", "realized", 90000000), entry("salary", "expected", 1000000)]);
-  expect(result.salary).toMatchObject({ impactAllocatedCents: 0, countedCents: 100000000, aboveGoalCents: 15000000, remainingCents: 0 });
-  expect(result.totalCents).toBe(100000000);
+  expect(result.salary).toMatchObject({ impactAllocatedCents: 0, countedCents: 85000000, savingsToRevenueCents: 5000000, aboveGoalCents: 0, remainingCents: 0 });
+  expect(result.totalCents).toBe(115000000);
+  expect(result.receivedCents).toBe(110000000);
+  expect(unrestrictedGoalProgress(config.cents, result).amounts).toContainEqual({ key: "campaignSavings", cents: 5000000 });
   expect(unrestrictedExpectedGoal(config, result, pledges()).salarySavingsExpectedCents).toBe(0);
 });
-it("caps expected salary savings at remaining need without crediting the excess to operations", () => {
+it("moves unused forecast savings to P&L projections only", () => {
   const result = goal([entry("salary", "expected", 100000000)], 30000000);
-  expect(unrestrictedExpectedGoal(config, result, pledges())).toMatchObject({ salarySavingsExpectedCents: 45000000, salaryExpectedCents: 0, expectedCents: 60000000 });
+  expect(unrestrictedExpectedGoal(config, result, pledges())).toMatchObject({ salarySavingsExpectedCents: 45000000, campaignTransferCents: 55000000, salaryExpectedCents: 0, expectedCents: 60000000 });
   expect(result.totalCents).toBe(20000000);
 });
 it.each([null, { period: { startsOn: "2025-07-01" }, entries: [] }, savings([entry("salary", "received", 100)])])("does not silently treat unavailable or wrong-period savings as zero: %j", value => {

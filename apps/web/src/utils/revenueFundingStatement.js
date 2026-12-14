@@ -1,5 +1,5 @@
 import { REVENUE_SCENARIOS, revenueScenarioBreakdown } from "./revenueScenarioBreakdown";
-import { goalPledgedCoverage, salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
+import { campaignTransferRow, goalPledgedCoverage, salaryGoalDisplay, salaryProjectionRows, unrestrictedProjectionRows } from "./revenueGoalDisplay";
 import { manualFundingSourceTotals } from "./manualRevenueContributions";
 import { contingencyFundingComparison } from "./contingencyFunding";
 
@@ -25,6 +25,7 @@ const labels = {
 // Presentation only: use the existing allocations and verify each subtotal.
 // Never sum displayed subtotals back into the underlying funding a second time.
 export function revenueFundingStatement(config, goal, expected) {
+  const hasTransfer = REVENUE_SCENARIOS.some(key => (expected.scenarios?.[key] || expected).campaignTransferCents > 0);
   return revenueScenarioBreakdown(config, goal, expected).map(group => {
     const rows = new Map();
     function put(key, label, kind, section, scenario, cents, extra = {}) {
@@ -49,6 +50,7 @@ export function revenueFundingStatement(config, goal, expected) {
       const projected = [...source.expectedRows.slice(1), ...(historical ? source.estimateRows.map(row => ({ ...row,
         note: `Based on last fiscal year's remaining-period gifts, after reviewed overlaps and allocation to each goal.${row.note ? ` ${row.note}` : ""}`,
       })) : [])];
+      if (hasTransfer) projected.push(campaignTransferRow(forecast, salary));
       const sections = { counted, pledged, projected }, totals = {};
       for (const { key } of FUNDING_SECTIONS) {
         sections[key].forEach((row, index) => put(`${key}-${index}`, labels[row.label] || row.label, "line", key, scenario, row.cents,
@@ -83,7 +85,7 @@ export function contingencyFundingStatement(groups, ledger, startsOn) {
     const comparison = comparisons[index], total = group.rows.find(row => row.key === "total");
     const values = field => Object.fromEntries(REVENUE_SCENARIOS.map(key => [key, comparison.scenarios[key][field]]));
     const outlook = {
-      total: { label: "Year-end total with contingency", values: values("combinedCents"), components: ["without-contingency", "contingency"], note: "The main plan plus fallback funding for this goal only." },
+      total: { label: "Year-end total with contingency", values: values("combinedCents"), components: ["without-contingency", "contingency"], note: "The main plan plus fallback funding after applying the Campaign goal cap." },
       remaining: { label: "Remaining with contingency", values: values("remainingCents") },
       above: { label: "Above goal with contingency", values: values("aboveCents") },
     };

@@ -17,7 +17,7 @@ it("shows the full cash roll-up, remaining amount, five components and their sav
   expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Remaining after pledges").nextElementSibling).toHaveTextContent("$3,145,000.00");
   expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("$6,500,000.00")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Campaign goal" })).getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$425,000.00");
-  expect(screen.getByText("$425,000.00 allocated to campaign funding instead.")).toBeVisible();
+  expect(screen.getByText("$425,000.00 applied to Campaign. Any excess goes to P&L.")).toBeVisible();
   expect(screen.queryByText("$3,825,000.00")).not.toBeInTheDocument();
   expect(screen.getByText("$2,300,000.00")).toBeVisible();
   expect(screen.getByText("$230,000.00")).toBeVisible();
@@ -68,14 +68,14 @@ it("keeps FY27 labeled and requires a new configuration rather than carrying cas
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.queryByText("$3,355,000.00")).not.toBeInTheDocument();
 });
-it("caps salary progress visually while retaining the full set-aside above its target", () => {
+it("caps Campaign and gives the excess set-aside to P&L", () => {
   render(<UnrestrictedGoalSummary config={config} pledgeSnapshot={noPledges} reinvestmentSnapshot={{ receivedCents: 900000000 }}
     cashSnapshot={{ receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }} now={now} />);
   const salary = within(screen.getByRole("region", { name: "Campaign goal" }));
   expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
-  expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("105.9%"));
-  expect(salary.getByText(/\$50,000.00 above the campaign goal/)).toBeVisible();
-  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,130,000.00");
+  expect(salary.getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("100%"));
+  expect(salary.getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$850,000.00");
+  expect(within(screen.getByRole("region", { name: "P&L goal" })).getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$3,180,000.00");
 });
 
 it("puts unrestricted first with matching goal metrics and closed, accessible breakdowns", () => {
@@ -128,6 +128,22 @@ const contingencyProps = () => {
 };
 const goalCard = name => within(screen.getByRole("region", { name }));
 const metric = (card, label) => card.getByText(label).nextElementSibling.textContent;
+it("shows the Campaign excess and equal P&L credit and reverses them when the goal rises", () => {
+  const props = contingencyProps();
+  const original = structuredClone(props);
+  const capped = { ...props.config, salaryGoal: { ...props.config.salaryGoal, cents: 50000000 } };
+  const { rerender } = render(<UnrestrictedGoalSummary {...props} config={capped} />);
+  const revenue = goalCard("P&L goal"), campaign = goalCard("Campaign goal");
+  expect(metric(campaign, "Projected year-end total")).toBe("$500,000.00");
+  expect(metric(revenue, "Projected year-end total")).toBe("$1,580,000.00");
+  expect(campaign.getByRole("rowheader", { name: "Less: excess applied to P&L" }).nextElementSibling).toHaveTextContent("-$120,000.00");
+  expect(revenue.getByRole("rowheader", { name: "Excess above the Campaign goal" }).nextElementSibling).toHaveTextContent("$120,000.00");
+  rerender(<UnrestrictedGoalSummary {...props} />);
+  expect(metric(revenue, "Projected year-end total")).toBe("$1,230,000.00");
+  expect(metric(campaign, "Projected year-end total")).toBe("$850,000.00");
+  expect(revenue.queryByText("Excess above the Campaign goal")).not.toBeInTheDocument();
+  expect(props).toEqual(original);
+});
 it("updates both prominent year-end totals and sources from either toggle, and restores them without any writes", () => {
   vi.stubGlobal("fetch", vi.fn());
   const props = { ...contingencyProps(), contingency: contingencyFixture([contingencyEntry,
@@ -141,13 +157,13 @@ it("updates both prominent year-end totals and sources from either toggle, and r
   expect(metric(revenue, "Projected year-end total")).toBe("$1,230,000.00");
   fireEvent.click(toggles[1]);
   expect(toggles[0]).toBeChecked();
-  expect(metric(revenue, "Year-end total with contingency")).toBe("$1,231,000.00");
-  expect(metric(salary, "Year-end total with contingency")).toBe("$852,000.00");
+  expect(metric(revenue, "Year-end total with contingency")).toBe("$1,233,000.00");
+  expect(metric(salary, "Year-end total with contingency")).toBe("$850,000.00");
   expect(revenue.getByText("Without contingency: $1,230,000.00")).toBeVisible();
-  expect(salary.getByText("$2,000.00 above goal with contingency")).toBeVisible();
-  expect(revenue.getByRole("link", { name: "Additional contingency funding" }).closest("tr")).toHaveTextContent("$1,000.00");
-  expect(metric(revenue, "Total from these sources")).toBe("$1,231,000.00");
-  expect(metric(salary, "Total from these sources")).toBe("$852,000.00");
+  expect(salary.getByText("$0.00 remaining with contingency")).toBeVisible();
+  expect(revenue.getByRole("link", { name: "Additional contingency funding" }).closest("tr")).toHaveTextContent("$3,000.00");
+  expect(metric(revenue, "Total from these sources")).toBe("$1,233,000.00");
+  expect(metric(salary, "Total from these sources")).toBe("$850,000.00");
   expect(metric(revenue, "Counted + pledged")).toBe(counted); expect(metric(salary, "Counted + pledged")).toBe(salaryCounted);
   expect(screen.getAllByRole("progressbar").map(bar => bar.outerHTML)).toEqual(bars);
   fireEvent.click(toggles[0]); expect(toggles[1]).not.toBeChecked();

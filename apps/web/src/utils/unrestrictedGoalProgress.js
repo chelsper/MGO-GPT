@@ -1,4 +1,5 @@
 export const UNRESTRICTED_PROGRESS_LABELS = {
+  campaignSavings: "Salary savings above the Campaign goal",
   cash: "This-Year Cash Received", priorYear: "Prior-Year Funds", otherCurrentYear: "Other Current-Year Revenue", savings: "Operating Savings", pledged: "Pledged", expectedSavings: "Expected Operating Savings", remaining: "Remaining",
 };
 
@@ -12,6 +13,7 @@ export function unrestrictedCountedSources(goal) {
     { key: "priorYear", cents: current(goal?.manualSources ? goal.manualSources.prior_year : goal?.fixedTotalCents) },
     { key: "otherCurrentYear", cents: current(goal?.manualSources ? goal.manualSources.other_current_year : 0) },
     { key: "savings", cents: current(goal?.operatingSavingsCents) },
+    ...(goal?.salary?.savingsToRevenueCents > 0 ? [{ key: "campaignSavings", cents: current(goal.salary.savingsToRevenueCents) }] : []),
   ];
 }
 

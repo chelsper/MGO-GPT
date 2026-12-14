@@ -30,6 +30,7 @@ export function unrestrictedProjectionRows(config, goal, expected) {
     countedRows: unrestrictedCountedSources(goal).map(({ key, cents }) => ({ key, label: UNRESTRICTED_PROGRESS_LABELS[key], cents,
       ...{
         cash: { href: "#budget-cash-heading", note: `NXT cash gifts and any gift re-investment counted here${goal.salary ? ", after campaign funding allocation" : ""}. Excludes manually entered revenue.` },
+        campaignSavings: { href: "#manual-savings", note: "Realized salary savings left after the Campaign goal was met. Not cash." },
         priorYear: { href: "#manual-cash-heading", note: "Unused prior-year funds approved by Finance; not new gifts this year." },
         otherCurrentYear: { href: "#manual-cash-heading", note: "Manually entered revenue for this year, such as endowment and LINE funding. Not new cash gifts from NXT; receipt status is shown in the entry details." },
         savings: { href: "#manual-savings", note: "Realized costs avoided, not cash received." },
@@ -52,11 +53,17 @@ export function salaryGoalDisplay(goal, expected) {
   if (!salary) return { ready: false, counted: null, projected: null };
   const counted = salary.countedCents ?? salary.allocatedCents;
   const ready = goal.activeFiscalYear && !salary.overflow && Number.isSafeInteger(counted);
-  const value = ready && expected.salaryExpectedCents !== null && expected.salaryOpportunityCents !== null
-    ? BigInt(counted) + BigInt(expected.salaryExpectedCents) + BigInt(expected.salarySavingsExpectedCents || 0) +
-      BigInt(expected.salarySamePeriodCents || 0) + BigInt(expected.salaryOpportunityCents ?? 0) : null;
+  const value = ready && expected.salaryExpectedCents !== null && expected.salaryOpportunityCents !== null && expected.campaignTransferCents !== null
+    ? BigInt(counted) + BigInt(expected.salaryExpectedCents) + BigInt(expected.salarySavingsProjectedCents ?? expected.salarySavingsExpectedCents ?? 0) +
+      BigInt(expected.salarySamePeriodCents || 0) + BigInt(expected.salaryOpportunityCents ?? 0) - BigInt(expected.campaignTransferCents ?? 0) : null;
   const projected = value !== null && Number.isSafeInteger(Number(value)) ? Number(value) : null;
   return { ready, counted, projected };
+}
+
+export function campaignTransferRow({ campaignTransferCents: cents = 0 }, salary) {
+  return { label: salary ? "Less: excess applied to P&L" : "Excess above the Campaign goal",
+    cents: salary && cents > 0 ? -cents : cents,
+    note: "Only the amount above the Campaign goal moves to P&L. This is not additional funding." };
 }
 
 // Funding coverage is not evidence of a Finance repayment or payroll transfer.
@@ -84,7 +91,7 @@ export function campaignEstimateRows(config, expected) {
   return [
     ...(config.salaryGoal.includeReinvestment ? [{
       label: "Projected gift re-investment (10%)", cents: expected.salarySamePeriodReinvestmentCents,
-      note: "10% of estimated eligible gifts goes toward the campaign goal.",
+      note: "10% of estimated eligible gifts supports Campaign first. Excess goes to P&L.",
     }] : []),
     { label: "Projected Impact Fund cash", cents: expected.salarySamePeriodImpactCents,
       note: "Only the portion of estimated Impact Fund cash needed to cover the remaining campaign goal." },
@@ -97,12 +104,12 @@ export function salaryProjectionRows(config, goal, expected, ready) {
   return {
     countedRows: [
       { label: "Impact Fund cash allocated to campaign funding", cents: current(salary.impactAllocatedCents), href: "#budget-cash-heading" },
-      ...(config.salaryGoal.includeReinvestment ? [{ label: "Gift re-investment allocated to campaign funding", cents: current(salary.reinvestmentCents), href: "#reinvestment-totals", note: "Full 10% set-aside; not counted toward the P&L goal." }] : []),
+      ...(config.salaryGoal.includeReinvestment ? [{ label: "Gift re-investment allocated to campaign funding", cents: current(salary.reinvestmentCents), href: "#reinvestment-totals", note: "The 10% set-aside supports Campaign up to its goal. Any excess goes to P&L." }] : []),
       { label: "Realized salary savings", cents: current(salary.savingsCents), href: "#manual-savings" },
     ],
     expectedRows: [
       { label: "Pledge installments allocated to campaign funding", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Saved splits take priority; unassigned Impact Fund installments fill the remaining campaign funding need." },
-      { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to the P&L goal." },
+      { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsProjectedCents ?? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Savings above the Campaign goal support P&L, not cash received." },
       { label: "Campaign opportunity forecasts", cents: current(expected.salaryOpportunityCents === undefined ? 0 : expected.salaryOpportunityCents),
         href: "#opportunity-installments-heading", note: "Only the campaign portion of unpaid opportunities." },
     ],

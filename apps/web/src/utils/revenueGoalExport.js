@@ -45,7 +45,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     "Impact Fund cash and the configured re-investment allocation support campaign funding first. Savings are costs avoided, not gifts or payroll payments.",
   ]);
   if (goal.salary) add("Campaign funding obligation", salaryObligationRows(config, goal, expected), [
-    "Current funding rules are unchanged. Cash, re-investment and realized salary savings remain separate sources. Savings are not cash repayments.",
+    "Any excess above the Campaign goal goes to P&L in the same funding category. Cash, re-investment and realized salary savings remain separate sources. Savings are not cash repayments.",
     "Any uncovered obligation must come from the operating budget, outside this report. Future pledges and estimates are not available cash; this report does not track transfers to Finance.",
   ]);
   const addProgressBreakdown = () => add("Progress bars including expected savings", [
@@ -61,7 +61,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
     { label: "Conservative", cents: expected.conservativeTotalCents },
     { label: "Expected", cents: expected.totalCents },
     { label: "High-end", cents: expected.highEndTotalCents },
-  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Pledges and opportunities use each scenario's split. Only the P&L portion contributes to this goal. Blank opportunity splits use the Expected campaign percentage."]);
+  ], ["Alternative totals, not additional funding. Historical estimates use the saved percentages listed in Funding detail. Pledges and opportunities use each scenario's split. P&L also includes any amount above the Campaign goal. Blank opportunity splits use the Expected campaign percentage."]);
   const salaryScenarios = revenueScenarioBreakdown(config, goal, expected).find(group => group.key === "salary");
   if (salaryScenarios) add("Campaign funding year-end scenarios", ["conservative", "expected", "highEnd"].map(key => ({
     label: { conservative: "Conservative", expected: "Expected", highEnd: "High-end" }[key], cents: salaryScenarios.scenarios[key].total,
@@ -78,7 +78,7 @@ export function revenueGoalExport({ data, cashData, pledgeData, opportunityForec
   }
 
   const contingency = contingencyFundingComparison(revenueScenarioBreakdown(config, goal, expected), data.contingency, config.startsOn);
-  add("With contingency funding (optional)", [], [CONTINGENCY_NOTE, "Expected fallback comparison. Main totals above are unchanged. Funds apply only to their selected goal; campaign contingency does not release Impact Fund cash to revenue."], true);
+  add("With contingency funding (optional)", [], [CONTINGENCY_NOTE, "Expected fallback comparison. Main totals above are unchanged. Campaign contingency fills the remaining gap first. Any excess goes to P&L in this view."], true);
   for (const group of contingency) add(`${group.label}: fallback comparison`, [
     { label: "Main plan year-end total", cents: group.scenarios.expected.mainCents },
     { label: "Additional contingency funding", cents: group.scenarios.expected.contingencyCents },

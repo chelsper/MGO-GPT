@@ -129,7 +129,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     ["combinedCents", "Year-end total with contingency"], ["remainingCents", "Remaining with contingency"], ["aboveCents", "Above goal with contingency"],
   ].map(([key, label]) => [group.label, label, ...REVENUE_SCENARIOS.map(scenario => money(group.scenarios[scenario][key]))]));
   const fallbackSheet = sheet("With Contingency", "Optional fallback comparison", ["Goal", "Funding line", ...REVENUE_SCENARIOS.map(key => SCENARIO_LABELS[key])], fallbackRows, [2, 3, 4],
-    "Not the main plan. Summary and Funding Statement exclude contingency. Each entry supports only its selected goal; no automatic campaign-to-revenue reallocation. Blank amounts are unknown, not zero.");
+    "Not the main plan. Summary and Funding Statement exclude contingency. Campaign contingency fills the remaining gap first. Any excess goes to P&L in this view. Blank amounts are unknown, not zero.");
   fallbackSheet.autoFilter = undefined;
   fallback.forEach((group, index) => {
     const start = 7 + index * 5;
@@ -204,7 +204,9 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       ...campaignEstimateRows(config, item).map(row => [`Campaign: ${row.label}`, row.cents]),
       ["P&L opportunity forecast", item.opportunityExpectedCents],
       ["Campaign opportunity forecast", item.salaryOpportunityCents],
-      ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings used", item.salarySavingsExpectedCents]])
+      ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings", item.salarySavingsProjectedCents],
+      ["Campaign: less excess applied to P&L", item.campaignTransferCents === null ? null : -item.campaignTransferCents],
+      ["P&L: excess above the Campaign goal", item.campaignTransferCents]])
       allocations.push([SCENARIO_LABELS[key], label, money(value)]);
   }
   const coverage = revenuePledgedCoverage(config, goal, expected);
@@ -215,7 +217,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
     allocations.push(["Expected / bar remainder", `${label}: remaining after expected savings`, money(bar?.remainingCents)]);
   }
   sheet("Allocations", "How future funding is split between goals", ["Scenario", "Component", "Amount"], allocations, [2],
-    "Saved pledge splits take priority over automatic allocation. Bar subtotals include expected savings. These components are already in Summary and must not be added again.");
+    "Campaign funding above the goal goes to P&L. The two adjustment lines offset each other. Bar subtotals include expected savings. These components are already in Summary and must not be added again.");
   sheet("Sources and Notes", "Source dates and reporting rules", ["Source", "Saved date / explanation"], [
     ["Gift re-investment / query 31074", revenueExportStamp(data.snapshot?.refreshedAt)],
     ["Budget-relieving cash / query 31075", revenueExportStamp(cashData?.snapshot?.refreshedAt)],

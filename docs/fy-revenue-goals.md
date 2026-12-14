@@ -1,5 +1,14 @@
 # FY Revenue Goals
 
+## Campaign goal cap (December 14, 2026)
+
+The Campaign goal is a ceiling. Above that amount, eligible funding supports P&L instead. This rule supersedes earlier release notes about keeping excess amounts with Campaign.
+
+- Counted funding moves as counted funding. Savings are not cash. The 10% set-aside and Impact Fund allocations go to Campaign only up to the remaining goal.
+- Unpaid pledge amounts above the remaining goal move to P&L as pledges. Excluded dollars never enter either goal.
+- Each projection uses its own amounts, including the original opportunity split. **Less: excess applied to P&L** on Campaign and **Excess above the Campaign goal** on P&L are equal and opposite. They do not change the counted or pledged headlines.
+- The optional contingency view applies the same ceiling after the main plan. Raising or lowering the goal recalculates the amounts. The report never overwrites the saved splits or changes NXT.
+
 ## Future. Made. Impact Fund payments
 
 1. Use **Refresh all dashboard sources** after posting payments in NXT. Refreshing cash alone updates receipts but not the separate unpaid balance. Check that both sources finished.

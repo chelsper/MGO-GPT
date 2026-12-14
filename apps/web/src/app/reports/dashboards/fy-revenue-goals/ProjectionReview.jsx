@@ -1,5 +1,5 @@
 import { revenueMoney } from "@/utils/fyRevenueGoals";
-import { unrestrictedProjectionRows, salaryProjectionRows } from "@/utils/revenueGoalDisplay";
+import { campaignTransferRow, unrestrictedProjectionRows, salaryProjectionRows } from "@/utils/revenueGoalDisplay";
 import { installmentDateLabel } from "@/utils/fyBudgetPledges";
 import styles from "./revenue.module.css";
 
@@ -34,7 +34,7 @@ function ComparisonDates({ comparison }) {
   </>;
 }
 
-function Review({ name, countedRows, expectedRows, estimateRows, counted, projected, comparison, children }) {
+function Review({ name, countedRows, expectedRows, estimateRows, counted, projected, comparison, transfer, children }) {
   return <section className={styles.projectionReview} aria-label={`${name} projection review`}>
     <h3>How we reach the goal</h3>
     <p className={styles.help}>Already counted + specific expected funding{comparison !== undefined && " + prior-year estimates"}. These are the same amounts used in the totals above.</p>
@@ -45,6 +45,7 @@ function Review({ name, countedRows, expectedRows, estimateRows, counted, projec
     {comparison !== undefined && <Group title="3. Prior-year estimates" rows={estimateRows}>
       <ComparisonDates comparison={comparison} />
     </Group>}
+    {transfer.cents > 0 || transfer.cents < 0 ? <Group title="Campaign goal adjustment" rows={[transfer]} /> : null}
     <p className={styles.projectionSubtotal}>Projected total: {projected === null ? "Awaiting projection" : amount(projected)}</p>
     <p className={styles.help}>Expected funding and estimates are not received cash. Savings are costs avoided, not gifts.</p>
     {children}
@@ -53,10 +54,10 @@ function Review({ name, countedRows, expectedRows, estimateRows, counted, projec
 
 export function UnrestrictedProjectionReview({ config, goal, expected, comparison }) {
   const { countedRows, expectedRows, estimateRows } = unrestrictedProjectionRows(config, goal, expected);
-  return <Review name="P&L" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
+  return <Review name="P&L" transfer={campaignTransferRow(expected, false)} countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={goal.totalCents} projected={expected.totalCents} comparison={comparison}>
     {comparison !== undefined && <>
-      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports the campaign goal, not this goal. Impact Fund cash supports P&amp;L through saved splits or after the campaign goal is covered.</p>}
+      {config.salaryGoal?.includeReinvestment && <p className={styles.help}>The gift tax estimate supports Campaign first, then P&amp;L. Impact Fund cash supports P&amp;L through saved splits or after the campaign goal is covered.</p>}
       {!expected.samePeriodIncluded && <p className={styles.help}>Both comparison sources and the campaign funding allocation must be ready before the combined projection is shown.</p>}
       <aside id="projection-overlap-review" className={styles.overlapReview} aria-label="Review possible overlap">
         <h4>Review possible overlap</h4>
@@ -75,6 +76,6 @@ export function UnrestrictedProjectionReview({ config, goal, expected, compariso
 export function SalaryProjectionReview({ config, goal, expected, comparison, ready, counted, projected }) {
   const current = value => ready ? value : null;
   const { countedRows, expectedRows, estimateRows } = salaryProjectionRows(config, goal, expected, ready);
-  return <Review name="Campaign" countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
+  return <Review name="Campaign" transfer={campaignTransferRow(expected, true)} countedRows={countedRows} expectedRows={expectedRows} estimateRows={estimateRows}
     counted={current(counted)} projected={projected} comparison={comparison} />;
 }

@@ -34,6 +34,22 @@ it("keeps opportunity splits in projections and reconciles PDF and Excel to thei
   expect(lines.find(r => r.label === "Opportunity forecasts").cents).toBe(3500000);
   expect(lines.find(r => r.label === "Campaign opportunity forecasts").cents).toBe(1500000);
 });
+it("reconciles both sides of the Campaign excess in the PDF, workbook formulas and summary", async () => {
+  const input = revenueExportFixture();
+  input.data.goal.salaryGoal.cents = 50000000;
+  Object.assign(input.opportunityForecast, { campaignTotalCents: 5000000, conservativeCampaignTotalCents: 0, highEndCampaignTotalCents: 10000000 });
+  const { workbook } = await exported(input);
+  const summary = workbook.getWorksheet("Summary");
+  expect(summary.getCell("E13").value.result).toBe(1580000);
+  expect(summary.getCell("E21").value.result).toBe(500000);
+  const rows = workbook.getWorksheet("Funding Statement").getSheetValues();
+  const pdf = revenueGoalExport(input, exportTime).blocks.filter(block => block.title === "3. Projected").flatMap(block => block.rows);
+  for (const [label, sign] of [["Excess above the Campaign goal", 1], ["Less: excess applied to P&L", -1]]) {
+    const line = rows.find(row => row?.[3] === label);
+    expect(line.slice(4, 7)).toEqual([100000, 170000, 220000].map(amount => sign * amount));
+    expect(pdf.find(row => row.label === label).cents).toBe(sign * 17000000);
+  }
+});
 it("keeps both export goal labels and omits zero cash funds without dropping credits", async () => {
   const input = revenueExportFixture();
   const snapshot = input.cashData.snapshot;
@@ -98,11 +114,11 @@ it("reconciles fallback funding in PDF and Excel without changing the main plan,
     { ...contingencyEntry, key: "old", archived: true, label: "Archived reserve" }]);
   const pdf = revenueGoalExport(input, exportTime), { workbook } = await exported(input);
   expect(pdf.blocks.find(block => block.title === "P&L goal").rows.find(row => row.label === "Projected year-end total").cents).toBe(123000000);
-  expect(pdf.blocks.find(block => block.title === "P&L goal: fallback comparison").rows.find(row => row.label === "Year-end total with contingency").cents).toBe(123100000);
+  expect(pdf.blocks.find(block => block.title === "P&L goal: fallback comparison").rows.find(row => row.label === "Year-end total with contingency").cents).toBe(123200000);
   expect(workbook.getWorksheet("Summary").getCell("E13").value.result).toBe(1230000);
   const fallback = workbook.getWorksheet("With Contingency");
-  expect(fallback.getCell("E9").value).toEqual({ formula: 'IF(COUNT(E7:E8)=2,SUM(E7:E8),"")', result: 1231000 });
-  expect(fallback.getCell("E14").value.result).toBe(851000);
+  expect(fallback.getCell("E9").value).toEqual({ formula: 'IF(COUNT(E7:E8)=2,SUM(E7:E8),"")', result: 1232000 });
+  expect(fallback.getCell("E14").value.result).toBe(850000);
   expect(workbook.getWorksheet("Contingency Entries").getCell("B8").type).toBe(ExcelJS.ValueType.String);
   expect(workbook.getWorksheet("Contingency Entries").rowCount).toBe(8);
   input.data.contingency = null;

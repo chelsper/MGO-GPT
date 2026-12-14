@@ -18,11 +18,11 @@ it("rejects invalid saved data, duplicate references and total overflow", () => 
     expect(() => contingencyFundingTotals(entries)).toThrow();
 });
 const groups = () => ["unrestricted", "salary"].map(key => ({ key, targetCents: 200000, scenarios: Object.fromEntries(["conservative", "expected", "highEnd"].map(scenario => [scenario, { total: 120000 }])) }));
-it("only adds contingency in the alternative, preserves the input, and never spills salary funds to revenue", () => {
+it("only adds contingency in the alternative, preserves the input, and moves only excess Campaign contingency to P&L", () => {
   const base = groups(), ledger = contingencyFixture([{ ...item, goal: "salary" }]); const before = structuredClone({ base, ledger });
   const result = contingencyFundingComparison(base, ledger, "2026-07-01");
-  expect(result[0].scenarios.expected).toMatchObject({ mainCents: 120000, contingencyCents: 0, combinedCents: 120000, remainingCents: 80000 });
-  expect(result[1].scenarios.expected).toMatchObject({ mainCents: 120000, contingencyCents: 100000, combinedCents: 220000, remainingCents: 0, aboveCents: 20000 });
+  expect(result[0].scenarios.expected).toMatchObject({ mainCents: 120000, contingencyCents: 20000, combinedCents: 140000, remainingCents: 60000 });
+  expect(result[1].scenarios.expected).toMatchObject({ mainCents: 120000, contingencyCents: 80000, combinedCents: 200000, remainingCents: 0, aboveCents: 0 });
   expect({ base, ledger }).toEqual(before);
 });
 it.each([null, undefined, { ...contingencyFixture(), period: { startsOn: "2025-07-01" } }, { ...contingencyFixture(), activeFiscalYear: false },

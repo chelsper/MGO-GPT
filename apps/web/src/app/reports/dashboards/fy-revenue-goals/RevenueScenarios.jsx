@@ -51,7 +51,7 @@ export default function RevenueScenarios({ config, goal, expected, contingency, 
           <caption>{SCENARIO_LABELS[scenario]} with contingency funding</caption><thead><tr><th scope="col">Funding line</th><th scope="col">Amount</th></tr></thead><tbody>
             {[["mainCents", "Main plan year-end total"], ["contingencyCents", "Additional contingency funding"], ["combinedCents", "Year-end total with contingency"], ["remainingCents", "Remaining with contingency"], ["aboveCents", "Above goal with contingency"]].map(([key, label]) => <tr key={key} data-kind={key === "combinedCents" ? "total" : "line"}><th scope="row">{label}</th><td>{amount(group.scenarios[scenario][key])}</td></tr>)}
           </tbody></table></article>)}</div>
-        <p className={styles.help}>Funds apply only to their selected goal. Campaign funding contingency does not automatically release Impact Fund cash to revenue. This view does not approve or use any funds.</p>
+        <p className={styles.help}>Campaign contingency fills the remaining gap first. Any excess goes to P&amp;L in this view. This view does not approve or use any funds.</p>
       </>}
       <p><a href="#contingency-funding">View contingency entries and conditions</a>. Authorized staff can add or edit them in <a href="#revenue-manage">Manage Entries</a>.</p>
     </section>

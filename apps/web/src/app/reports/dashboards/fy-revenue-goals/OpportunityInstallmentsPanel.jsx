@@ -52,7 +52,7 @@ export default function OpportunityInstallmentsPanel({ pledgeRevision, refreshRe
   const canEdit = data?.canManage && managementMode;
   return <section className={styles.cashPanel} aria-labelledby="opportunity-installments-heading" aria-busy={busy}>
     <div className={styles.cashHeader}><div><p className={styles.eyebrow}>YEAR-END PROJECTION ONLY</p><h2 id="opportunity-installments-heading">Opportunity forecasts</h2>
-      <p>Only the portion assigned to each goal enters its projection. These amounts are not received cash or pledges.</p></div>
+      <p>The splits below show planned amounts. Any excess above the Campaign goal goes to P&amp;L in the year-end projection. These amounts are not received cash or pledges.</p></div>
       <button disabled={busy || Boolean(editor) || Boolean(removal)} onClick={() => setReload(value => value + 1)}>{busy ? "Checking saved installments..." : "Reload opportunity installments"}</button></div>
     {error && <p role="alert" className={styles.error}>{error} The combined projection waits until these totals can be checked.</p>}
     {forecast && <>

@@ -74,22 +74,43 @@ export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportuniti
     if (countableCents !== null && Number.isSafeInteger(salary?.remainingCents) && allocation) {
       const remaining = Math.max(0, salary.remainingCents - allocation.manualSalaryCents);
       salarySavingsExpectedCents = Math.min(remaining, salary.expectedSavingsCents || 0);
-      salaryExpectedCents = allocation.manualSalaryCents + Math.min(Math.max(0, remaining - salarySavingsExpectedCents),
+      salaryExpectedCents = Math.min(salary.remainingCents, allocation.manualSalaryCents) + Math.min(Math.max(0, remaining - salarySavingsExpectedCents),
         Math.max(0, allocation.automaticImpactCents + Math.min(0, salary.receivedCents)));
       expected = countableCents - salaryExpectedCents;
     } else expected = null;
   }
-  let totalCents = null, remainingCents = null, aboveGoalCents = null;
   const split = opportunities === undefined ? { revenue: 0, campaign: 0 } : opportunities?.period?.startsOn === config.startsOn &&
     opportunities?.period?.endsOn === config.endsOn && opportunities.activeFiscalYear === true &&
     opportunities.pledgeRefreshedAt === snapshot?.refreshedAt ? opportunityGoalAmounts(opportunities, scenario) : null;
   const opportunityExpectedCents = split && (config.salaryGoal || !split.campaign) ? split.revenue : null;
   const salaryOpportunityCents = split?.campaign ?? null;
-  if (cashGoal.activeFiscalYear && cashGoal.totalCents !== null && expected !== null && operatingSavingsExpectedCents !== null && opportunityExpectedCents !== null) {
-    const total = BigInt(cashGoal.totalCents) + BigInt(expected) + BigInt(operatingSavingsExpectedCents) + BigInt(opportunityExpectedCents), remaining = BigInt(config.cents) - total;
+  return finishRevenueProjection(config, cashGoal, { expectedCents: expected, countableCents, allocation, salaryExpectedCents,
+    salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, salaryOpportunityCents, samePeriod });
+}
+
+// Keep gross forecast lines visible. Transfer the excess once, after the
+// counted and pledged amounts have already been assigned to their goals.
+export function finishRevenueProjection(config, cashGoal, forecast) {
+  let totalCents = null, remainingCents = null, aboveGoalCents = null;
+  const salary = cashGoal.salary;
+  const salarySavingsProjectedCents = salary?.expectedSavingsCents ?? forecast.salarySavingsExpectedCents;
+  const projected = [salarySavingsProjectedCents, forecast.salaryOpportunityCents, forecast.salarySamePeriodCents ?? 0];
+  let campaignTransferCents = 0;
+  if (config.salaryGoal) {
+    const basis = [...projected, forecast.salaryExpectedCents, salary?.remainingCents];
+    if (basis.every(Number.isSafeInteger)) {
+      const excess = projected.reduce((sum, value) => sum + BigInt(value),
+        BigInt(forecast.salaryExpectedCents) - BigInt(salary.remainingCents));
+      campaignTransferCents = excess <= 0n ? 0 : Number.isSafeInteger(Number(excess)) ? Number(excess) : null;
+    } else campaignTransferCents = null;
+  }
+  const portions = [cashGoal.totalCents, forecast.expectedCents, forecast.operatingSavingsExpectedCents,
+    forecast.opportunityExpectedCents, forecast.samePeriodCashCents ?? 0, forecast.samePeriodTaxCents ?? 0, campaignTransferCents];
+  if (cashGoal.activeFiscalYear && portions.every(Number.isSafeInteger)) {
+    const total = portions.reduce((sum, value) => sum + BigInt(value), 0n), remaining = BigInt(config.cents) - total;
     if (Number.isSafeInteger(Number(total)) && Number.isSafeInteger(Number(remaining))) {
       totalCents = Number(total); remainingCents = Number(remaining > 0n ? remaining : 0n); aboveGoalCents = Number(remaining < 0n ? -remaining : 0n);
     }
   }
-  return { expectedCents: expected, countableCents, allocation, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, salaryOpportunityCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
+  return { ...forecast, salarySavingsProjectedCents, campaignTransferCents, totalCents, remainingCents, aboveGoalCents };
 }
