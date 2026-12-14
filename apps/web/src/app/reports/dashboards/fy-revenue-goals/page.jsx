@@ -227,7 +227,7 @@ export default function FYRevenueGoalsPage() {
           <strong className={styles.amount}>{revenueMoney(snapshot?.projectedCents)}</strong><p>{formula}.</p></article>
       </section>
       <p className={styles.basis}>Gift eligibility and the fiscal period follow query 31074. This is a reporting calculation only; no gift amounts or other NXT records are changed.
-        {data.goal?.salaryGoal?.includeReinvestment && " The 10% set-aside counts toward the campaign goal, not the P&L goal. Choosing the 90% display below does not change that allocation."}</p>
+        {data.goal?.salaryGoal?.includeReinvestment && " The 10% set-aside supports Campaign up to its goal, then P&L. Choosing the 90% display below does not change that allocation."}</p>
       {snapshot && <details className={styles.details}><summary>How these totals are calculated</summary>
         <p>Source: {data.source.queryName} (31074). Each gift system record ID is counted once, using its mapped whole-gift amount.</p>
         <p>{snapshot.rawRows.toLocaleString()} query rows checked; {snapshot.duplicateRows.toLocaleString()} repeated gift rows counted only once. Conflicting gift amounts stop the refresh rather than publishing an unreliable total.</p>

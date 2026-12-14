@@ -63,7 +63,7 @@ export default function OpportunityInstallmentEditor({ opportunityId, onClose, o
         {error && <p role="alert">{error}</p>}
         {(!data || uncertain) && !busy && <button type="button" onClick={() => run(false)}>Reload saved details</button>}
         {data && <><p><strong>{data.editor.constituentName}</strong><br />{data.editor.title}</p>
-          <p>Enter only the unpaid amount for this fiscal year. Enter the portion for Campaign and the rest goes to P&amp;L. Leave Campaign blank on Expected for all P&amp;L.</p>
+          <p>Enter only the unpaid amount for this fiscal year. Enter the portion for Campaign and the rest goes to P&amp;L. Leave Campaign blank on Expected for all P&amp;L. Any amount above the Campaign goal goes to P&amp;L in the report.</p>
           {data.editor.issue && <p role="status" className={styles.notice}>{data.editor.issue}</p>}
           {data.editor.entry?.issue && <p role="status" className={styles.notice}>{data.editor.entry.issue}</p>}
           <fieldset disabled={busy || uncertain || !data.activeFiscalYear || !data.editor.version} className={styles.installmentPlan}>

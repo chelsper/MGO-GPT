@@ -61,6 +61,12 @@ export function revenueFixture() {
       pledgeRefreshedAt: refreshedAt, entries: [], history: []}},
   };
   responses[`${base}/budget-pledges`].snapshot.monthlyTotals = [{month:`${year}-01`,countableCents:30000000}];
+  if (new URLSearchParams(window.location.search).has('campaignCap')) {
+    responses[base].goal.salaryGoal.cents = 82000000;
+    Object.assign(responses[`${base}/opportunity-installments`].forecast, {
+      campaignTotalCents: 5000000, conservativeCampaignTotalCents: 0, highEndCampaignTotalCents: 10000000,
+    });
+  }
   if (allocationMode || pledgePlanMode) {
     savingsEntries.push({key:'expected-operating',label:'Fictional planned savings',cents:3000000,category:'operating',status:'expected',reason:'Planned reduction'});
     const list = responses[`${base}/budget-pledges`];

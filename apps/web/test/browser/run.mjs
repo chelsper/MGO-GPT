@@ -435,6 +435,15 @@ try{
     await field('select','expected');
     await evaluate(`${statement}.querySelector('[data-statement-row="total"]').scrollIntoView({block:'center'})`); await shot('funding-statement-totals-'+width);
     await check(`window.fixture.requests.length===${reads}&&window.fixture.requests.every(r=>r.method==='GET')`,'Statement viewing made a request or write');
+    await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&campaignCap=1'});
+    const campaignStatement=`${first}.querySelector('article[aria-label="Campaign goal statement"]')`;
+    await waitFor(`${first}?.innerText.includes('Excess above the Campaign goal')`);
+    await check(`${amount('total')}==='$1,260,000.00'&&${campaignStatement}.querySelector('[data-statement-row="total"] td').textContent==='$820,000.00'`, 'Campaign excess not applied to P&L');
+    await check(`${campaignStatement}.innerText.includes('-$50,000.00')&&${statement}.innerText.includes('$50,000.00')&&document.documentElement.scrollWidth<=innerWidth`, 'Campaign transfer lines or layout incorrect');
+    await field('select','conservative');
+    await check(`!${campaignStatement}.innerText.includes('Less: excess')&&!${statement}.innerText.includes('Excess above the Campaign goal')`,'Expected excess leaked into Conservative');
+    await field('select','highEnd');
+    await check(`${campaignStatement}.innerText.includes('-$100,000.00')&&${amount('total')}==='$1,310,000.00'&&window.fixture.requests.every(r=>r.method==='GET')`,'High-end excess was not recalculated read-only');
     await finish('funding-statement-scenarios-subtotals-and-source-navigation',width);
   }
   for (const width of [1280,390,320]) {

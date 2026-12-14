@@ -1,4 +1,4 @@
-import { unrestrictedExpectedGoal } from "./fyBudgetPledges";
+import { finishRevenueProjection, unrestrictedExpectedGoal } from "./fyBudgetPledges";
 import { opportunityProjectionScenarios } from "./opportunityScenarios";
 import { manualScenarioTotal } from "./manualRevenueContributions";
 import { applyForecastOverlaps } from "./revenueForecastOverlaps";
@@ -23,7 +23,7 @@ export function projectedRevenueGoal(config, goal, pledges, opportunities, compa
     const scenarioComparison = comparisonForScenario(comparison, config, key);
     const next = calculateProjectedRevenueGoal(config, { ...goal, totalCents: counted }, pledgeScenarioSnapshot(pledges, key), opportunities, scenarioComparison, key);
     // Invalid or unavailable scenario inputs never silently become a zero forecast.
-    scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryOpportunityCents: null } : next;
+    scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryOpportunityCents: null, campaignTransferCents: null } : next;
   }
   return { ...projected, conservativeTotalCents: scenarios.conservative.totalCents,
     highEndTotalCents: scenarios.highEnd.totalCents, scenarios, countedScenarios, overlap };
@@ -34,7 +34,7 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
   if (comparison === undefined) return base;
   const waiting = { ...base, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryExpectedCents: null,
     salarySamePeriodCents: null, salarySamePeriodReinvestmentCents: null, salarySamePeriodImpactCents: null,
-    samePeriodCashCents: null, samePeriodTaxCents: null, samePeriodIncluded: false };
+    samePeriodCashCents: null, samePeriodTaxCents: null, samePeriodIncluded: false, campaignTransferCents: null };
   if (!comparison.ready || comparison.period?.startsOn !== config.startsOn || comparison.period?.endsOn !== config.endsOn ||
       ![comparison.tax.cents, comparison.cash.cents, comparison.cash.impactCents].every(Number.isSafeInteger)) return waiting;
   const tax = comparison.tax.cents, cash = comparison.cash.cents;
@@ -44,7 +44,7 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
     const salary = goal.salary;
     if (base.salaryExpectedCents === null || !Number.isSafeInteger(salary?.remainingCents)) return waiting;
     salaryTax = config.salaryGoal.includeReinvestment ? tax : 0;
-    const manualSalary = base.allocation.manualSalaryCents;
+    const manualSalary = Math.min(base.allocation.manualSalaryCents, salary.remainingCents);
     const remaining = safe(BigInt(salary.targetCents) - BigInt(salary.countedCents ?? salary.allocatedCents) - BigInt(salaryTax) - BigInt(manualSalary));
     if (remaining === null) return waiting;
     salarySavingsExpectedCents = Math.min(Math.max(0, remaining), salary.expectedSavingsCents || 0);
@@ -56,7 +56,7 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
     // Expected installments fill the remaining need first; only then use the
     // historical cash estimate. Received allocations never move on a forecast.
     const automaticSalary = Math.min(allocated, Math.max(0, Number(pledgeImpact)));
-    salaryExpectedCents = manualSalary + automaticSalary;
+    salaryExpectedCents = Math.min(salary.remainingCents, manualSalary + automaticSalary);
     // Explicit opportunity splits affect forecasts only. They can displace
     // estimated Impact cash, not actual cash or the allocation of pledges.
     salaryCash = Math.min(allocated - automaticSalary, Math.max(0, need - automaticSalary - (base.salaryOpportunityCents ?? 0)));
@@ -66,16 +66,7 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
   const samePeriodTaxCents = safe(BigInt(tax) - BigInt(salaryTax));
   const salarySamePeriodCents = safe(BigInt(salaryTax) + BigInt(salaryCash));
   if ([samePeriodCashCents, samePeriodTaxCents, salarySamePeriodCents].some(value => value === null)) return waiting;
-  let totalCents = null, remainingCents = null, aboveGoalCents = null;
-  if (base.totalCents !== null && expectedCents !== null) {
-    const total = BigInt(goal.totalCents) + BigInt(expectedCents) + BigInt(base.operatingSavingsExpectedCents) +
-      BigInt(base.opportunityExpectedCents) + BigInt(samePeriodCashCents) + BigInt(samePeriodTaxCents);
-    const remaining = BigInt(config.cents) - total;
-    if (safe(total) !== null && safe(remaining) !== null) {
-      totalCents = Number(total); remainingCents = Number(remaining > 0n ? remaining : 0n); aboveGoalCents = Number(remaining < 0n ? -remaining : 0n);
-    }
-  }
-  return { ...base, expectedCents, salaryExpectedCents, salarySavingsExpectedCents, salarySamePeriodCents,
+  return finishRevenueProjection(config, goal, { ...base, expectedCents, salaryExpectedCents, salarySavingsExpectedCents, salarySamePeriodCents,
     salarySamePeriodReinvestmentCents: salaryTax, salarySamePeriodImpactCents: salaryCash,
-    samePeriodCashCents, samePeriodTaxCents, samePeriodIncluded: true, totalCents, remainingCents, aboveGoalCents };
+    samePeriodCashCents, samePeriodTaxCents, samePeriodIncluded: true });
 }

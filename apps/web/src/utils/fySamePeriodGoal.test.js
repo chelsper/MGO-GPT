@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { projectedRevenueGoal, conservativeComparisonCents } from "./fySamePeriodGoal";
 import { opportunityProjectionScenarios } from "./opportunityScenarios";
+import { revenuePledgedCoverage, salaryGoalDisplay } from "./revenueGoalDisplay";
 const period = { startsOn: "2026-07-01", endsOn: "2027-06-30" };
 const config = { ...period, cents: 650000, salaryGoal: { includeReinvestment: true } };
 const goal = { activeFiscalYear: true, totalCents: 100000, salary: { targetCents: 85000, countedCents: 50000, remainingCents: 35000, receivedCents: 10000, expectedSavingsCents: 5000, fundName: "Impact" },
@@ -8,14 +9,40 @@ const goal = { activeFiscalYear: true, totalCents: 100000, salary: { targetCents
 const pledges = { period, refreshedAt: "saved", outstandingCents: 40000, countableCents: 40000, fundTotals: [{ fundName: "Impact", countableCents: 20000 }, { fundName: "Other", countableCents: 20000 }] };
 const opportunities = { period, activeFiscalYear: true, pledgeRefreshedAt: "saved", totalCents: 3000 };
 const comparison = { period, ready: true, tax: { cents: 15000 }, cash: { cents: 30000, impactCents: 20000 } };
+it("moves only the projected excess to P&L, without changing either counted + pledged headline", () => {
+  const settings = { ...config, cents: 650000000, salaryGoal: { ...config.salaryGoal, cents: 74246800 } };
+  const counted = { ...goal, totalCents: 611027854, savings: { available: true },
+    salary: { ...goal.salary, targetCents: 74246800, countedCents: 12717176, remainingCents: 61529624, expectedSavingsCents: 1000 } };
+  const unpaid = { ...pledges, outstandingCents: 90047375, countableCents: 69200000, fundTotals: [
+    { fundName: "Impact", countableCents: 40500000, manualSalaryCents: 25500000, manualRevenueCents: 0, automaticCents: 15000000 },
+    { fundName: "Other", countableCents: 28700000 },
+  ] };
+  const planned = { ...opportunities, totalCents: 58910000, campaignTotalCents: 10000000 };
+  const history = { ...comparison, tax: { cents: 18530968 }, cash: { cents: 67568521, impactCents: 0 } };
+  const result = projectedRevenueGoal(settings, counted, unpaid, planned, history);
+  expect(revenuePledgedCoverage(settings, counted, result)).toMatchObject({
+    unrestricted: { totalCents: 639727854, remainingCents: 10272146 },
+    salary: { totalCents: 53217176, remainingCents: 21029624 },
+  });
+  expect(result).toMatchObject({ campaignTransferCents: 7502344, totalCents: 763708719, salaryOpportunityCents: 10000000 });
+  expect(salaryGoalDisplay(counted, result).projected).toBe(74246800);
+  expect(result.totalCents + salaryGoalDisplay(counted, result).projected).toBe(756206375 + 81749144);
+});
+it.each([[-1, 0], [0, 0], [1, 1]])("moves only excess cents at the campaign threshold (%i), with no historical estimates", (difference, excess) => {
+  const planned = { ...opportunities, totalCents: 10001, campaignTotalCents: 10000 + difference };
+  const result = projectedRevenueGoal(config, goal, pledges, planned);
+  expect(result.campaignTransferCents).toBe(excess);
+  expect(salaryGoalDisplay(goal, result).projected).toBe(85000 + difference - excess);
+  expect(result.totalCents).toBe(121001 - difference + excess);
+});
 it("separates each opportunity scenario without moving cash, savings or pledged amounts", () => {
   const split = { ...opportunities, campaignTotalCents: 1200, conservativeTotalCents: 2400, conservativeCampaignTotalCents: 0,
     highEndTotalCents: 4000, highEndCampaignTotalCents: 4000 };
   const result = projectedRevenueGoal(config, goal, pledges, split, comparison);
-  expect(result).toMatchObject({ opportunityExpectedCents: 1800, salaryOpportunityCents: 1200, totalCents: 157800,
+  expect(result).toMatchObject({ opportunityExpectedCents: 1800, salaryOpportunityCents: 1200, campaignTransferCents: 1200, totalCents: 159000,
     salaryExpectedCents: 15000, expectedCents: 25000, salarySavingsExpectedCents: 5000 });
   expect(result.scenarios.conservative).toMatchObject({ opportunityExpectedCents: 2400, salaryOpportunityCents: 0 });
-  expect(result.scenarios.highEnd).toMatchObject({ opportunityExpectedCents: 0, salaryOpportunityCents: 4000, totalCents: 156000 });
+  expect(result.scenarios.highEnd).toMatchObject({ opportunityExpectedCents: 0, salaryOpportunityCents: 4000, campaignTransferCents: 4000, totalCents: 160000 });
   const held = projectedRevenueGoal(config, goal, pledges, { ...split, campaignTotalCents: 3001 }, comparison);
   expect(held).toMatchObject({ totalCents: null, salaryOpportunityCents: null });
   const incomplete = projectedRevenueGoal(config, goal, pledges, { ...split, highEndCampaignTotalCents: undefined }, comparison);
@@ -38,9 +65,9 @@ it("uses historical Impact cash only for campaign funding need not met by expect
   const result = projectedRevenueGoal(config, goal, { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000 }] }, opportunities, comparison);
   expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 30000, samePeriodCashCents: 15000, totalCents: 159000 });
 });
-it("keeps the entire gift tax with salaries even above the campaign funding goal", () => {
+it("moves excess campaign projections to P&L including excess re-investment and savings", () => {
   const result = projectedRevenueGoal(config, goal, pledges, opportunities, { ...comparison, tax: { cents: 40000 } });
-  expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 40000, salarySavingsExpectedCents: 0, samePeriodCashCents: 30000, totalCents: 174000 });
+  expect(result).toMatchObject({ salaryExpectedCents: 0, salarySamePeriodCents: 40000, salarySavingsExpectedCents: 0, samePeriodCashCents: 30000, campaignTransferCents: 10000, totalCents: 184000 });
 });
 it("adds both estimates to unrestricted when no campaign funding allocation applies", () => {
   expect(projectedRevenueGoal({ ...config, salaryGoal: null }, { ...goal, salary: null }, pledges, opportunities, comparison)).toMatchObject({
@@ -107,10 +134,10 @@ it("honors manual salary/revenue splits across funds and all scenarios without r
   }
   expect(goal).toEqual(original);
 });
-it("does not cap an explicit campaign funding allocation at the goal or transfer its excess to revenue", () => {
+it("caps an explicit pledge split before moving forecast excess to P&L", () => {
   const snapshot = { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000, manualSalaryCents: 40000, manualRevenueCents: 0, automaticCents: 0 }] };
   const result = projectedRevenueGoal(config, goal, snapshot, opportunities, comparison);
-  expect(result).toMatchObject({ salaryExpectedCents: 40000, expectedCents: 0, salarySavingsExpectedCents: 0, salarySamePeriodCents: 15000 });
+  expect(result).toMatchObject({ salaryExpectedCents: 35000, expectedCents: 5000, salarySavingsExpectedCents: 0, salarySamePeriodCents: 15000, campaignTransferCents: 20000 });
 });
 it.each([{ manualSalaryCents: 40001, manualRevenueCents: 0, automaticCents: 0 }, { manualSalaryCents: 0 },
   { manualSalaryCents: -1, manualRevenueCents: 1, automaticCents: 40000 }])("holds inconsistent allocation totals %j", patch => {

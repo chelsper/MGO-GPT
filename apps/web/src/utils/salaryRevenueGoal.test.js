@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { unrestrictedRevenueGoal } from "./unrestrictedRevenueGoal";
 import { unrestrictedExpectedGoal } from "./fyBudgetPledges";
+import { impactReceiptRows } from "./impactGiftAllocations";
 import { UNRESTRICTED_GOAL_CONFIG as config } from "@/app/api/utils/fyUnrestrictedGoal";
 
 const now = new Date("2026-11-05T15:00:00Z");
@@ -68,12 +69,25 @@ it("distinguishes zero expected receipts from unknown data and rejects a differe
   expect(unrestrictedExpectedGoal(config, {...cash(0),activeFiscalYear:false}, pledges(1000)).totalCents).toBeNull();
 });
 
-it("keeps the entire 10% set-aside in salaries even when it exceeds the campaign funding goal", () => {
+it("moves excess set-aside to P&L cash once", () => {
   const goal = unrestrictedRevenueGoal(config, { receivedCents: 900000000 },
     { receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }, now);
-  expect(goal.salary).toMatchObject({ allocatedCents: 90000000, impactAllocatedCents: 0, remainingCents: 0, aboveGoalCents: 5000000 });
+  expect(goal.salary).toMatchObject({ allocatedCents: 85000000, impactAllocatedCents: 0, remainingCents: 0, aboveGoalCents: 0 });
   expect(goal.budgetCashCents).toBe(10000000);
-  expect(goal.totalCents).toBe(313000000);
+  expect(goal.unrestrictedReinvestmentCents).toBe(5000000);
+  expect(goal.totalCents).toBe(318000000);
+});
+it("applies the Campaign ceiling to saved cash splits without admitting excluded cash or assigning negative amounts", () => {
+  const split = { campaignCents: 80000000, revenueCents: 1000000, excludedCents: 2000000 };
+  const snapshot = { impactPlan: { ...split, manualCents: 83000000 }, impactPeriod: config.startsOn,
+    impactGifts: [{ cents: 83000000, allocation: split }, { cents: 1000000 }] };
+  const before = structuredClone(snapshot);
+  const result = cash(84000000, 0, snapshot);
+  expect(result.salary).toMatchObject({ countedCents: 85000000, impactAllocatedCents: 75000000,
+    impactExcludedCents: 2000000, manualImpactToRevenueCents: 5000000 });
+  expect(result.budgetCashCents).toBe(7000000);
+  expect(impactReceiptRows(snapshot, result.salary)[1]).toMatchObject({ campaignCents: 0, revenueCents: 1000000 });
+  expect(snapshot).toEqual(before);
 });
 it("holds both allocations until the re-investment source is known", () => {
   const goal = unrestrictedRevenueGoal(config, null, { receivedCents: 10000000, groups: [{ key: "impact", receivedCents: 10000000 }] }, now);

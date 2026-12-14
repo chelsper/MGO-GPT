@@ -13,7 +13,8 @@ export function revenueScenarioBreakdown(config, goal, expected) {
     const forecast = expected.scenarios?.[key] || expected;
     const counted = expected.countedScenarios?.[key] ?? (key === "expected" ? goal.totalCents : null);
     const valid = goal.activeFiscalYear;
-    const projected = valid ? sum([forecast.opportunityExpectedCents, forecast.operatingSavingsExpectedCents,
+    const transfer = forecast.campaignTransferCents === undefined ? 0 : forecast.campaignTransferCents;
+    const projected = valid ? sum([forecast.opportunityExpectedCents, forecast.operatingSavingsExpectedCents, transfer,
       forecast.samePeriodCashCents === undefined ? 0 : forecast.samePeriodCashCents,
       forecast.samePeriodTaxCents === undefined ? 0 : forecast.samePeriodTaxCents]) : null;
     groups[0].scenarios[key] = { counted, pledged: valid ? forecast.expectedCents : null, projected,
@@ -22,7 +23,8 @@ export function revenueScenarioBreakdown(config, goal, expected) {
       const salary = salaryGoalDisplay(goal, forecast);
       groups[1].scenarios[key] = { counted: salary.ready ? salary.counted : null,
         pledged: valid ? forecast.salaryExpectedCents : null,
-        projected: valid ? sum([forecast.salarySavingsExpectedCents, forecast.salarySamePeriodCents === undefined ? 0 : forecast.salarySamePeriodCents,
+        projected: valid ? sum([forecast.salarySavingsProjectedCents ?? forecast.salarySavingsExpectedCents, transfer === null ? null : -transfer,
+          forecast.salarySamePeriodCents === undefined ? 0 : forecast.salarySamePeriodCents,
           forecast.salaryOpportunityCents === undefined ? 0 : forecast.salaryOpportunityCents]) : null,
         total: salary.projected, remaining: salary.projected === null ? null : Math.max(0, goal.salary.targetCents - salary.projected) };
     }

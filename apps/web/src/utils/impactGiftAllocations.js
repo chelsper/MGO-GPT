@@ -33,7 +33,7 @@ export function setImpactSplit(snapshot, key, allocation) {
 export function impactReceiptRows(snapshot, salary) {
   const gifts = snapshot?.impactGifts || [];
   let left = Number.isSafeInteger(salary?.impactAllocatedCents)
-    ? salary.impactAllocatedCents - (snapshot.impactPlan?.campaignCents ?? 0) : null;
+    ? Math.max(0, salary.impactAllocatedCents - (snapshot.impactPlan?.campaignCents ?? 0)) : null;
   return gifts.slice().reverse().map(row => {
     const campaignCents = row.allocation ? row.allocation.campaignCents
       : left === null ? null : Math.min(left, Math.max(0, row.cents));

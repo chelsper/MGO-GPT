@@ -100,7 +100,8 @@ it("adds contingency once to each goal and scenario, preserves the main plan, an
   const ledger = contingencyFixture([contingencyEntry, { ...contingencyEntry, key: "campaign", goal: "salary", cents: 200000, conservativeCents: 0, highEndCents: 300000 }]);
   const view = contingencyFundingStatement(groups, ledger, config.startsOn);
   for (const [index, group] of view.entries()) for (const scenario of REVENUE_SCENARIOS) {
-    expect(value(group, "total", scenario)).toBe(value(groups[index], "total", scenario) + ledger.totals[group.key][scenario]);
+    const excess = Math.max(0, value(groups[1], "total", scenario) + ledger.totals.salary[scenario] - groups[1].targetCents);
+    expect(value(group, "total", scenario)).toBe(value(groups[index], "total", scenario) + ledger.totals[group.key][scenario] + (index ? -excess : excess));
     for (const row of group.rows.filter(row => row.components))
       expect(row.components.reduce((sum, key) => sum + value(group, key, scenario), 0)).toBe(row.values[scenario]);
     expect(group.rows.filter(row => row.kind === "line").reduce((sum, row) => sum + row.values[scenario], 0)).toBe(value(group, "total", scenario));
