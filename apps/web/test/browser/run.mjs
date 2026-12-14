@@ -437,20 +437,35 @@ try{
     await check(`window.fixture.requests.length===${reads}&&window.fixture.requests.every(r=>r.method==='GET')`,'Statement viewing made a request or write');
     await call('Page.navigate',{url:origin+'/?revenue=1&samePeriod=1&campaignCap=1'});
     const campaignStatement=`${first}.querySelector('article[aria-label="Campaign goal statement"]')`;
-    // The first forecast can render before the pledge revision triggers its second read.
-    const readyStatements = `location.search.includes('campaignCap=1') && ${button('Reload saved totals','document')}?.disabled===false && ${first}?.innerText.includes('Excess above the Campaign goal')`;
-    const pair = `[${amount('total')},${campaignStatement}.querySelector('[data-statement-row="total"] td').textContent]`;
-    await waitFor(`${readyStatements} && ${pair}.every(value=>value.includes('$'))`);
-    assert.deepEqual(await evaluate(pair), ['$1,260,000.00','$820,000.00'], 'Expected P&L and capped Campaign totals at '+width);
-    await check(`${campaignStatement}.innerText.includes('-$50,000.00')&&${statement}.innerText.includes('$50,000.00')&&document.documentElement.scrollWidth<=innerWidth`, 'Campaign transfer lines or layout incorrect');
+    // Pledge verification may temporarily clear a previously rendered forecast.
+    // Read one coherent snapshot; never test a different render than the one we awaited.
+    const checkCap = async (scenario, total, credit, debit) => {
+      let previous;
+      for (let attempt=0; attempt<120; attempt++) {
+        const snapshot = await evaluate(`(()=>{
+          if (!location.search.includes('campaignCap=1') || ${button('Reload saved totals','document')}?.disabled!==false ||
+              ${first}?.querySelector('select')?.value!=='${scenario}') return null;
+          const line = (group,label) => [...group.querySelectorAll('tbody tr')].find(r=>r.querySelector('th')?.textContent===label)?.querySelector('td')?.textContent ?? null;
+          const pl=${statement}, campaign=${campaignStatement};
+          const totals=[pl,campaign].map(g=>g?.querySelector('[data-statement-row="total"] td')?.textContent);
+          if(!totals.every(t=>t?.includes('$'))) return null;
+          return [...totals,line(pl,'Excess above the Campaign goal'),line(campaign,'Less: excess applied to P&L'),document.documentElement.scrollWidth<=innerWidth];
+        })()`);
+        if(snapshot && JSON.stringify(snapshot)===JSON.stringify(previous)) {
+          assert.deepEqual(snapshot,[total,'$820,000.00',credit,debit,true],scenario+' Campaign cap, transfers and layout at '+width);
+          return;
+        }
+        previous=snapshot;
+        await pause(100);
+      }
+      throw new Error('Campaign cap did not settle: '+scenario+' at '+width);
+    };
+    await checkCap('expected','$1,260,000.00','$50,000.00','-$50,000.00');
     await field('select','conservative');
-    await waitFor(`${first}.querySelector('select').value==='conservative' && ${amount('total')}==='$1,130,000.00'`);
-    assert.deepEqual(await evaluate(pair), ['$1,130,000.00','$820,000.00'], 'Conservative P&L and Campaign totals at '+width);
-    await check(`!${campaignStatement}.innerText.includes('Less: excess')&&!${statement}.innerText.includes('Excess above the Campaign goal')`,'Expected excess leaked into Conservative');
+    await checkCap('conservative','$1,130,000.00',null,null);
     await field('select','highEnd');
-    await waitFor(`${first}.querySelector('select').value==='highEnd' && ${campaignStatement}.innerText.includes('-$100,000.00')`);
-    assert.deepEqual(await evaluate(pair), ['$1,310,000.00','$820,000.00'], 'High-end P&L and Campaign totals at '+width);
-    await check(`${campaignStatement}.innerText.includes('-$100,000.00')&&${amount('total')}==='$1,310,000.00'&&window.fixture.requests.every(r=>r.method==='GET')`,'High-end excess was not recalculated read-only');
+    await checkCap('highEnd','$1,310,000.00','$100,000.00','-$100,000.00');
+    await check(`window.fixture.requests.every(r=>r.method==='GET')`,'Scenario changes made a write');
     await finish('funding-statement-scenarios-subtotals-and-source-navigation',width);
   }
   for (const width of [1280,390,320]) {
