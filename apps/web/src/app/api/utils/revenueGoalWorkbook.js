@@ -158,9 +158,14 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       ...["conservative", "highEnd"].flatMap(key => { const scenario = installmentScenario(item, key); return [money(scenario.countableCents), money(scenario.salaryAllocationCents), money(scenario.revenueAllocationCents)]; }),
     ]), [3, 4, 7, 8, 10, 11, 12, 13, 14, 15],
     "Scenarios are alternatives, not additional gifts. Expected supplies the main tallies. Saved splits override the automatic rule and retain their percentages as balances fall. Excluded dollars stay excluded and approvals are capped at the unpaid balance. Blank split columns mean automatic allocation; see Allocations for totals. No NXT fund designations change.");
-  sheet("Opportunities", "Projected opportunity installments", ["Donor", "Opportunity", "Conservative counted", "Expected counted", "High-end counted", "Review status", "Source note"],
-    (opportunityForecast?.entries || []).map(item => [item.constituentName, item.title, money(item.countedConservativeCents), money(item.countedCents), money(item.countedHighEndCents), item.issue || "Included", item.reason]), [2, 3, 4],
-    "App-only annual forecasts checked against saved pledges. Held or changed opportunities remain visible but are excluded from forecast totals.");
+  sheet("Opportunities", "Projected opportunity installments", ["Donor", "Opportunity", "Conservative total", "Expected total", "High-end total", "Review status", "Source note",
+    "Conservative campaign", "Conservative P&L", "Expected campaign", "Expected P&L", "High-end campaign", "High-end P&L"],
+    (opportunityForecast?.entries || []).map(item => [item.constituentName, item.title, money(item.countedConservativeCents), money(item.countedCents), money(item.countedHighEndCents), item.issue || "Included", item.reason,
+      ...["Conservative", "", "HighEnd"].flatMap(prefix => {
+        const total = item[`counted${prefix}Cents`], campaign = item[`counted${prefix}CampaignCents`] ?? 0;
+        return [money(campaign), money(total - campaign)];
+      })]), [2, 3, 4, 7, 8, 9, 10, 11, 12],
+    "Campaign plus P&L equals each scenario total. These are portions, not additional amounts. Held or changed opportunities are excluded from both goals.");
   sheet("Savings", "Operating and salary savings", ["Item", "Goal", "Status", "Amount", "Source note"],
     (data.savings?.entries || []).filter(item => !item.archived).map(item => [item.label,
       item.category === "operating" ? REVENUE_GOAL_LABELS.unrestricted : item.category === "salary" ? REVENUE_GOAL_LABELS.salary : null,
@@ -198,6 +203,7 @@ export async function revenueGoalWorkbook(sources, now = new Date()) {
       ["P&L budget cash estimate", item.samePeriodCashCents], ["P&L gift tax estimate", item.samePeriodTaxCents],
       ...campaignEstimateRows(config, item).map(row => [`Campaign: ${row.label}`, row.cents]),
       ["P&L opportunity forecast", item.opportunityExpectedCents],
+      ["Campaign opportunity forecast", item.salaryOpportunityCents],
       ["Expected operating savings", item.operatingSavingsExpectedCents], ["Expected salary savings used", item.salarySavingsExpectedCents]])
       allocations.push([SCENARIO_LABELS[key], label, money(value)]);
   }

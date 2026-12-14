@@ -1,9 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import styles from "@/app/reports/opportunity-pipeline/pipeline.module.css";
-import { opportunityScenarioDraftError } from "@/utils/opportunityScenarios";
+import { opportunityCases, opportunityDraftPreview } from "@/utils/opportunityScenarios";
+import { revenueMoney } from "@/utils/fyRevenueGoals";
 
 const API = "/api/reports/fy-revenue-goals/opportunity-installments";
+const dollars = cents => cents == null ? "" : (cents / 100).toFixed(2);
+const draftFor = entry => ({
+  ...Object.fromEntries(opportunityCases.flatMap(s => [
+    [s.amount, dollars(entry?.[s.totalField])], [s.campaign, dollars(entry?.[s.campaignField])],
+  ])),
+  include: entry?.include || false, confirmed: false, reason: "",
+});
 async function request(id, options = {}) {
   const response = await fetch(`${API}?opportunityId=${encodeURIComponent(id)}`, { cache: "no-store", ...options });
   const value = await response.json().catch(() => null);
@@ -13,16 +21,12 @@ async function request(id, options = {}) {
 export default function OpportunityInstallmentEditor({ opportunityId, onClose, onSaved, visible = true }) {
   const dialog = useRef(null), working = useRef(false), active = useRef(null);
   const [data, setData] = useState(null), [busy, setBusy] = useState(true), [error, setError] = useState("");
-  const [draft, setDraft] = useState({ amount: "", conservativeAmount: "", highEndAmount: "", include: false, confirmed: false, reason: "" });
+  const [draft, setDraft] = useState(() => draftFor(null));
   const [dirty, setDirty] = useState(false), [uncertain, setUncertain] = useState(false);
-  const draftError = opportunityScenarioDraftError(draft);
+  const { error: draftError, splits } = opportunityDraftPreview(draft);
   function accept(value) {
     setData(value);
-    const entry = value.editor.entry;
-    setDraft({ amount: entry?.cents == null ? "" : (entry.cents / 100).toFixed(2),
-      conservativeAmount: entry?.conservativeCents == null ? "" : (entry.conservativeCents / 100).toFixed(2),
-      highEndAmount: entry?.highEndCents == null ? "" : (entry.highEndCents / 100).toFixed(2),
-      include: entry?.include || false, confirmed: false, reason: "" });
+    setDraft(draftFor(value.editor.entry));
     setDirty(false); setUncertain(false);
   }
   useEffect(() => {
@@ -59,19 +63,28 @@ export default function OpportunityInstallmentEditor({ opportunityId, onClose, o
         {error && <p role="alert">{error}</p>}
         {(!data || uncertain) && !busy && <button type="button" onClick={() => run(false)}>Reload saved details</button>}
         {data && <><p><strong>{data.editor.constituentName}</strong><br />{data.editor.title}</p>
-          <p>Enter only the unpaid amount expected this fiscal year, not the entire opportunity. This does not change NXT, mark the opportunity funded, or record received cash.</p>
+          <p>Enter only the unpaid amount for this fiscal year. Enter the portion for Campaign and the rest goes to P&amp;L. Leave Campaign blank on Expected for all P&amp;L.</p>
           {data.editor.issue && <p role="status" className={styles.notice}>{data.editor.issue}</p>}
           {data.editor.entry?.issue && <p role="status" className={styles.notice}>{data.editor.entry.issue}</p>}
-          <fieldset disabled={busy || uncertain || !data.activeFiscalYear || !data.editor.version} className={styles.editFields}>
-            <label>Annual installment amount (optional)<input inputMode="decimal" value={draft.amount} onChange={e => change({ amount: e.target.value })} placeholder="0.00" /></label>
-            <p>This is the expected amount. Optional scenarios below are alternatives for the same fiscal year, not additional funding. Leave either blank to use the expected amount.</p>
-            <label>Conservative amount (optional)<input inputMode="decimal" value={draft.conservativeAmount} onChange={e => change({ conservativeAmount: e.target.value })} placeholder="Use expected amount" /></label>
-            <label>High-end amount (optional)<input inputMode="decimal" value={draft.highEndAmount} onChange={e => change({ highEndAmount: e.target.value })} placeholder="Use expected amount" /></label>
-            <p>Conservative can be $0 up to the expected amount. High-end must be at least the expected amount.</p>
-            {draftError && <p role="status">{draftError}</p>}
-            <label className={styles.confirm}><input type="checkbox" checked={draft.include} onChange={e => change({ include: e.target.checked })} />Include in {data.period.label} Expected this FY and the unrestricted projection</label>
-            <p>{data.period.startsOn} through {data.period.endsOn}. This choice does not carry forward to another fiscal year. Uncheck it when the amount is received or included elsewhere.</p>
-            {draft.include && <label className={styles.confirm}><input type="checkbox" checked={draft.confirmed} onChange={e => setDraft({ ...draft, confirmed: e.target.checked })} />This is eligible unrestricted funding, still unpaid, and not included in cash, manual contributions, savings, or pledge installments. I checked for overlap, including gifts not linked to this opportunity.</label>}
+          <fieldset disabled={busy || uncertain || !data.activeFiscalYear || !data.editor.version} className={styles.installmentPlan}>
+            {opportunityCases.map(({ key, label, amount, campaign }) => {
+              const expected = key === "expected", split = splits?.[key];
+              return <div key={key} className={styles.installmentRow}>
+                <strong>{label}</strong>
+                <label>Installment ($)<input name={amount} inputMode="decimal" aria-label={expected ? "Annual installment amount" : `${label} amount`}
+                  value={draft[amount]} onChange={e => change({ [amount]: e.target.value })}
+                  placeholder={expected ? "0.00" : dollars(splits?.expected?.total) || "Use Expected"} /></label>
+                <label>Campaign ($)<input name={campaign} inputMode="decimal" aria-label={`${label} campaign amount`}
+                  value={draft[campaign]} onChange={e => change({ [campaign]: e.target.value })}
+                  placeholder={dollars(split?.campaign) || "0.00"} /></label>
+                <div>P&amp;L remainder<strong aria-live="polite">{split ? revenueMoney(split.revenue) : "Not set"}</strong></div>
+              </div>;
+            })}
+            {draftError && <p role="status" className={styles.error}>{draftError}</p>}
+            <p>Conservative and High-end are optional alternatives. Blank amounts use Expected. Blank Campaign amounts use the Expected percentage. Enter 0 for no campaign funding.</p>
+            <label className={styles.confirm}><input type="checkbox" checked={draft.include} onChange={e => change({ include: e.target.checked })} />Include in {data.period.label} year-end projections</label>
+            <p>{data.period.startsOn} through {data.period.endsOn}. This does not change NXT. Uncheck when received or counted elsewhere.</p>
+            {draft.include && <label className={styles.confirm}><input type="checkbox" checked={draft.confirmed} onChange={e => setDraft({ ...draft, confirmed: e.target.checked })} />I confirmed these amounts are eligible for the selected goals, still unpaid, and not already counted in cash, manual entries, savings or pledges, including gifts not linked here.</label>}
             <label>Reason / planning note<textarea required maxLength={500} value={draft.reason} onChange={e => change({ reason: e.target.value })} /></label>
           </fieldset>
           {!data.activeFiscalYear && <p role="status">Update the dashboard fiscal year before editing.</p>}

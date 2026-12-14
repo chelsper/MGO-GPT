@@ -21,6 +21,19 @@ async function exported(input = revenueExportFixture()) {
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(result.bytes);
   return { workbook, result };
 }
+it("keeps opportunity splits in projections and reconciles PDF and Excel to their scenario portions", async () => {
+  const input = revenueExportFixture();
+  Object.assign(input.opportunityForecast, { campaignTotalCents: 1500000, conservativeCampaignTotalCents: 0, highEndCampaignTotalCents: 4000000,
+    entries: [{ constituentName: "Sample", title: "Opportunity", countedConservativeCents: 0, countedCents: 5000000, countedHighEndCents: 10000000,
+      countedConservativeCampaignCents: 0, countedCampaignCents: 1500000, countedHighEndCampaignCents: 4000000 }] });
+  const { workbook } = await exported(input);
+  expect(workbook.getWorksheet("Opportunities").getRow(7).values.slice(9, 15)).toEqual([0, 0, 15000, 35000, 40000, 60000]);
+  const rows = workbook.getWorksheet("Allocations").getSheetValues();
+  expect(rows.find(row => row?.[2] === "Expected" && row?.[3] === "Campaign opportunity forecast")[4]).toBe(15000);
+  const report = revenueGoalExport(input, exportTime), lines = report.blocks.filter(b => b.title === "3. Projected").flatMap(b => b.rows);
+  expect(lines.find(r => r.label === "Opportunity forecasts").cents).toBe(3500000);
+  expect(lines.find(r => r.label === "Campaign opportunity forecasts").cents).toBe(1500000);
+});
 it("keeps both export goal labels and omits zero cash funds without dropping credits", async () => {
   const input = revenueExportFixture();
   const snapshot = input.cashData.snapshot;

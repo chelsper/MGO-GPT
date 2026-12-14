@@ -15,7 +15,7 @@ it("saves the optional amount and explicit FY inclusion only to the app endpoint
   fireEvent.click(screen.getByLabelText(/Include in FY27/));
   fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Unpaid annual portion" } });
   const save = screen.getByRole("button", { name: "Save app-only installment" }); expect(save).toBeDisabled();
-  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/)); fireEvent.click(save);
+  fireEvent.click(screen.getByLabelText(/eligible for the selected goals/)); fireEvent.click(save);
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls.every(([url]) => url.startsWith("/api/reports/fy-revenue-goals/opportunity-installments"))).toBe(true);
@@ -35,7 +35,7 @@ it("keeps an overlap excluded while allowing removal from the projection", async
   fetch.mockResolvedValueOnce(Response.json({ forecast: { ...forecast, editor: { ...forecast.editor, issue: "Linked pledge already counted", entry: { cents: 10000, include: true } } } }));
   render(<Editor opportunityId="1" onClose={vi.fn()} />);
   fireEvent.change(await screen.findByLabelText(/Reason/), { target: { value: "Now in pledge source" } });
-  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/));
+  fireEvent.click(screen.getByLabelText(/eligible for the selected goals/));
   expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
   fireEvent.click(screen.getByLabelText(/Include in FY27/)); expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeEnabled();
 });
@@ -61,14 +61,37 @@ it("loads zero scenarios, requires reconfirmation after editing, and submits onl
   expect(await screen.findByLabelText(/Conservative amount/)).toHaveValue("0.00");
   expect(screen.getByLabelText(/High-end amount/)).toHaveValue("200.00");
   fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Revised estimate" } });
-  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/));
+  fireEvent.click(screen.getByLabelText(/eligible for the selected goals/));
   fireEvent.change(screen.getByLabelText(/High-end amount/), { target: { value: "250" } });
-  expect(screen.getByLabelText(/eligible unrestricted funding/)).not.toBeChecked();
+  expect(screen.getByLabelText(/eligible for the selected goals/)).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
-  fireEvent.click(screen.getByLabelText(/eligible unrestricted funding/));
+  fireEvent.click(screen.getByLabelText(/eligible for the selected goals/));
   fireEvent.click(screen.getByRole("button", { name: "Save app-only installment" }));
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   expect(JSON.parse(fetch.mock.calls[1][1].body).input).toMatchObject({ amount: "100.00", conservativeAmount: "0.00", highEndAmount: "250", confirmed: true });
+});
+it("previews inherited percentages, allows a zero override and requires reconfirmation before saving", async () => {
+  fetch.mockResolvedValueOnce(Response.json({ forecast: { ...forecast, editor: { ...forecast.editor,
+    entry: { cents: 10000, conservativeCents: 8000, highEndCents: 15000, campaignCents: 3000, highEndCampaignCents: 0, include: true } } } }));
+  const onClose = vi.fn();
+  render(<Editor opportunityId="1" onClose={onClose} />);
+  expect(await screen.findByLabelText("Expected campaign amount")).toHaveValue("30.00");
+  expect(screen.getByLabelText("High-end campaign amount")).toHaveValue("0.00");
+  expect(screen.getByLabelText("Conservative campaign amount")).toHaveAttribute("placeholder", "24.00");
+  for (const value of ["$70.00", "$56.00", "$150.00"]) expect(screen.getByText(value)).toBeVisible();
+  const confirm = screen.getByLabelText(/eligible for the selected goals/);
+  const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change(/Reason/, "Review"); fireEvent.click(confirm);
+  change("Conservative campaign amount", "81");
+  expect(screen.getByRole("status")).toHaveTextContent("Conservative campaign funding cannot exceed");
+  expect(confirm).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Save app-only installment" })).toBeDisabled();
+  change("Conservative campaign amount", "20");
+  expect(screen.getByText("$60.00")).toBeVisible();
+  fireEvent.click(confirm);
+  fireEvent.click(screen.getByRole("button", { name: "Save app-only installment" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(JSON.parse(fetch.mock.calls[1][1].body).input).toMatchObject({ campaignAmount: "30.00", conservativeCampaignAmount: "20", highEndCampaignAmount: "0.00" });
 });
 it("does not save a scenario on cancel and protects unsaved edits", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false), onClose = vi.fn();

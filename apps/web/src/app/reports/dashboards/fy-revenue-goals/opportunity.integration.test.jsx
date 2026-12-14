@@ -26,13 +26,33 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async url => Response.json(url === OPP ? { forecast, canManage: true } : url.endsWith("/budget-pledges") ? pledge : url.endsWith("/budget-cash") ? cash : revenue)));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-it("shows selected annual amounts separately and adds them only to the P&L projection", async () => {
+it("keeps existing unsplit opportunities entirely in the P&L projection", async () => {
   render(<Page />);
   await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,850.00"));
   expect(scope().getByText("Counted toward goal").nextElementSibling).toHaveTextContent("$2,100.00");
   expect(scope().getByRole("progressbar")).not.toHaveAttribute("aria-valuetext", expect.stringContaining("$2,850.00"));
   show("Funding Details");
   expect(within(screen.getByRole("region", { name: "Opportunity forecasts" })).getByText(/Fictional Donor/)).toBeVisible();
+  expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
+});
+it("shows each share once in its own projection, without changing counted or pledged amounts", async () => {
+  const next = { ...revenue, goal: { ...revenue.goal, salaryGoal: {
+    cents: 85000000, fundGroup: "impact", fundName: defaultBudgetFundNames().impact, includeReinvestment: true,
+  } } };
+  pledge.snapshot.fundTotals = [{ fundName: "Other", countableCents: 50000 }];
+  Object.assign(forecast, { campaignTotalCents: 10000, conservativeCampaignTotalCents: 10000, highEndCampaignTotalCents: 10000 });
+  forecast.entries[0].countedCampaignCents = 10000;
+  const original = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, options) => url === API ? Response.json(next) : original(url, options));
+  render(<Page />);
+  await waitFor(() => expect(scope().getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$2,650.00"));
+  const campaign = within(screen.getByRole("region", { name: "Campaign goal" }));
+  expect(campaign.getByText("Projected year-end total").nextElementSibling).toHaveTextContent("$200.00");
+  expect(scope().getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$2,500.00");
+  expect(campaign.getByText("Counted + pledged").nextElementSibling).toHaveTextContent("$100.00");
+  show("Funding Details");
+  const table = screen.getByRole("table", { name: "FY27 opportunity projections by goal" });
+  expect(within(table).getByRole("row", { name: /Expected/ })).toHaveTextContent("Expected$100.00$150.00$250.00");
   expect(fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 it("preserves cash while holding the projection on forecast failure, then recovers from a saved-only reload", async () => {

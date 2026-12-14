@@ -201,8 +201,12 @@ try{
     first=`document.querySelector('dialog[open]')`;
     await waitFor(`!!${first}?.querySelector('input[inputmode="decimal"]')`);
     await field('input[inputmode="decimal"]','2500');
-    await field('fieldset label:nth-of-type(2) input', '0');
-    await field('fieldset label:nth-of-type(3) input', '4000');
+    await field('input[name="conservativeAmount"]', '0');
+    await field('input[name="highEndAmount"]', '4000');
+    await field('input[name="campaignAmount"]', '1000');
+    await check(`${first}.innerText.includes('$1,500.00')&&${first}.innerText.includes('$2,400.00')`, 'Expected and high-end P&L amounts missing');
+    await field('input[name="highEndCampaignAmount"]', '2000');
+    await check(`${first}.innerText.includes('$2,000.00')&&${first}.scrollWidth<=${first}.clientWidth+1`, 'Campaign override or allocation layout failed');
     await clickNode(`${first}.querySelector('input[type="checkbox"]')`);
     await field('textarea','Fictional unpaid FY amount');
     await check(`${button('Save app-only installment')}.disabled`,'Forecast inclusion needs explicit overlap confirmation');
@@ -211,10 +215,12 @@ try{
     await waitFor(`!document.querySelector('dialog[open]')`);
     await check(`window.fixture.installmentWrite?.opportunityId==='nxt:901'&&window.fixture.installmentWrite?.amount==='2500'&&window.fixture.installmentWrite?.include===true`,'Source-only FY Revenue amount was not saved under the correct opportunity');
     await check(`window.fixture.installmentWrite?.conservativeAmount==='0'&&window.fixture.installmentWrite?.highEndAmount==='4000'`,'Alternative forecasts were not saved with the expected installment');
+    await check(`window.fixture.installmentWrite.campaignAmount==='1000'&&window.fixture.installmentWrite.highEndCampaignAmount==='2000'`, 'Goal splits missing from the app save');
     await check(`document.body.innerText.includes('$5,000.00')&&!${button('Mark funded','document')}`,'App-only planning changed opportunity amounts or enabled NXT funding');
     await click('Set FY Revenue amount for Fictional newly discovered opportunity','document');
     await waitFor(`document.querySelector('dialog[open] input[inputmode="decimal"]')?.value==='2500.00'`);
-    await check(`document.querySelector('dialog[open] fieldset label:nth-of-type(2) input').value==='0.00'&&document.querySelector('dialog[open] fieldset label:nth-of-type(3) input').value==='4000.00'`,'Saved scenario amounts did not reopen correctly');
+    await check(`${first}.querySelector('input[name="conservativeAmount"]').value==='0.00'&&${first}.querySelector('input[name="highEndAmount"]').value==='4000.00'`,'Saved scenario amounts did not reopen correctly');
+    await check(`${first}.querySelector('input[name="campaignAmount"]').value==='1000.00'&&${first}.querySelector('input[name="highEndCampaignAmount"]').value==='2000.00'`, 'Saved goal splits did not reopen correctly');
     await click('Cancel','document');
     await finish('pipeline discovered opportunity app-only FY Revenue planning',width);
     await clickNode(`[...document.querySelectorAll('summary')].find(el=>el.textContent==='More refresh options')`);
@@ -226,7 +232,7 @@ try{
     await check(`JSON.stringify(window.fixture.requests.filter(r=>r.url.endsWith('/refresh')).map(r=>r.body.action).slice(-2))==='["query","continue"]'`,'Targeted action did not remain explicit');
     await click('Set FY Revenue amount for Fictional newly discovered opportunity','document');
     await waitFor(`document.querySelector('dialog[open] input[inputmode="decimal"]')?.value==='2500.00'`);
-    await check(`document.querySelector('dialog[open] fieldset label:nth-of-type(3) input').value==='4000.00'`,'Targeted refresh changed app-only forecasts');
+    await check(`${first}.querySelector('input[name="highEndAmount"]').value==='4000.00'&&${first}.querySelector('input[name="campaignAmount"]').value==='1000.00'&&${first}.querySelector('input[name="highEndCampaignAmount"]').value==='2000.00'`,'Targeted refresh changed app-only forecasts or goal splits');
     await click('Cancel','document');
     await shot(`pipeline-query-${width}`);await finish('pipeline targeted query refresh preserves FY planning and broader freshness',width);
     await evaluate(`window.fixture.removedNxtOpportunity=true`);
@@ -234,7 +240,7 @@ try{
     await click('Refresh query prospects','document');
     await waitFor(`document.body.innerText.includes('1 opportunities checked for 1 query prospects and 1 person from the previous query')`);
     await check(`!document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('$2,000.00')`,'Reconciled missing opportunity remained in active totals');
-    await check(`document.body.innerText.includes('outside active totals')&&window.fixture.installmentWrite.amount==='2500'&&window.fixture.installmentWrite.highEndAmount==='4000'`,'Missing opportunity review lost saved forecast amounts');
+    await check(`document.body.innerText.includes('outside active totals')&&window.fixture.installmentWrite.amount==='2500'&&window.fixture.installmentWrite.highEndAmount==='4000'&&window.fixture.installmentWrite.campaignAmount==='1000'&&window.fixture.installmentWrite.highEndCampaignAmount==='2000'`,'Missing opportunity review lost saved forecast amounts or splits');
     await clickNode(`[...document.querySelectorAll('button')].find(el=>el.textContent.startsWith('Needs FY / review'))`);
     await check(`document.body.innerText.includes('Fictional newly discovered opportunity')&&document.body.innerText.includes('Not returned by the latest NXT refresh')`,'Reconciled opportunity history was lost');
     await click('Show details for Fictional newly discovered opportunity','document');

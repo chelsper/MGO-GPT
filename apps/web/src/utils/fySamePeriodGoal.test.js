@@ -8,6 +8,26 @@ const goal = { activeFiscalYear: true, totalCents: 100000, salary: { targetCents
 const pledges = { period, refreshedAt: "saved", outstandingCents: 40000, countableCents: 40000, fundTotals: [{ fundName: "Impact", countableCents: 20000 }, { fundName: "Other", countableCents: 20000 }] };
 const opportunities = { period, activeFiscalYear: true, pledgeRefreshedAt: "saved", totalCents: 3000 };
 const comparison = { period, ready: true, tax: { cents: 15000 }, cash: { cents: 30000, impactCents: 20000 } };
+it("separates each opportunity scenario without moving cash, savings or pledged amounts", () => {
+  const split = { ...opportunities, campaignTotalCents: 1200, conservativeTotalCents: 2400, conservativeCampaignTotalCents: 0,
+    highEndTotalCents: 4000, highEndCampaignTotalCents: 4000 };
+  const result = projectedRevenueGoal(config, goal, pledges, split, comparison);
+  expect(result).toMatchObject({ opportunityExpectedCents: 1800, salaryOpportunityCents: 1200, totalCents: 157800,
+    salaryExpectedCents: 15000, expectedCents: 25000, salarySavingsExpectedCents: 5000 });
+  expect(result.scenarios.conservative).toMatchObject({ opportunityExpectedCents: 2400, salaryOpportunityCents: 0 });
+  expect(result.scenarios.highEnd).toMatchObject({ opportunityExpectedCents: 0, salaryOpportunityCents: 4000, totalCents: 156000 });
+  const held = projectedRevenueGoal(config, goal, pledges, { ...split, campaignTotalCents: 3001 }, comparison);
+  expect(held).toMatchObject({ totalCents: null, salaryOpportunityCents: null });
+  const incomplete = projectedRevenueGoal(config, goal, pledges, { ...split, highEndCampaignTotalCents: undefined }, comparison);
+  expect(incomplete.scenarios.highEnd).toMatchObject({ totalCents: null, salaryOpportunityCents: null });
+});
+it("lets a campaign opportunity replace only the remaining automatic historical Impact estimate", () => {
+  const nonImpact = { ...pledges, fundTotals: [{ fundName: "Other", countableCents: 40000 }] };
+  const result = projectedRevenueGoal(config, goal, nonImpact, { ...opportunities, campaignTotalCents: 2000 }, comparison);
+  expect(result.scenarios.conservative).toMatchObject({ salaryOpportunityCents: 2000, opportunityExpectedCents: 1000 });
+  expect(result).toMatchObject({ salaryOpportunityCents: 2000, opportunityExpectedCents: 1000, salarySamePeriodImpactCents: 13000,
+    samePeriodCashCents: 17000, salaryExpectedCents: 0, expectedCents: 40000, totalCents: 159000 });
+});
 it("adds historical estimates to projections only and releases expected Impact installments before historical cash", () => {
   const original = structuredClone(goal), result = projectedRevenueGoal(config, goal, pledges, opportunities, comparison);
   expect(result).toMatchObject({ salaryExpectedCents: 15000, salarySavingsExpectedCents: 5000, salarySamePeriodCents: 15000,

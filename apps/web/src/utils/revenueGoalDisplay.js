@@ -37,7 +37,7 @@ export function unrestrictedProjectionRows(config, goal, expected) {
     })),
     expectedRows: [
       { label: "Pledge installments due", cents: current(expected.expectedCents), href: "#budget-pledge-heading", note: `After ${goal.salary ? "campaign funding allocation and " : ""}saved installment adjustments.` },
-      { label: "Opportunity forecasts", cents: current(expected.opportunityExpectedCents), href: "#opportunity-installments-heading" },
+      { label: "Opportunity forecasts", cents: current(expected.opportunityExpectedCents), href: "#opportunity-installments-heading", note: "Only the P&L portion of unpaid opportunities." },
       { label: "Expected operating savings", cents: current(expected.operatingSavingsExpectedCents), href: "#manual-savings" },
     ],
     estimateRows: [
@@ -52,8 +52,9 @@ export function salaryGoalDisplay(goal, expected) {
   if (!salary) return { ready: false, counted: null, projected: null };
   const counted = salary.countedCents ?? salary.allocatedCents;
   const ready = goal.activeFiscalYear && !salary.overflow && Number.isSafeInteger(counted);
-  const value = ready && expected.salaryExpectedCents !== null
-    ? BigInt(counted) + BigInt(expected.salaryExpectedCents) + BigInt(expected.salarySavingsExpectedCents || 0) + BigInt(expected.salarySamePeriodCents || 0) : null;
+  const value = ready && expected.salaryExpectedCents !== null && expected.salaryOpportunityCents !== null
+    ? BigInt(counted) + BigInt(expected.salaryExpectedCents) + BigInt(expected.salarySavingsExpectedCents || 0) +
+      BigInt(expected.salarySamePeriodCents || 0) + BigInt(expected.salaryOpportunityCents ?? 0) : null;
   const projected = value !== null && Number.isSafeInteger(Number(value)) ? Number(value) : null;
   return { ready, counted, projected };
 }
@@ -102,6 +103,8 @@ export function salaryProjectionRows(config, goal, expected, ready) {
     expectedRows: [
       { label: "Pledge installments allocated to campaign funding", cents: current(expected.salaryExpectedCents), href: "#budget-pledge-heading", note: "Saved splits take priority; unassigned Impact Fund installments fill the remaining campaign funding need." },
       { label: "Expected salary savings", cents: current(expected.salaryExpectedCents !== null ? expected.salarySavingsExpectedCents : null), href: "#manual-savings", note: "Limited to the remaining need; excess is not transferred to the P&L goal." },
+      { label: "Campaign opportunity forecasts", cents: current(expected.salaryOpportunityCents === undefined ? 0 : expected.salaryOpportunityCents),
+        href: "#opportunity-installments-heading", note: "Only the campaign portion of unpaid opportunities." },
     ],
     estimateRows: campaignEstimateRows(config, expected).map(row => ({ ...row, cents: current(row.cents), href: "#same-period-heading" })),
   };

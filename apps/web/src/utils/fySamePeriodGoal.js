@@ -20,19 +20,17 @@ export function projectedRevenueGoal(config, goal, pledges, opportunities, compa
     const counted = Number.isSafeInteger(goal.totalCents) && manual !== null && expectedManual !== null
       ? safe(BigInt(goal.totalCents) - BigInt(expectedManual) + BigInt(manual)) : null;
     countedScenarios[key] = counted;
-    const opportunityAmount = opportunities?.[`${key}TotalCents`] ?? projected.opportunityExpectedCents;
-    const scenarioOpportunities = opportunities === undefined ? undefined : { ...opportunities, totalCents: opportunityAmount };
     const scenarioComparison = comparisonForScenario(comparison, config, key);
-    const next = calculateProjectedRevenueGoal(config, { ...goal, totalCents: counted }, pledgeScenarioSnapshot(pledges, key), scenarioOpportunities, scenarioComparison);
+    const next = calculateProjectedRevenueGoal(config, { ...goal, totalCents: counted }, pledgeScenarioSnapshot(pledges, key), opportunities, scenarioComparison, key);
     // Invalid or unavailable scenario inputs never silently become a zero forecast.
-    scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null } : next;
+    scenarios[key] = opportunityCases[`${key}TotalCents`] === null ? { ...next, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryOpportunityCents: null } : next;
   }
   return { ...projected, conservativeTotalCents: scenarios.conservative.totalCents,
     highEndTotalCents: scenarios.highEnd.totalCents, scenarios, countedScenarios, overlap };
 }
 
-function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, comparison) {
-  const base = unrestrictedExpectedGoal(config, goal, pledges, opportunities);
+function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, comparison, scenario) {
+  const base = unrestrictedExpectedGoal(config, goal, pledges, opportunities, scenario);
   if (comparison === undefined) return base;
   const waiting = { ...base, totalCents: null, remainingCents: null, aboveGoalCents: null, salaryExpectedCents: null,
     salarySamePeriodCents: null, salarySamePeriodReinvestmentCents: null, salarySamePeriodImpactCents: null,
@@ -59,7 +57,9 @@ function calculateProjectedRevenueGoal(config, goal, pledges, opportunities, com
     // historical cash estimate. Received allocations never move on a forecast.
     const automaticSalary = Math.min(allocated, Math.max(0, Number(pledgeImpact)));
     salaryExpectedCents = manualSalary + automaticSalary;
-    salaryCash = allocated - automaticSalary;
+    // Explicit opportunity splits affect forecasts only. They can displace
+    // estimated Impact cash, not actual cash or the allocation of pledges.
+    salaryCash = Math.min(allocated - automaticSalary, Math.max(0, need - automaticSalary - (base.salaryOpportunityCents ?? 0)));
     expectedCents = base.countableCents - salaryExpectedCents;
   }
   const samePeriodCashCents = safe(BigInt(cash) - BigInt(salaryCash));

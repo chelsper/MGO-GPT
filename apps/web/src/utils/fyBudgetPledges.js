@@ -1,5 +1,6 @@
 import { revenueError } from "./fyRevenueGoals";
 import { normalizeBudgetFundName } from "./fyBudgetCash";
+import { opportunityGoalAmounts } from "./opportunityScenarios";
 
 export const BUDGET_PLEDGE_QUERY_ID = "31076";
 export const BUDGET_PLEDGE_QUERY_NAME = "FY27 Budget Relieving Payments Due - JUMGOGPT";
@@ -61,7 +62,7 @@ export function pledgeAllocationBasis(snapshot, countableCents, impactName) {
     ? { manualSalaryCents: Number(salary), manualRevenueCents: Number(revenue), automaticImpactCents: Number(impact) } : null;
 }
 
-export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportunities) {
+export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportunities, scenario = "expected") {
   const samePeriod = snapshot?.period?.startsOn === config.startsOn && snapshot?.period?.endsOn === config.endsOn;
   const countable = snapshot && Object.hasOwn(snapshot, "countableCents") ? snapshot.countableCents : snapshot?.outstandingCents;
   const countableCents = samePeriod && Number.isSafeInteger(countable) && countable >= 0 && countable <= snapshot.outstandingCents ? countable : null;
@@ -79,15 +80,16 @@ export function unrestrictedExpectedGoal(config, cashGoal, snapshot, opportuniti
     } else expected = null;
   }
   let totalCents = null, remainingCents = null, aboveGoalCents = null;
-  const opportunityExpectedCents = opportunities === undefined ? 0 : opportunities?.period?.startsOn === config.startsOn &&
+  const split = opportunities === undefined ? { revenue: 0, campaign: 0 } : opportunities?.period?.startsOn === config.startsOn &&
     opportunities?.period?.endsOn === config.endsOn && opportunities.activeFiscalYear === true &&
-    opportunities.pledgeRefreshedAt === snapshot?.refreshedAt && Number.isSafeInteger(opportunities.totalCents) && opportunities.totalCents >= 0
-      ? opportunities.totalCents : null;
+    opportunities.pledgeRefreshedAt === snapshot?.refreshedAt ? opportunityGoalAmounts(opportunities, scenario) : null;
+  const opportunityExpectedCents = split && (config.salaryGoal || !split.campaign) ? split.revenue : null;
+  const salaryOpportunityCents = split?.campaign ?? null;
   if (cashGoal.activeFiscalYear && cashGoal.totalCents !== null && expected !== null && operatingSavingsExpectedCents !== null && opportunityExpectedCents !== null) {
     const total = BigInt(cashGoal.totalCents) + BigInt(expected) + BigInt(operatingSavingsExpectedCents) + BigInt(opportunityExpectedCents), remaining = BigInt(config.cents) - total;
     if (Number.isSafeInteger(Number(total)) && Number.isSafeInteger(Number(remaining))) {
       totalCents = Number(total); remainingCents = Number(remaining > 0n ? remaining : 0n); aboveGoalCents = Number(remaining < 0n ? -remaining : 0n);
     }
   }
-  return { expectedCents: expected, countableCents, allocation, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
+  return { expectedCents: expected, countableCents, allocation, salaryExpectedCents, salarySavingsExpectedCents, operatingSavingsExpectedCents, opportunityExpectedCents, salaryOpportunityCents, totalCents, remainingCents, aboveGoalCents, samePeriod };
 }

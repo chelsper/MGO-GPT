@@ -58,7 +58,7 @@ export default function SalaryGoalSummary({ config, goal, expected, comparison, 
       {savings > 0 && <p className={styles.help}>The bar includes expected salary savings allocated to this goal. These costs have not yet been avoided; they are outside the Counted + pledged headline and included once in the year-end projection.</p>}
     </div>}
     {coverage?.aboveGoalCents > 0 && <p className={styles.goalSurplus}>{revenueMoney(coverage.aboveGoalCents)} above the campaign goal including pledges.</p>}
-    <p className={styles.help}>Pledged amounts are unpaid installments allocated to campaign funding. The projection includes them once, then adds expected salary savings and FY26-based estimates. Saved gift splits take priority over automatic allocation.</p>
+    <p className={styles.help}>Pledged amounts are unpaid installments allocated to campaign funding. The projection adds the campaign share of opportunities, expected salary savings and FY26-based estimates. Saved gift splits take priority over automatic allocation.</p>
     <details className={styles.goalDetails}><summary>View campaign breakdown</summary>
     {withContingency && <p className={styles.help}>The breakdown below shows the main plan without contingency. Optional contingency is added in the source table above.</p>}
     <SalaryProjectionReview config={config} goal={goal} expected={expected} comparison={comparison} ready={ready} counted={counted} projected={projected} />
