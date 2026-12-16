@@ -1,5 +1,33 @@
 # Project Outreach Pilot
 
+## Team outreach for managers
+
+From your own **My Tasks** page, choose **Manage assignments & progress**.
+This view is for Admin and Advancement Services staff, not MGO previews.
+It covers the active Prospect Pool and outreach projects explicitly shared
+with you. Reload for the latest saved activity. Opening the dashboard does
+not refresh NXT or change any assignments.
+
+1. Choose a list, then **Unassigned**. Select people from one project, choose
+   the caller and due date, then **Review assignments**. Review the names
+   before choosing **Confirm assignments**. This changes app assignments only.
+2. For new Pool assignments, choose **Add a Pool prospect**. To update one,
+   choose **Review in Pool**. Save in the Pool form: that workflow can also
+   change prospect status in NXT. It does not assign portfolio ownership.
+3. For team follow-up, select a caller's name or search for a person or outcome.
+   **Show overdue** includes open calls and past-due callbacks. Follow-ups
+   scheduled for later have their own dates. Dates use Eastern time.
+4. Check **Needs attention** before asking someone to repeat a call. A draft
+   was not sent. An unconfirmed action may already be in NXT. Only the caller
+   should check the existing save. **No action needed** includes a reason and
+   stays in the app. A qualification alone does not prove a call took place.
+
+Each assignment counts once, not once per attempt. One person on two lists has
+two assignments. The caller table excludes unassigned work. The dashboard
+allows reassignment only before activity starts. The server rechecks access,
+the current list, assignment versions and saved activity before a batch save.
+If one selection changed, reload and review the whole selection.
+
 ## Prospect Pool and project calls in My Tasks (December 16, 2026)
 
 1. Open **My Tasks**. **Ready to call** includes both Prospect Pool and project

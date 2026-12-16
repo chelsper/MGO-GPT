@@ -383,7 +383,9 @@ export function createProjectOutreachStore(db = sql) {
           AND r.specific_user_ids @> jsonb_build_array(u.id) AND ${writerRole})
         AND EXISTS(SELECT 1 FROM report_snapshots_cache s WHERE s.report_key=$9 AND s.payload->>'generatedAt'=$10)
         AND NOT EXISTS(SELECT 1 FROM selected s LEFT JOIN project_outreach_tasks t ON t.project_key=$1 AND t.origin=$2 AND t.constituent_id=s."constituentId"
-          WHERE COALESCE(t.revision,0)<>s.version OR t.removed IS NOT NULL OR EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state IN ('processing','review')))),
+          WHERE COALESCE(t.revision,0)<>s.version OR t.removed IS NOT NULL
+          ${c.teamAssignment ? "OR t.stage<>'not_started' OR EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id)"
+            : "OR EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state IN ('processing','review'))"})),
       saved AS (INSERT INTO project_outreach_tasks(id,project_key,origin,constituent_id,assignee_id,assigned_by,name,due_date)
         SELECT s.id,a.report_key,$2,s."constituentId",$6::bigint,$3::bigint,s.name,$7::date FROM selected s CROSS JOIN eligible a
         ON CONFLICT(project_key,origin,constituent_id) DO UPDATE SET assignee_id=EXCLUDED.assignee_id,assigned_by=EXCLUDED.assigned_by,

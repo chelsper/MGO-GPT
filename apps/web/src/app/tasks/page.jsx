@@ -34,6 +34,9 @@ export default function TasksPage() {
       <a className={styles.home} href="/">Back to Home</a>
       <p className={styles.eyebrow}>ASSIGNED OUTREACH</p>
       <h1>{preview ? `${summary.workspace.name}'s Tasks` : "My Tasks"}</h1>
+      {summary?.canManageTeam && !preview && <nav className={styles.links}>
+        <a href="/tasks/manage">Manage assignments &amp; progress</a>
+      </nav>}
       <a className={styles.home} href="/tasks/practice">Practice outreach safely</a>
       <p>{preview ? "Read-only workspace preview. These are the selected MGO's assignments, not your personal calls."
         : "Your current call list opens here. Review a person, record what happened, and continue to the next."}</p>

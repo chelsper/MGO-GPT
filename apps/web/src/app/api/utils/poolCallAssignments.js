@@ -18,12 +18,12 @@ const source = `SELECT pp.id, pp.assigned_user_id, pp.prospect_name, pp.note, pp
   COALESCE(pp.current_assignment_audit_id::text, extract(epoch FROM pp.assigned_at)::text, 'original') AS cycle
   FROM prospect_pool pp LEFT JOIN constituents c ON c.id=pp.constituent_id
   WHERE pp.assignment_status='active' AND lower(trim(COALESCE(pp.solicitor_assignment_sync_state,'')))<>'success'`;
-const assignments = `SELECT p.*,
+export const poolAssignmentSql = `SELECT p.*,
   md5(concat_ws(':','qualification',$2::text,p.id,p.cycle,p.assigned_user_id,p.nxt_id))::uuid AS task_id,
   md5(concat_ws(':',p.id,p.cycle,p.assigned_user_id,p.nxt_id,extract(epoch FROM p.updated_at))) AS revision
   FROM (${source}) p`;
 
-export const poolAccess = `SELECT $1::text AS report_key FROM (${assignments}) pool
+export const poolAccess = `SELECT $1::text AS report_key FROM (${poolAssignmentSql}) pool
   JOIN users u ON u.id=pool.assigned_user_id
   WHERE u.active AND u.id=$3::bigint AND pool.revision=$4
     AND $1='@pool:'||pool.task_id::text AND pool.nxt_id ~ '^[1-9][0-9]{0,18}$'
@@ -39,7 +39,7 @@ export async function withPoolProgress(rows, origin, db = sql) {
       CASE WHEN t.stage='follow_up' THEN t.due_date::text END AS follow_up,
       t.no_action_needed->>'reason' AS closed_reason,
       e.result->>'outcome' AS outcome, e.result->>'actionDate' AS action_date, e.state
-    FROM (${assignments}) a JOIN project_outreach_tasks t
+    FROM (${poolAssignmentSql}) a JOIN project_outreach_tasks t
       ON t.id=a.task_id AND t.project_key='@pool:'||a.task_id::text AND t.origin=$2
        AND t.assignee_id=a.assigned_user_id AND t.constituent_id=a.nxt_id
     LEFT JOIN LATERAL (
@@ -70,7 +70,7 @@ export async function poolCalls(context, db = sql, taskId = null) {
   const { workspace, user, origin } = context;
   const rows = await db(`SELECT a.*, t.revision AS version, t.stage, t.due_date::text AS due_date,
     t.no_action_needed, history.events
-    FROM (${assignments}) a
+    FROM (${poolAssignmentSql}) a
     LEFT JOIN project_outreach_tasks t ON t.id=a.task_id AND t.project_key='@pool:'||a.task_id::text
       AND t.origin=$2 AND t.assignee_id=a.assigned_user_id AND t.constituent_id=a.nxt_id
     LEFT JOIN LATERAL (
@@ -134,7 +134,7 @@ export async function openPoolCall(context, db = sql) {
       ON CONFLICT(project_key,origin) DO NOTHING`, [report.key, origin, user.id, report.revision, JSON.stringify(settings)]),
     db(`INSERT INTO project_outreach_tasks(id,project_key,origin,assignee_id,assigned_by,constituent_id,name,due_date)
       SELECT a.task_id,$1,$2,$3,COALESCE(pp.assignment_updated_by,pp.created_by,$3),a.nxt_id,a.prospect_name,a.assigned_local::date
-        FROM (${assignments}) a JOIN prospect_pool pp ON pp.id=a.id
+        FROM (${poolAssignmentSql}) a JOIN prospect_pool pp ON pp.id=a.id
         WHERE a.task_id=$5::uuid AND EXISTS(${poolAccess})
         AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2)
       ON CONFLICT(id) DO NOTHING`, [report.key, origin, user.id, report.revision, pool.id]),

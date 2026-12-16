@@ -425,6 +425,7 @@ export default function ProspectPoolPage() {
   const [entries, setEntries] = useState([]);
   const [poolTab, setPoolTab] = useState("active");
   const [poolSearch, setPoolSearch] = useState("");
+  const [teamEntry, setTeamEntry] = useState("");
   const [poolSort, setPoolSort] = useState("oldest");
   const [expandedEntries, setExpandedEntries] = useState({});
   const [mgos, setMgos] = useState([]);
@@ -464,6 +465,11 @@ export default function ProspectPoolPage() {
     mountedRef.current = true;
     setHasMounted(true);
     setMountedNow(Date.now());
+    const fromTeam = new URLSearchParams(window.location.search).get("team");
+    if (fromTeam === "new" || /^[1-9]\d*$/.test(fromTeam || "")) {
+      setTeamEntry(fromTeam);
+      if (fromTeam === "new") setCreatePanelOpen(true);
+    }
     return () => {
       mountedRef.current = false;
     };
@@ -694,6 +700,7 @@ export default function ProspectPoolPage() {
       archive: poolTab === "archive", search: poolSearch, sort: poolSort,
     }, blackbaudSummaries);
     if (!isReviewer) return browsed;
+    if (teamEntry && teamEntry !== "new") return browsed.filter(entry => String(entry.id) === teamEntry);
 
     const filtered = browsed.filter((entry) => {
       if (
@@ -761,7 +768,7 @@ export default function ProspectPoolPage() {
     });
 
     return sorted;
-  }, [entries, hasMounted, isReviewer, mountedNow, reviewerFilters, poolTab, poolSearch, poolSort, blackbaudSummaries]);
+  }, [entries, hasMounted, isReviewer, mountedNow, reviewerFilters, poolTab, poolSearch, poolSort, blackbaudSummaries, teamEntry]);
 
   useEffect(() => {
     const query = createForm.prospectName.trim();
@@ -1328,6 +1335,15 @@ export default function ProspectPoolPage() {
         .prospect-pool-page :focus-visible { outline: 3px solid #818cf8; outline-offset: 3px; }
       `}</style>
       <main style={{ maxWidth: "1480px", margin: "0 auto", padding: "24px 18px 48px" }}>
+        {teamEntry && <section style={{marginBottom:18}}>
+          <a href="/tasks/manage">Back to team outreach</a>
+          <p>{isReviewer ? "Saving a new Pool assignment can update the prospect status in NXT. It does not change portfolio ownership."
+            : "Open your Advancement Services workspace to manage Pool assignments."}</p>
+          {isReviewer && teamEntry !== "new" && <>
+            {!loadingData && !visibleEntries.length && <p role="status">This assignment is no longer available here.</p>}
+            <button style={poolButtonStyle} onClick={() => {setTeamEntry("");setPoolSearch("");}}>Show all Pool entries</button>
+          </>}
+        </section>}
         {toast ? (
           <div
             style={{
@@ -1607,7 +1623,7 @@ export default function ProspectPoolPage() {
                   Add a prospect to the pool
                 </h2>
                 <p style={{ margin: "8px 0 0", fontSize: "14px", color: "#6B7280" }}>
-                  Keep the queue primary. Open this only when you are routing a new name.
+                  Assign a person to an MGO for qualification. <a href="/tasks/manage">View team outreach</a>
                 </p>
               </div>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>

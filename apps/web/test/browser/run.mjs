@@ -111,6 +111,28 @@ try{
   await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
   await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:output});
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
+  for (const width of [1280,390,320]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?scenario=team'});
+    await waitFor(`document.querySelectorAll('article').length===5`);
+    await check(`document.querySelectorAll('input[type=checkbox]').length===1 && document.documentElement.scrollWidth<=innerWidth`,'Team cards or assignment selection invalid');
+    await check(`document.body.innerText.includes('Draft, not sent to NXT') && document.body.innerText.includes('Saved to NXT')`,'Team save status unclear');
+    await check(`document.querySelector('tbody th button').getBoundingClientRect().width>80 && document.querySelector('tbody th button').getBoundingClientRect().height<80`,'Caller name collapsed on mobile');
+    if(width<500)await check(`getComputedStyle(document.querySelector('tbody tr')).display==='grid' && getComputedStyle(document.querySelector('tbody td'),'::before').content.includes('Assigned')`,'Phone progress missing a label');
+    await shot('team-outreach-'+width);
+    await click('Show 1 overdue','document');
+    await check(`document.querySelectorAll('article').length===1 && document.querySelector('article a').getAttribute('href')==='/prospect-pool?team=1'`,'Wrong overdue Pool record');
+    await clickNode(`[...document.querySelectorAll('button')].find(b=>b.textContent.endsWith('Unassigned'))`);
+    await clickNode(`document.querySelector('input[type=checkbox]')`);
+    first=`document.querySelector('[aria-label="Assign project calls"]')`;
+    await field('select','8');
+    await click('Review assignments');
+    await check(`window.fixture.requests.every(r=>r.method==='GET') && ${first}.textContent.includes("Fictional Addison")`,'Assignment saved without review');
+    await click('Confirm assignments');
+    await waitFor(`document.body.innerText.includes('Confirmed: 1')`);
+    await check(`window.fixture.requests.filter(r=>r.method==='POST').length===1 && document.querySelectorAll("article").length===4`,'Team totals or assignment write count incorrect');
+    await finish('team-assignment-and-progress',width);
+  }
   for(const width of [1280,390,320]){
     await load(width,'pool_calls');
     await check(`${first}.innerText.includes("Prospect qualification") && !!document.querySelector('article[aria-label="Fictional Blake"]')`,'Mixed assignments missing');
@@ -1261,7 +1283,8 @@ try{
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
   assert.deepEqual(results.filter(result=>result.scenario==='prospect-pool-shared-outreach').map(result=>result.width),[1280,390,320]);
-  assert.equal(results.length,163,'Incomplete browser scenario suite');
+  assert.deepEqual(results.filter(result=>result.scenario==='team-assignment-and-progress').map(result=>result.width),[1280,390,320]);
+  assert.equal(results.length,166,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));
