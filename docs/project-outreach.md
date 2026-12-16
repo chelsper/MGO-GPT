@@ -1,5 +1,43 @@
 # Project Outreach Pilot
 
+## Prospect Pool and project calls in My Tasks (December 16, 2026)
+
+1. Open **My Tasks**. **Ready to call** includes both Prospect Pool and project
+   assignments. Use **Show calls from** to focus on one list. A Pool assignment
+   is labeled **Prospect qualification**. Its first call has no assigned deadline.
+2. Read **Why you're calling** and the donor briefing. If the person appears on
+   two lists, check both assignments before calling. Saving on one card does not
+   close the other one. Do not enter the same interaction twice.
+3. Choose what happened. For a callback, choose the next date. The person
+   returns to **Ready to call** when due. Until then, look in **Scheduled
+   follow-ups** after the action is confirmed.
+4. Choose **Save to NXT** for a completed interaction. Check for **Saved to NXT**.
+   A draft is not sent. If the save is not confirmed, review the saved work;
+   do not record another call. If already entered in NXT, use **Already
+   recorded in NXT** to select and confirm the matching action.
+5. If a call is unnecessary, select **No action needed** and give the reason.
+   This stays in the app. Find closed cards in **Saved activity**.
+
+On a Pool card, **Qualification** is a separate, optional relationship
+decision. **Save qualification to NXT** updates the existing MGOGPT field,
+not the call. After saving a qualified result, **Request portfolio assignment**
+asks Advancement Services to review it. This request does not assign a solicitor.
+
+Managers still assign people in the original Pool or project. The Pool shows
+the latest saved call result, NXT confirmation status and next date, or the
+reason no action was needed. Viewing an MGO's Tasks is read-only.
+
+### Assignment boundaries
+
+Opening My Tasks reads saved information only. The app uses the current Pool
+assignment, not a name match. Missing or conflicting NXT IDs and pending help
+or assignment requests are held for review. A previous qualification alone
+is not proof of a call. Pool calls use the same action history and verification
+as projects. Each assignment cycle has its own inactive, unshared internal
+record, created on first explicit outreach activity; it is not a report or
+new portfolio assignment. Changing callers does not transfer the prior
+caller's drafts. No bulk import, query refresh or data migration is needed.
+
 ## Labeled contact fields (December 8, 2026)
 
 Managers can select up to ten additional phone/email output columns, with a type

@@ -1,5 +1,8 @@
 import sql from "@/app/api/utils/sql";
 import { buildPoolActionBody } from "@/utils/prospectPool";
+import { POOL_DECISIONS } from "@/utils/poolCalls";
+import { poolCalls, poolWorkspace } from "@/app/api/utils/poolCallAssignments";
+import { outreachUuid } from "@/utils/projectOutreach";
 import { auth } from "@/auth";
 import ensureAppSchema from "@/app/api/utils/ensureAppSchema";
 import getOrCreateUser from "@/app/api/utils/getOrCreateUser";
@@ -38,13 +41,7 @@ import {
 } from "../workflow";
 
 const LEAD_SOLICITOR_FUNDRAISER_TYPE = "Lead Solicitor";
-const MGOGPT_FOLLOW_UP_VALUES = new Set([
-  "Not interested at this time",
-  "Not interested/Does not want to be solicited",
-  "Qualified - Annual Fund",
-  "Qualified - Major Gifts",
-  "Unable to Connect",
-]);
+const MGOGPT_FOLLOW_UP_VALUES = new Set(POOL_DECISIONS);
 const SOLICITOR_ASSIGNMENT_SYNC_STATUS = {
   SUCCESS: "success",
   FAILED: "failed",
@@ -824,6 +821,20 @@ export async function PATCH(request, { params }) {
 
     const entry = existing[0];
     let body = await request.json();
+    if (searchParams.has("call")) {
+      const taskId = searchParams.get("call");
+      if (!outreachUuid(taskId) || body?.requestAction !== "save_outcome" ||
+          request.headers.get("origin") !== new URL(request.url).origin ||
+          !request.headers.get("content-type")?.startsWith("application/json") ||
+          !POOL_DECISIONS.includes(body.mgogptDispositionValue))
+        return Response.json({ error: "Open My Tasks to update qualification." }, { status: 403 });
+      const context = await poolWorkspace(request, true);
+      const [task] = (await poolCalls(context, sql, taskId)).tasks;
+      if (!task?.assigneeAvailable || task.poolId !== String(entryId) ||
+          task.revision !== searchParams.get("revision") || Number(currentUser.id) !== task.assigneeId ||
+          new Date(entry.updated_at).toISOString() !== task.snapshotAt)
+        return Response.json({ error: "Reload My Tasks to see this assignment." }, { status: 409 });
+    }
     if (body?.requestAction !== undefined) {
       try {
         body = buildPoolActionBody(body.requestAction, body);

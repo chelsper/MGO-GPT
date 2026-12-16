@@ -16,6 +16,7 @@ import { validActionDate } from "@/utils/actionEntryOptions";
 import { validateOutreachGuidance, normalizeGuidance } from "@/utils/outreachGuidance";
 import { validateExistingActionRequest, validateExistingActionTarget } from "@/utils/outreachExistingAction";
 import { createOutreachRoster } from "./projectOutreachRoster";
+import { poolAccess } from "./poolCallAssignments";
 
 const managerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['admin','advancement_services','reviewer','advancement_admin']`;
 const writerRole = `regexp_split_to_array(lower(trim(u.role)), '\\s*,\\s*') && ARRAY['mgo','admin','advancement_services','reviewer','advancement_admin']`;
@@ -29,6 +30,13 @@ const base = (c) => [
   Number(c.user.id),
   c.report.revision,
 ];
+const accessFor = c => c.pool ? poolAccess : access;
+// Pool revisions are checked against the live assignment in "allowed".
+// Report calls still require their exact saved query generation.
+function currentSource(c, key, generation) {
+  return c.pool ? `($${key}::text=$1 AND $${generation}::text IS NOT NULL AND EXISTS(SELECT 1 FROM allowed))`
+    : `EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$${key} AND payload->>'generatedAt'=$${generation})`;
+}
 const changed = () =>
   listError(
     "Access, assignments, or saved results changed. Reload outreach before continuing.",
@@ -52,6 +60,7 @@ export function createProjectOutreachStore(db = sql) {
     const lockValues = base(c);
     const result = await db.transaction(
       [
+        ...(c.pool ? [query("SELECT id FROM prospect_pool WHERE id=$1 FOR UPDATE", [c.pool.poolId])] : []),
         query(
           "SELECT report_key FROM report_configurations WHERE report_key=$1 FOR UPDATE",
           [c.report.key],
@@ -66,7 +75,7 @@ export function createProjectOutreachStore(db = sql) {
         ),
         ...(actionId ? [query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`outreach-link:${c.origin}:${actionId}`])] : []),
         query(
-          `WITH allowed AS (${access} AND ${manager ? managerRole : writerRole}) ${text}`,
+          `WITH allowed AS (${accessFor(c)} AND ${manager ? managerRole : writerRole}) ${text}`,
           [...lockValues, ...values],
         ),
       ],
@@ -77,14 +86,14 @@ export function createProjectOutreachStore(db = sql) {
     return saved[0];
   }
   const roster = createOutreachRoster({ query, mutate, writerRole });
-  const existingTaskEligible = `SELECT t.* FROM project_outreach_tasks t
+  const existingTaskEligible = c => `SELECT t.* FROM project_outreach_tasks t
     WHERE t.id=$5::uuid AND t.project_key=$1 AND t.origin=$2 AND t.assignee_id=$3::bigint
       AND t.revision=$6::integer AND t.stage<>'complete' AND t.no_action_needed IS NULL AND t.removed IS NULL
       AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
-      AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
+      AND ${currentSource(c,8,9)}
       AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
       AND NOT EXISTS(SELECT 1 FROM project_outreach_events WHERE task_id=t.id AND state<>'confirmed')`;
-  const existingEligible = `${existingTaskEligible}
+  const existingEligible = c => `${existingTaskEligible(c)}
       AND NOT EXISTS(SELECT 1 FROM project_outreach_action_links WHERE origin=$2 AND action_id=$11)
       AND NOT EXISTS(SELECT 1 FROM project_outreach_events e JOIN project_outreach_tasks other ON other.id=e.task_id
         WHERE other.origin=$2 AND e.action_id=$11)`;
@@ -115,7 +124,7 @@ export function createProjectOutreachStore(db = sql) {
           AND t.revision=$6::integer AND t.removed IS NULL AND t.constituent_id=ANY($7::text[]) AND EXISTS(SELECT 1 FROM allowed)
           AND ${reopen ? "t.stage='complete' AND t.no_action_needed IS NOT NULL" : "t.stage<>'complete' AND t.no_action_needed IS NULL"}
           AND NOT EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state<>'confirmed')
-          AND EXISTS(SELECT 1 FROM report_snapshots_cache WHERE report_key=$8 AND payload->>'generatedAt'=$9)
+          AND ${currentSource(c,8,9)}
           AND EXISTS(SELECT 1 FROM project_outreach_projects WHERE project_key=$1 AND origin=$2 AND revision=$10::integer)
         FOR UPDATE OF t
       ), saved AS (
@@ -143,12 +152,12 @@ export function createProjectOutreachStore(db = sql) {
       state = await roster.withRoster(c, state);
       if (!canWrite(c.user)) throw listError("Only the assigned caller can check recent actions.", 403);
       // Only return exclusion IDs internally, never another project's details.
-      const [target] = await query(`WITH allowed AS (${access} AND ${writerRole})
+      const [target] = await query(`WITH allowed AS (${accessFor(c)} AND ${writerRole})
         SELECT t.*, to_json(ARRAY(
           SELECT action_id FROM project_outreach_action_links WHERE origin=$2 AND action_id=ANY($11::text[])
           UNION SELECT e.action_id FROM project_outreach_events e JOIN project_outreach_tasks other ON other.id=e.task_id
           WHERE other.origin=$2 AND e.action_id=ANY($11::text[])
-        )) AS linked_action_ids FROM (${existingTaskEligible}) t`,
+        )) AS linked_action_ids FROM (${existingTaskEligible(c)}) t`,
         [...base(c), ...existingTargetValues(state, body), actionIds]);
       if (!target) throw changed();
       return target;
@@ -156,7 +165,7 @@ export function createProjectOutreachStore(db = sql) {
     async existingActionTarget(c, state, body) {
       state = await roster.withRoster(c, state);
       if (!canWrite(c.user)) throw listError("Only the assigned caller can link an action.", 403);
-      const [target] = await query(`WITH allowed AS (${access} AND ${writerRole}) ${existingEligible}`,
+      const [target] = await query(`WITH allowed AS (${accessFor(c)} AND ${writerRole}) ${existingEligible(c)}`,
         [...base(c), ...existingValues(state, body)]);
       if (!target) throw listError("This assignment changed, has unfinished NXT updates, or the action is already linked. Reload saved outreach; no replacement action is needed.", 409);
       return target;
@@ -171,7 +180,7 @@ export function createProjectOutreachStore(db = sql) {
         outcome: body.outcome, stage: body.stage, nextDate: body.nextDate, actionDate: a.actionDate,
         notes: a.description || a.summary, interactionType: a.type, projectTitle: c.report.title,
         source: "nxt_existing", fingerprint: checked.fingerprint, existingAction: a, projectConfirmed: true };
-      return mutate(c, `, eligible AS (${existingEligible} AND t.constituent_id=$16 FOR UPDATE OF t),
+      return mutate(c, `, eligible AS (${existingEligible(c)} AND t.constituent_id=$16 FOR UPDATE OF t),
         saved AS (INSERT INTO project_outreach_events(id,task_id,actor_id,result,state,action_id)
           SELECT $12::uuid,id,$3::bigint,$13::jsonb,'confirmed',$11 FROM eligible RETURNING id,task_id),
         linked AS (INSERT INTO project_outreach_action_links(origin,action_id,event_id)
@@ -486,7 +495,8 @@ export function createProjectOutreachStore(db = sql) {
           AND t.no_action_needed IS NULL AND t.removed IS NULL
           AND EXISTS(SELECT 1 FROM allowed) AND NOT EXISTS(SELECT 1 FROM existing)
           AND EXISTS(SELECT 1 FROM project_outreach_projects p WHERE p.project_key=$1 AND p.origin=$2 AND p.revision=$14::integer)
-          AND EXISTS(SELECT 1 FROM report_snapshots_cache s WHERE s.report_key=$10 AND s.payload->>'generatedAt'=$11)
+          AND ${currentSource(c,10,11)}
+          ${c.pool ? "AND t.stage<>'complete' AND NOT EXISTS(SELECT 1 FROM project_outreach_events e WHERE e.task_id=t.id AND e.state<>'confirmed')" : ""}
         ON CONFLICT(id) DO NOTHING RETURNING id,task_id),
       updated AS (UPDATE project_outreach_tasks SET stage=$12,due_date=COALESCE($13::date,due_date),revision=revision+1,updated_at=NOW()
         WHERE id IN (SELECT task_id FROM saved)),

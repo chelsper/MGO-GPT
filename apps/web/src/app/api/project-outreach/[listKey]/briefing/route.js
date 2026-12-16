@@ -5,10 +5,24 @@ import { projectTagSnapshot } from "@/app/api/utils/projectProspectingTags";
 import { createProjectOutreachStore } from "@/app/api/utils/projectOutreachStore";
 import { readOutreachSavedBriefing } from "@/app/api/utils/outreachSavedBriefing";
 import { outreachUuid } from "@/utils/projectOutreach";
+import { poolWorkspace, poolScope, poolCalls } from "@/app/api/utils/poolCallAssignments";
+import { POOL_CALLS } from "@/utils/poolCalls";
 
 const store = createProjectOutreachStore();
 
 async function authorizedAssignment(request, listKey, query) {
+  if (listKey === POOL_CALLS) {
+    const source = await poolWorkspace(request);
+    const { workspace } = source;
+    const saved = await poolCalls(source, undefined, query.get("taskId"));
+    const task = saved.tasks[0];
+    const context = poolScope(source, task);
+    if ((query.get("workspaceId") || "") !== (workspace.isActing ? String(workspace.workspaceUser.id) : "") ||
+        query.get("revision") !== task.revision || query.get("snapshotAt") !== task.snapshotAt ||
+        query.get("version") !== String(task.version) || query.get("settingsVersion") !== "1")
+      throw listError("This assignment changed. Reload My Tasks.", 409);
+    return { workspace, task, context, saved: { ...saved, snapshotAt: task.snapshotAt } };
+  }
   const workspace = await outreachWorkspace(request);
   if ((query.get("workspaceId") || "") !== (workspace.isActing ? String(workspace.workspaceUser.id) : ""))
     throw listError("The workspace changed. Return to My Tasks to reload it.", 409);

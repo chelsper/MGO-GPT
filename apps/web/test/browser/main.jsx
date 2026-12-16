@@ -56,6 +56,12 @@ if(scenario==='card_layout'){
 }
 const action={id:'909',constituentId:'123',actionDate:'2026-11-19',completedDate:'2026-11-20',category:'Phone Call',type:'Solicitation',summary:'Fictional recorded call',description:'Existing fictional NXT notes'};
 window.fixture={state,requests:[],denied:false};
+const combined=scenario==='pool_calls';
+const workspace={id:8,name:'Fictional Caller',readOnly:preview};
+if(combined){
+  Object.assign(state.tasks[0],{poolId:'45',phone:'555-0123',revision:state.revision,snapshotAt:state.snapshotAt});
+  state.tasks[1].person={phones:['555-0124']};
+}
 window.fetch=async(url,options={})=>{
   if(typeof url!=='string'||!url.startsWith('/api/'))throw new Error('Unexpected request outside fictional API');
   const body=options.body?JSON.parse(options.body):null;
@@ -72,6 +78,10 @@ window.fetch=async(url,options={})=>{
         {key:'action',title:'Last action',text:'The latest saved action is dated Nov 20, 2026: Lunch to discuss scholarship plans and a campus visit.',source:'NXT activity - Checked Dec 3, 2026'},
         {key:'pledges',title:'Pledges',text:'The saved pledge report lists 3 active pledges with $272,500.00 remaining. The next payment date listed is Jan 30, 2027.',source:'Pledge Payments report - Checked Nov 18, 2026'},
       ],activityCheckedAt:{gift:'2026-12-03T12:00:00Z',action:'2026-12-03T12:00:00Z'}});
+  }
+  if(combined&&!options.method){
+    const isPool=url.includes('/prospect-pool/outreach');
+    return Response.json({...state,workspace,settingsVersion:1,tasks:[state.tasks[isPool?0:1]]});
   }
   if(!options.method||options.method==='GET')return Response.json(state);
   if(preview)throw new Error('Preview attempted a write or NXT lookup');
@@ -107,4 +117,4 @@ window.fetch=async(url,options={})=>{
   }
   throw new Error(`Unsupported fictional operation: ${body.operation}`);
 };
-createRoot(document.getElementById('root')).render(params.has('pipeline') ? pipelineFixture() : params.has('revenue') ? revenueFixture() : <><header data-app-header className="fixtureHeader">Fictional app navigation</header>{params.has('practice') ? <Practice /> : <main><p className="fixture">Fictional data only / No NXT connection</p><h1>My Tasks</h1><Panel report={report} snapshot={extended} callerMode previewUserId={preview?8:null}/></main>}</>);
+createRoot(document.getElementById('root')).render(params.has('pipeline') ? pipelineFixture() : params.has('revenue') ? revenueFixture() : <><header data-app-header className="fixtureHeader">Fictional app navigation</header>{params.has('practice') ? <Practice /> : <main><p className="fixture">Fictional data only / No NXT connection</p><h1>My Tasks</h1><Panel report={report} snapshot={combined?undefined:extended} assigned={combined?{workspace,projects:[report]}:null} callerMode previewUserId={preview?8:null}/></main>}</>);

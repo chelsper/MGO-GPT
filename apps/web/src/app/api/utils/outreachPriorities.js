@@ -5,7 +5,7 @@ import { validActionDate } from "@/utils/actionEntryOptions";
 // Aggregate assignments and authored actions separately to avoid multiplying counts.
 // Persisted access is checked in the same statement, including for managers.
 export async function readOutreachPriorities(
-  { userId, viewerId = userId, origin, today },
+  { userId, viewerId = userId, origin, today, includeCompleted = false },
   db = sql,
 ) {
   if (!Number.isSafeInteger(userId) || userId < 1 || !Number.isSafeInteger(viewerId) || viewerId < 1 || !validActionDate(today))
@@ -26,6 +26,7 @@ export async function readOutreachPriorities(
         && ARRAY['mgo','admin','advancement_services','reviewer','advancement_admin']
   ), assignments AS (
     SELECT t.project_key,
+      count(*) FILTER (WHERE t.stage='complete') AS completed,
       count(*) FILTER (WHERE t.stage<>'complete') AS open,
       count(*) FILTER (WHERE t.stage<>'complete' AND t.due_date<$3::date) AS overdue,
       count(*) FILTER (WHERE t.stage<>'complete' AND t.due_date=$3::date) AS today,
@@ -40,6 +41,7 @@ export async function readOutreachPriorities(
     JOIN allowed a ON a.report_key=t.project_key
     WHERE t.origin=$2 AND e.actor_id=$1::bigint GROUP BY t.project_key
   ) SELECT a.report_key AS key,
+    COALESCE(t.completed,0) AS completed,
     COALESCE(t.open,0) AS open, COALESCE(t.overdue,0) AS overdue,
     COALESCE(t.today,0) AS today, COALESCE(t.upcoming,0) AS upcoming,
     COALESCE(e.drafts,0) AS drafts, COALESCE(e.verification,0) AS verification
@@ -52,8 +54,9 @@ export async function readOutreachPriorities(
       "Too many projects for this overview. Open an individual project instead.",
       422,
     );
-  return rows.map(({ key, ...counts }) => ({
+  return rows.map(({ key, completed, ...counts }) => ({
     key,
+    ...(includeCompleted ? { completed: Number(completed) } : {}),
     ...Object.fromEntries(
       Object.entries(counts).map(([name, value]) => [name, Number(value)]),
     ),

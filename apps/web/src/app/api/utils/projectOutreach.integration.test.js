@@ -16,6 +16,7 @@ vi.mock("./sql", () => ({
   },
 }));
 import schema from "./projectOutreachSchema";
+import { poolCalls, poolScope, openPoolCall, withPoolProgress } from "./poolCallAssignments";
 import { createProjectOutreachStore } from "./projectOutreachStore";
 import { readOutreachNxtReadiness } from "./projectOutreachReadiness";
 import { readOutreachPriorities } from "./outreachPriorities";
@@ -56,7 +57,7 @@ const parse = (text) =>
                   ? true
                   : v === "f"
                     ? false
-                    : ["settings", "payload", "result", "no_action_needed", "outreach_guidance", "manual_person", "removed", "details", "linked_action_ids"].includes(k)
+                    : ["events", "settings", "payload", "result", "no_action_needed", "outreach_guidance", "manual_person", "removed", "details", "linked_action_ids"].includes(k)
                       ? JSON.parse(v)
                       : v,
             ]),
@@ -214,6 +215,12 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
       CREATE TABLE blackbaud_connections(user_id bigint PRIMARY KEY,access_token text,refresh_token text,expires_at timestamptz);
       CREATE TABLE report_configurations(report_key text PRIMARY KEY,configuration_kind text,title text,active boolean,visibility text,specific_user_ids jsonb,data_configuration jsonb,updated_at timestamptz);
       CREATE TABLE report_snapshots_cache(report_key text PRIMARY KEY,payload jsonb);
+      CREATE TABLE constituents(id bigint PRIMARY KEY, blackbaud_constituent_id text);
+      CREATE TABLE prospect_pool(id bigint PRIMARY KEY,assigned_user_id bigint, assignment_status text DEFAULT 'active',
+        blackbaud_constituent_id text,constituent_id bigint,prospect_name text,note text,email text,phone text,
+        needs_contact_info boolean DEFAULT false,solicitor_requested boolean DEFAULT false,solicitor_assignment_sync_state text,
+        mgogpt_disposition_value text,mgogpt_disposition_sync_state text,mgogpt_disposition_comment text,current_assignment_audit_id bigint,
+        assignment_updated_by bigint,created_by bigint,assigned_at timestamptz,created_at timestamptz DEFAULT NOW(),updated_at timestamptz DEFAULT NOW());
       CREATE TABLE nxt_create_receipts(id bigserial PRIMARY KEY,owner_user_id bigint,kind text,payload jsonb,state text,remote_id text,verified_by_user_id bigint,verified_at timestamptz,updated_at timestamptz);`);
     await Promise.all([schema(db), schema(db)]);
   },30000);
@@ -226,6 +233,60 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
   afterAll(async () => {
     await execute("DROP SCHEMA outreach_fixture CASCADE");
     await pg?.close();
+  });
+  describe("Prospect Pool calls", () => {
+    const context = { ...caller, workspace: { workspaceUser: caller.user } };
+    const read = () => poolCalls(context, db);
+    beforeEach(async () => {
+      await execute(`TRUNCATE prospect_pool, constituents;
+        INSERT INTO constituents VALUES(1,'901');
+        INSERT INTO prospect_pool(id,assigned_user_id,prospect_name,blackbaud_constituent_id,current_assignment_audit_id)
+          VALUES(1,8,'Fictional Caller Test','123',44),(2,9,'Other','124',45),(3,8,'Archived','125',46);
+        UPDATE prospect_pool SET solicitor_assignment_sync_state='success' WHERE id=3`);
+    });
+    it("reads only current assignments, stores one draft, and blocks stale NXT claims after reassignment", async () => {
+      const { tasks } = await read();
+      expect(tasks).toHaveLength(1);
+      const [task] = tasks;
+      expect(task).toMatchObject({ constituentId:"123", events:[], stage:"not_started", version:1 });
+      expect(await execute("SELECT * FROM project_outreach_tasks")).toEqual([]);
+      const c = poolScope(context,task);
+      await openPoolCall(c,db);
+      await openPoolCall(c,db);
+      const body = { result:{...result,taskId:task.id,version:1}, settingsVersion:1, snapshotAt:task.snapshotAt };
+      await store.record(c,c.state,body,"2026-11-20");
+      const saved = (await read()).tasks[0];
+      expect(saved.events).toMatchObject([{ state:"draft", result:{ interactionType:"Qualification / Re-engagement" } }]);
+      expect(saved.version).toBe(2);
+      const visible = [{id:1,assigned_user_id:8}];
+      const progress = await withPoolProgress(visible,context.origin,db);
+      expect(progress[0].callProgress).toMatchObject({state:"draft",outcome:"reached"});
+      expect(progress[0].callProgress).not.toHaveProperty("notes");
+      const event = await store.event(c,result.eventId);
+      await execute("UPDATE prospect_pool SET assigned_user_id=9 WHERE id=1");
+      expect((await read()).tasks).toEqual([]);
+      expect(await withPoolProgress(visible,context.origin,db)).toEqual(visible);
+      await expect(store.claim(c,event,{})).rejects.toThrow(/changed/);
+      await execute("UPDATE prospect_pool SET assigned_user_id=8,current_assignment_audit_id=99 WHERE id=1");
+      expect((await read()).tasks[0].events).toEqual([]);
+      await expect(store.claim(c,event,{})).rejects.toThrow(/changed/);
+    });
+    it("closes and reopens locally, and stops on conflicting identity or a help request", async () => {
+      const [task] = (await read()).tasks;
+      const c = poolScope(context,task);
+      await openPoolCall(c,db);
+      const body = { taskId:task.id, version:1, settingsVersion:1, snapshotAt:task.snapshotAt };
+      await store.recentActionTarget(c,c.state,body);
+      await store.closeWithoutAction(c,c.state,{ ...body, reason:"Duplicate outreach" });
+      expect((await read()).tasks[0]).toMatchObject({stage:"complete",events:[],noActionNeeded:{reason:"Duplicate outreach"}});
+      await store.reopen(c,c.state,{...body,version:2});
+      expect((await read()).tasks[0].stage).toBe("not_started");
+      await execute("UPDATE prospect_pool SET needs_contact_info=true WHERE id=1");
+      await expect(store.recentActionTarget(c,c.state,{...body,version:3})).rejects.toThrow(/changed/);
+      await execute("UPDATE prospect_pool SET needs_contact_info=false,constituent_id=1 WHERE id=1");
+      expect((await read()).tasks[0].constituentId).toBeNull();
+      expect(await execute("SELECT * FROM project_outreach_events")).toEqual([]);
+    });
   });
   describe("app-only outreach roster",()=>{
     const checked={person:{constituentId:"789",name:"Fictional Morgan",lookupId:"00789",phones:["555-0102"],alternatePhones:[],emails:[],restrictions:[]},fingerprint:"a".repeat(64)};

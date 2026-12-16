@@ -9,16 +9,12 @@ import useWorkspaceView from "@/utils/useWorkspaceView";
 import { buildBlackbaudConstituentProfileUrl } from "@/utils/blackbaudLinks";
 import { buildPoolActionBody, filterPoolEntries, getPoolContactState, isPoolEntryArchived } from "@/utils/prospectPool";
 import { ProspectPoolArchiveCard, ProspectPoolNavigation, poolButtonStyle } from "@/components/ProspectPoolNavigation";
+import { POOL_DECISIONS as MGOGPT_OUTCOME_OPTIONS } from "@/utils/poolCalls";
+import { OUTREACH_OUTCOMES } from "@/utils/projectOutreach";
+import { briefingDate } from "@/utils/outreachBriefing";
 
 const DISPLAY_LOCALE = "en-US";
 const DISPLAY_TIME_ZONE = "America/New_York";
-const MGOGPT_OUTCOME_OPTIONS = [
-  "Not interested at this time",
-  "Not interested/Does not want to be solicited",
-  "Qualified - Annual Fund",
-  "Qualified - Major Gifts",
-  "Unable to Connect",
-];
 const SOLICITOR_ASSIGNMENT_SYNC_SUCCESS = "success";
 const NXT_SUMMARY_FETCH_TIMEOUT_MS = 45000;
 const NXT_SUMMARY_STALE_TIMEOUT_MS = NXT_SUMMARY_FETCH_TIMEOUT_MS + 15000;
@@ -150,6 +146,17 @@ function getStateColors(label) {
     "Contact details available": { bg: "#DCFCE7", fg: "#166534" },
   };
   return map[label] || { bg: "#E5E7EB", fg: "#374151" };
+}
+
+function PoolProgress({ progress }) {
+  if (!progress) return null;
+  if (progress.closed_reason) return <p><strong>No action needed (app only)</strong><br />{progress.closed_reason}</p>;
+  return <p>
+    <strong>{OUTREACH_OUTCOMES[progress.outcome] || "Call recorded"}</strong> on {briefingDate(progress.action_date)}
+    <br />{progress.state === "confirmed" ? "Saved to NXT" :
+      progress.state === "draft" ? "Draft only. Not sent to NXT." : "NXT save not yet confirmed."}
+    <br />{progress.follow_up ? "Follow up " + briefingDate(progress.follow_up) : "No follow-up scheduled"}
+  </p>;
 }
 
 function getQuickRequestLabel(entry) {
@@ -561,7 +568,7 @@ export default function ProspectPoolPage() {
       setLoadingData(true);
       setError("");
       try {
-        const requests = [fetch(`/api/prospect-pool?view=${isReviewer ? "reviewer" : "mgo"}&includeArchived=true`)];
+        const requests = [fetch(`/api/prospect-pool?view=${isReviewer ? "reviewer" : "mgo"}&includeArchived=true&calls=1`)];
         if (isReviewer) {
           requests.push(fetch("/api/users/mgos"));
         }
@@ -1102,7 +1109,7 @@ export default function ProspectPoolPage() {
         "selected MGO";
 
       const refreshedResponse = await fetch(
-        `/api/prospect-pool?view=${isReviewer ? "reviewer" : "mgo"}&includeArchived=true`,
+        `/api/prospect-pool?view=${isReviewer ? "reviewer" : "mgo"}&includeArchived=true&calls=1`,
       );
       if (refreshedResponse.ok) {
         const refreshed = await refreshedResponse.json();
@@ -2183,9 +2190,11 @@ export default function ProspectPoolPage() {
                     <div style={{ minWidth: 0 }}>
                       <span style={{ background: stateColors.bg, color: stateColors.fg, padding: "5px 9px", borderRadius: "999px", fontSize: "12px", fontWeight: 700 }}>{stateLabel}</span>
                       <h2 style={{ margin: "10px 0 6px", fontSize: "20px" }}>{entry.prospect_name}</h2>
+                      <PoolProgress progress={entry.callProgress} />
                       {!expandedEntries[entry.id] ? <div style={{ color: "#6B7280", fontSize: "13px" }}>Assigned {formatDate(entry.assigned_at || entry.created_at)}</div> : null}
                       {entry.note && !expandedEntries[entry.id] ? <p style={{ color: "#4B5563", margin: "8px 0 0" }}>{entry.note.length > 140 ? `${entry.note.slice(0, 140)}...` : entry.note}</p> : null}
                     </div>
+                    <a href={`/tasks?pool=${entry.id}`} style={poolButtonStyle}>View call in My Tasks</a>
                     <button type="button" aria-expanded={Boolean(expandedEntries[entry.id])} aria-controls={`pool-details-${entry.id}`}
                       onClick={() => setExpandedEntries((current) => ({ ...current, [entry.id]: !current[entry.id] }))} style={poolButtonStyle}>
                       {expandedEntries[entry.id] ? "Hide details" : "Review prospect"}
@@ -2286,6 +2295,7 @@ export default function ProspectPoolPage() {
                           What needs to happen
                         </div>
                         <div>{getQuickRequestLabel(entry)}</div>
+                        {isReviewer && <PoolProgress progress={entry.callProgress} />}
                       </div>
                       {hasPostAssignmentAction || isSolicitorAssignmentSynced(entry) ? (
                         <div>

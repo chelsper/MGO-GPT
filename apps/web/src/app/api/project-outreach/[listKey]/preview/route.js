@@ -4,6 +4,7 @@ import { getListRecord, serializeList, listError } from "@/app/api/utils/listCon
 import { projectTagSnapshot } from "@/app/api/utils/projectProspectingTags";
 import { createProjectOutreachStore } from "@/app/api/utils/projectOutreachStore";
 import { getStandingsPeriods } from "@/utils/standingsPeriods";
+import { assignedCallCards } from "@/app/api/utils/assignedCallCards";
 
 const store = createProjectOutreachStore();
 export async function GET(request, { params }) {
@@ -30,11 +31,13 @@ export async function GET(request, { params }) {
         current.report.revision !== report.revision || serializeList(currentRecord, latest.workspaceUser).revision !== report.revision)
       throw listError("Workspace access or project settings changed. Reload My Tasks.", 409);
     const id = Number(workspace.workspaceUser.id);
-    return listResponse({ ...result, canManage: false, canManageAccounts: false, canRecord: false,
+    const saved = { ...result, canManage: false, canManageAccounts: false, canRecord: false,
       workspace: outreachWorkspaceLabel(workspace), callers: [], overlaps: [], nxtReadiness: null,
       tasks: result.tasks.filter(task => task.assigneeId === id || task.events.some(e => e.actorId === id && e.state !== "confirmed"))
         .map(task => ({ ...task, events: task.events.filter(e => e.actorId === id) })),
-      today: getStandingsPeriods().asOf });
+      today: getStandingsPeriods().asOf };
+    return listResponse(new URL(request.url).searchParams.get("cards") === "1"
+      ? assignedCallCards(report, state.snapshot, saved) : saved);
   } catch (error) { return listFailure(error); }
 }
 

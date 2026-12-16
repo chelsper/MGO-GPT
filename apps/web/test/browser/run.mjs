@@ -112,6 +112,21 @@ try{
   await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:output});
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
   for(const width of [1280,390,320]){
+    await load(width,'pool_calls');
+    await check(`${first}.innerText.includes("Prospect qualification") && !!document.querySelector('article[aria-label="Fictional Blake"]')`,'Mixed assignments missing');
+    await check(`!!${first}.querySelector('a[href="tel:5550123"]')`,'Pool phone not available');
+    await prepare(true);
+    await check(`${first}.querySelector('form select[name="interactionType"]').value==="Qualification / Re-engagement"`,'Wrong qualification action type');
+    await click('Save to NXT');
+    await confirmation();
+    await check(`window.fixture.requests.filter(r=>r.body).every(r=>r.url.includes('/prospect-pool/outreach?assignment='))`,'Call saved to the wrong project');
+    await check(`JSON.stringify(window.fixture.requests.filter(r=>r.body).map(r=>r.body.operation))==='["record","submit"]'`,'Extra call or qualification write');
+    await clickNode(viewButton('Scheduled follow-ups'));
+    await waitFor(`!!${first} && !document.querySelector('article[aria-label="Fictional Blake"]')`);
+    await clickNode(`[...${first}.querySelectorAll('summary')].find(s=>s.textContent.includes('Qualification'))`);
+    await finish('prospect-pool-shared-outreach',width);
+  }
+  for(const width of [1280,390,320]){
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?pipeline=1'});
     await waitFor(`!!${button('Refresh from NXT','document')}`);
@@ -1245,7 +1260,8 @@ try{
   assert.deepEqual(await ops(),[]);await finish('pagination-next-person-lazy-briefings',390);
   await load(390,'empty');await check(`document.querySelectorAll('article').length===0`,'Empty list has stale cards');await finish('empty-list',390);
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
-  assert.equal(results.length,160,'Incomplete browser scenario suite');
+  assert.deepEqual(results.filter(result=>result.scenario==='prospect-pool-shared-outreach').map(result=>result.width),[1280,390,320]);
+  assert.equal(results.length,163,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

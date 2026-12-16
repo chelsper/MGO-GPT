@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useReportConfigurations } from "@/app/reports/useReportConfigurations";
 import AssignedOutreachView from "@/components/AssignedOutreachView";
+import ProjectOutreachPanel from "@/components/ProjectOutreachPanel";
 import { isProjectProspecting } from "@/utils/projectProspecting";
 import { requestProjectOutreach } from "@/utils/projectOutreachRequest";
 import { prioritizeOutreachProjects, validateOutreachPriorities } from "@/utils/outreachPriorities";
@@ -24,7 +25,7 @@ export default function TasksPage() {
     return () => controller.abort();
   }, [retry]);
   const projects = prioritizeOutreachProjects(configurations.filter(p => isProjectProspecting(p) && p.canView), summary)
-    .filter(p => p.priorities && (p.priorities.open || p.priorities.drafts || p.priorities.verification));
+    .filter(p => p.priorities && (p.priorities.open || p.priorities.drafts || p.priorities.verification || p.priorities.completed));
   const current = projects.find(p => p.key === selected) || projects[0];
   const ready = !isPending && !loading && !configurationError && !error && summary;
   const preview = summary?.workspace?.readOnly;
@@ -43,13 +44,17 @@ export default function TasksPage() {
       <p>{error || "Project access could not be checked. Your saved assignments are kept."}</p>
       <button onClick={() => { refetch(); setRetry(n => n + 1); }}>Reload My Tasks</button>
     </section>}
-    {ready && !current && <section className={styles.notice}>
+    {ready && summary.includePool && <ProjectOutreachPanel
+      key={JSON.stringify([summary.workspace, projects.map(p => p.key)])}
+      callerMode assigned={{ projects, workspace: summary.workspace }} report={{ key: "my-tasks" }}
+      previewUserId={preview ? summary.workspace.id : null} />}
+    {ready && !summary.includePool && !current && <section className={styles.notice}>
       <h2>No open call assignments</h2>
       <p>{preview ? `No open outreach or unfinished NXT actions are saved for ${summary.workspace.name} in projects shared with both of you.`
         : "No open outreach or unfinished NXT actions are saved for your account. Ask Advancement Services if you expected a call list."}</p>
       <button onClick={() => setRetry(n => n + 1)}>Reload My Tasks</button>
     </section>}
-    {ready && current && <>
+    {ready && !summary.includePool && current && <>
       {projects.length > 1 && <label className={styles.projectPicker}>Assignment project
         <select value={current.key} onChange={e => {
           if (window.confirm("Switch projects? Save any open outcome first; unsaved edits will not be kept.")) setSelected(e.target.value);

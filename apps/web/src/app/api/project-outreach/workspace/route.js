@@ -12,9 +12,9 @@ export async function GET(request) {
     const today = getStandingsPeriods().asOf;
     const projects = eligible ? await readOutreachPriorities({
       userId: Number(workspaceUser.id), viewerId: Number(sessionUser.id),
-      origin: new URL(request.url).origin, today,
+      origin: new URL(request.url).origin, today, includeCompleted: true,
     }) : [];
-    return listResponse({ canRecord: eligible && !isActing,
+    return listResponse({ canRecord: eligible && !isActing, includePool: eligible,
       workspace: outreachWorkspaceLabel(context), today, checkedAt: new Date().toISOString(), projects });
   } catch (error) { return listFailure(error); }
 }
