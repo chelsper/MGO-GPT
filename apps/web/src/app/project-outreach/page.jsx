@@ -38,6 +38,7 @@ export default function ProjectOutreachHome() {
         )}
         {!isPending && !error && canManage && <details className={styles.management}>
           <summary>Project management</summary>
+          <a href="/tasks/manage">Manage assignments &amp; progress</a>
           <p>Choose a project to manage its caller assignments, setup and team progress. These are not your personal call tasks.</p>
           <ul className={styles.projectLinks}>
             {projects.map(project => <li key={project.key}>

@@ -15,6 +15,7 @@ export async function GET(request) {
       origin: new URL(request.url).origin, today, includeCompleted: true,
     }) : [];
     return listResponse({ canRecord: eligible && !isActing, includePool: eligible,
+      canManageTeam: !isActing && canManageWorkspaceRole(sessionUser.role),
       workspace: outreachWorkspaceLabel(context), today, checkedAt: new Date().toISOString(), projects });
   } catch (error) { return listFailure(error); }
 }

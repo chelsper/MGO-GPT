@@ -20,6 +20,9 @@ import { poolCalls, poolScope, openPoolCall, withPoolProgress } from "./poolCall
 import { createProjectOutreachStore } from "./projectOutreachStore";
 import { readOutreachNxtReadiness } from "./projectOutreachReadiness";
 import { readOutreachPriorities } from "./outreachPriorities";
+import { readOutreachManagement } from "./outreachManagement";
+import { listSnapshotKeys } from "./constituentListRefresh";
+import { teamRows, teamCounts } from "@/utils/outreachManagement";
 import { projectIdentity } from "@/utils/projectProspecting";
 import {
   report,
@@ -57,7 +60,7 @@ const parse = (text) =>
                   ? true
                   : v === "f"
                     ? false
-                    : ["events", "settings", "payload", "result", "no_action_needed", "outreach_guidance", "manual_person", "removed", "details", "linked_action_ids"].includes(k)
+                    : ["data_configuration", "events", "settings", "payload", "result", "no_action_needed", "outreach_guidance", "manual_person", "removed", "details", "linked_action_ids"].includes(k)
                       ? JSON.parse(v)
                       : v,
             ]),
@@ -243,6 +246,37 @@ describe.skipIf(!enabled)("project outreach real PostgreSQL", () => {
         INSERT INTO prospect_pool(id,assigned_user_id,prospect_name,blackbaud_constituent_id,current_assignment_audit_id)
           VALUES(1,8,'Fictional Caller Test','123',44),(2,9,'Other','124',45),(3,8,'Archived','125',46);
         UPDATE prospect_pool SET solicitor_assignment_sync_state='success' WHERE id=3`);
+    });
+    it("shows only shared project membership, keeps drafts out of completion and never returns private notes", async () => {
+      await setup();
+      await assign();
+      await record();
+      const [config] = await db("SELECT data_configuration FROM report_configurations");
+      const snapshotKey = listSnapshotKeys({key:report.key,dataConfiguration:config.data_configuration},manager.origin).snapshot;
+      await db("INSERT INTO report_snapshots_cache VALUES($1,$2::jsonb)",[snapshotKey,JSON.stringify(snapshot)]);
+      const team = () => readOutreachManagement({userId:7,origin:manager.origin,today:"2026-11-22"},db);
+      await execute("INSERT INTO prospect_pool(id,assignment_status,prospect_name) VALUES(4,'pending','Fictional Pending')");
+      const dashboard = await team();
+      expect(dashboard.lists.map(l=>l.title)).toEqual(["Prospect Pool","Fictional calls"]);
+      expect(dashboard.lists[1].callers.map(u=>u.id).sort()).toEqual([7,8,9]);
+      const rows = teamRows(dashboard);
+      expect(teamCounts(rows)).toMatchObject({all:5,unassigned:2,ready:2,review:1,done:0});
+      expect(rows.find(r=>r.constituentId==="123")).toMatchObject({assignable:false,status:"review",draft:true});
+      expect(JSON.stringify(dashboard)).not.toContain(result.notes);
+      expect(JSON.stringify(dashboard)).not.toContain("555-0100");
+      await execute("UPDATE report_configurations SET specific_user_ids='[8,9]'");
+      expect((await team()).rows).toHaveLength(3);
+      expect((await readOutreachManagement({userId:8,origin:manager.origin,today:"2026-11-22"},db)).rows).toEqual([]);
+    });
+    it("reassigns untouched calls only, with atomic revision and eligibility checks", async () => {
+      await setup();
+      const team = {...manager,teamAssignment:true};
+      await assign([{constituentId:"123",version:0}],{},team);
+      await expect(assign([{constituentId:"123",version:0}],{assigneeId:9},team)).rejects.toThrow(/changed/);
+      await record();
+      await expect(assign([{constituentId:"123",version:2},{constituentId:"456",version:0}],{assigneeId:9},team)).rejects.toThrow(/changed/);
+      expect((await store.read(caller,state)).tasks).toMatchObject([{assigneeId:8,version:2}]);
+      expect(await execute("SELECT id FROM nxt_create_receipts")).toEqual([]);
     });
     it("reads only current assignments, stores one draft, and blocks stale NXT claims after reassignment", async () => {
       const { tasks } = await read();
