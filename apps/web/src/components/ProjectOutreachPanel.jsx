@@ -18,6 +18,8 @@ import {
 } from "@/utils/projectOutreach";
 import { projectIdentity } from "@/utils/projectProspecting";
 import { requestProjectOutreach } from "@/utils/projectOutreachRequest";
+import { assignedTask, postAssignedCall, loadAssignedCalls } from "@/utils/assignedCalls";
+import PoolQualification from "./PoolQualification";
 import { buildBlackbaudConstituentProfileUrl } from "@/utils/blackbaudLinks";
 import styles from "./projectOutreach.module.css";
 import ProjectOutreachReadiness from "./ProjectOutreachReadiness";
@@ -709,6 +711,7 @@ export default function ProjectOutreachPanel({
   managementHref,
   previewUserId = null,
   practice = null,
+  assigned = null,
 }) {
   const request = practice ? practice.request : requestProjectOutreach;
   const panelRef = useRef(null);
@@ -723,9 +726,13 @@ export default function ProjectOutreachPanel({
     window.addEventListener("resize", update);
     return () => { observer?.disconnect(); window.removeEventListener("resize", update); panel.style.removeProperty("--outreach-header-height"); };
   }, [callerMode]);
-  const [saved, setSaved] = useState(null),
+  const [stored, setSaved] = useState(null),
+    [listFilter, setListFilter] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const poolLinkHandled = useRef(false);
+  const saved = assigned && stored && listFilter
+    ? { ...stored, tasks: stored.tasks.filter(task => task.source.key === listFilter) } : stored;
   const [loading, setLoading] = useState(true),
     [saving, setSaving] = useState(false);
   const [search, setSearch] = useState(""),
@@ -868,11 +875,12 @@ export default function ProjectOutreachPanel({
   const endpoint = practice ? "practice:outreach" : previewUserId
     ? `/api/project-outreach/${encodeURIComponent(report.key)}/preview?workspaceId=${encodeURIComponent(previewUserId)}`
     : `/api/reports/lists/${encodeURIComponent(report.key)}/outreach`;
-  async function load(signal) {
-    const data = await request(endpoint, { signal });
+  async function load(signal, changedKey = null) {
+    const data = assigned ? await loadAssignedCalls(assigned, signal, stored, changedKey)
+      : await request(endpoint, { signal });
     if (
-      data.revision !== report.revision ||
-      data.snapshotAt !== (snapshot?.generatedAt || null) ||
+      (!assigned && (data.revision !== report.revision ||
+      data.snapshotAt !== (snapshot?.generatedAt || null))) ||
       !Array.isArray(data.tasks) ||
       !Array.isArray(data.callers) ||
       (previewUserId && (data.workspace?.id !== previewUserId || data.workspace?.readOnly !== true ||
@@ -887,6 +895,18 @@ export default function ProjectOutreachPanel({
         if (!editing && !callAttempt) setRetainedCards([]);
       }
       savedDay.current = data.today;
+      if (assigned && !poolLinkHandled.current) {
+        poolLinkHandled.current = true;
+        const poolId = new URLSearchParams(window.location.search).get("pool");
+        if (poolId) {
+          const match = data.tasks.find(task => task.poolId === poolId);
+          if (match) {
+            setListFilter(match.source.key);
+            setStatus("all");
+            setInlineFocus(match.id);
+          } else setNotice("That call is not in your current assignments.");
+        }
+      }
       setSaved(data);
       setError("");
       setSelected([]);
@@ -932,7 +952,8 @@ export default function ProjectOutreachPanel({
     const signal = controller.current.signal;
     let acknowledged = false;
     try {
-      const result = await request(endpoint, {
+      const target = assigned ? assignedTask(saved, body) : null;
+      const result = assigned ? await postAssignedCall(saved, target, body, signal) : await request(endpoint, {
         signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -941,7 +962,7 @@ export default function ProjectOutreachPanel({
       if (signal.aborted) return;
       acknowledged = true;
       if (afterSave) await afterSave(result, signal);
-      const data = await load(signal);
+      const data = await load(signal, target?.source.key);
       if (!signal.aborted) {
         if (
           result.state === "confirmed" &&
@@ -1001,6 +1022,7 @@ export default function ProjectOutreachPanel({
     writing.current = true;
     setSaving(true);
     try {
+      if (assigned) return await postAssignedCall(saved, assignedTask(saved, body), { ...body, operation }, controller.current.signal);
       return await request(endpoint, { signal: controller.current.signal, method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, operation, revision: report.revision }) });
     } finally { writing.current = false; if (!controller.current.signal.aborted) setSaving(false); }
@@ -1040,7 +1062,8 @@ export default function ProjectOutreachPanel({
         if (send) {
           let synced;
           try {
-            synced = await request(endpoint, {
+            synced = assigned ? await postAssignedCall(saved, assignedTask(saved, { result }),
+              { operation: "submit", eventId: value.id, confirm: true }, signal) : await request(endpoint, {
               signal,
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -1175,10 +1198,11 @@ export default function ProjectOutreachPanel({
     try {
       const data = await load(signal);
       if (signal.aborted) return;
-      if (!data.settings || validateOutreachSettings(data.settings, snapshot?.headers) || identity.error)
+      if (!assigned && (!data.settings || validateOutreachSettings(data.settings, snapshot?.headers) || identity.error))
         throw new Error("Review the project's saved setup before resuming calls. Your outcomes are kept.");
       const exclusions = data.today === saved?.today ? [...handledCalls, ...pausedCalls] : [];
-      const next = (callerMode ? outreachCallerViews(data, exclusions).ready
+      const scoped = assigned && listFilter ? { ...data, tasks: data.tasks.filter(t => t.source.key === listFilter) } : data;
+      const next = (callerMode ? outreachCallerViews(scoped, exclusions).ready
         : outreachResumeQueue(data, exclusions))[0];
       if (next) beginCalls(next);
       else setNotice("No calls are ready for you right now. Saved outcomes and future follow-ups remain in the list; nothing was changed.");
@@ -1188,9 +1212,9 @@ export default function ProjectOutreachPanel({
       if (!signal.aborted) setLoading(false);
     }
   }
-  const identity = projectIdentity(snapshot, report.dataConfiguration);
+  const identity = assigned ? {} : projectIdentity(snapshot, report.dataConfiguration);
   const settingsError =
-    saved?.settings &&
+    !assigned && saved?.settings &&
     validateOutreachSettings(saved.settings, snapshot?.headers);
   const busy = loading || saving || refreshing;
   const blocked = busy || !!error;
@@ -1205,7 +1229,7 @@ export default function ProjectOutreachPanel({
   ).map((person) => ({ ...person, pledgeContext: pledgeContexts.get(person.constituentId), briefing: briefings.get(person.constituentId) }));
   const peopleById = new Map(people.map((p) => [p.constituentId, p]));
   const tasksById = new Map(tasks.map((t) => [t.constituentId, t]));
-  const rows = [
+  const rows = assigned ? tasks.map(task => ({ ...task.person, task })) : [
     ...people.map((p) => ({ ...p, task: tasksById.get(p.constituentId) })),
     ...tasks
       .filter((t) => !peopleById.has(t.constituentId))
@@ -1472,6 +1496,18 @@ export default function ProjectOutreachPanel({
             </p>
           )}
           {callerMode && <section className={styles.callerViewSection} aria-label="Call list views">
+            {!!saved.missing?.length && <p className={styles.warning} role="alert">
+              We could not load: {saved.missing.join(", ")}. Reload saved outreach to try again.
+            </p>}
+            {assigned && (listFilter || saved.lists.filter(list => list.tasks.length).length > 1) &&
+              <label>Show calls from
+                <select value={listFilter} disabled={blocked || inlineLocked}
+                  onChange={event => { setListFilter(event.target.value); changeCallerView("ready"); }}>
+                  <option value="">All assignments</option>
+                  {saved.lists.filter(list => list.tasks.length).map(list =>
+                    <option key={list.key} value={list.key}>{list.title}</option>)}
+                </select>
+              </label>}
             <div className={styles.callerViews}>
               {["ready", "scheduled", "activity"].map(view => <button key={view} type="button"
                 aria-pressed={status === view} disabled={blocked || inlineLocked}
@@ -1536,7 +1572,7 @@ export default function ProjectOutreachPanel({
               </button>
             </section>
           )}
-          {callerMode && <details className={styles.brief} open>
+          {callerMode && !assigned && <details className={styles.brief} open>
             <summary>Call instructions / Due {saved.settings.deadline}</summary>
             <CallerInstructions instructions={saved.settings.instructions} inline />
           </details>}
@@ -1975,20 +2011,22 @@ export default function ProjectOutreachPanel({
                   .slice(currentPage * 25, (currentPage + 1) * 25)
                   .map((person, index) => {
                     const task = person.task,
-                      overlap = (saved.overlaps || []).find(
+                      overlap = task?.overlap || (saved.overlaps || []).find(
                         (o) => o.constituent_id === person.constituentId,
                       );
                     const inlineOpen = callerMode && task && (task.id === editing || task.id === callAttempt?.result.taskId);
                     const inlinePreview = callerMode && task && task.id === previewTaskId;
                     const ownTask = task?.assigneeId === saved.viewerId;
+                    const cardSaved = assigned ? { ...saved, ...task.source } : saved;
                     const inlineUnavailable = blocked || !task?.inCurrentQuery || !task?.assigneeAvailable ||
+                      (task?.poolId && (task.stage === "complete" || task.events.some(event => event.state !== "confirmed"))) ||
                       !!task?.removed || !!settingsError || !!identity.error;
                     const inlineRecovery = inlineOpen && !!callAttempt;
                     const historyEvents = task?.events.filter(event => !inlineRecovery || event.id !== callEvent?.id) || [];
                     const position = currentPage * 25 + index + 1;
                     return (
                       <article
-                        key={person.constituentId}
+                        key={assigned ? task.id : person.constituentId}
                         className={`${styles.person} ${callerMode ? styles.callerPerson : ""} ${inlineOpen || inlinePreview ? styles.activePerson : ""}`}
                         aria-label={person.name}
                       >
@@ -2021,24 +2059,30 @@ export default function ProjectOutreachPanel({
                             )}
                             <div>
                               {callerMode && <p className={styles.personNumber}>Person {position} of {visible.length}</p>}
+                              {assigned && <strong>{task.source.title}</strong>}
+                              {task?.alsoAssigned && <p className={styles.warning}>Also on another call list. Check the other assignment before calling.</p>}
                               <h3 tabIndex={callerMode ? -1 : undefined}
                                 ref={node => { if (task) { if (node) cardHeadings.current.set(task.id, node); else cardHeadings.current.delete(task.id); } }}>{person.name}</h3>
                               {!callerMode && <small>System ID {person.constituentId}</small>}
-                              {callerMode && task && <small>{task.stage === "follow_up" ? "Call again " : "Due "}<time dateTime={validActionDate(task.dueDate) ? task.dueDate : undefined}>
+                              {callerMode && task && (!task.poolId || task.stage === "follow_up") && <small>{task.stage === "follow_up" ? "Call again " : "Due "}<time dateTime={validActionDate(task.dueDate) ? task.dueDate : undefined}>
                                 {validActionDate(task.dueDate) ? briefingDate(task.dueDate) : "date not available"}
                               </time>{task.dueDate < saved.today && task.stage !== "complete" ? " / Overdue" : ""}</small>}
                               {!callerMode && task?.manuallyAdded && <p className={styles.help}>Added in app; kept when the query refreshes.</p>}
                             </div>
                           </div>
                           <span className={callerMode ? styles.cardStage : undefined}>
-                            {task?.removed ? "Removed" : task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
+                            {task?.removed ? "Removed" : task?.qualificationOnly ? "Qualification recorded" : task ? stageLabel[outreachTaskStatus(task)] : "Unassigned"}
                           </span>
                         </div>
                         <div className={callerMode ? styles.cardPreparation : undefined} data-outreach-preparation={callerMode || undefined}>
                           <div>
                             <PersonGuidance guidance={task?.guidance} compact={!callerMode}
                               title={callerMode ? "Why you're calling" : undefined} />
-                            {callerMode && !hasOutreachGuidance(task?.guidance) && <section className={styles.personGuidance}>
+                            {assigned && !task.poolId && <details className={styles.brief} open={!hasOutreachGuidance(task.guidance)}>
+                              <summary>Call instructions</summary>
+                              <CallerInstructions instructions={task.source.settings.instructions} inline />
+                            </details>}
+                            {callerMode && !assigned && !hasOutreachGuidance(task?.guidance) && <section className={styles.personGuidance}>
                               <h4>Why you're calling</h4>
                               <p>Follow the project instructions above and review this person's donor briefing.</p>
                             </section>}
@@ -2102,10 +2146,10 @@ export default function ProjectOutreachPanel({
                           </OutreachActivityBar>}
                         <div className={callerMode ? styles.cardBriefing : undefined} data-outreach-briefing={callerMode || undefined}>
                         {callerMode && task
-                          ? <OutreachCardBriefing reportKey={report.key} task={task} person={person} saved={saved} practice={practice}
+                          ? <OutreachCardBriefing reportKey={task.source?.key || report.key} task={task} person={person} saved={cardSaved} practice={practice}
                               active={ownTask && !task.removed && !loading && !refreshing && !error} />
                           : <OutreachBriefing context={person.briefing} pledgeContext={person.pledgeContext} updatedAt={saved.snapshotAt} today={saved.today} compact />}
-                        {overlap && (
+                        {overlap && !task?.alsoAssigned && (
                           <p className={styles.help}>
                             Also has open outreach in {overlap.count} other
                             project(s) you can access. Coordinate before
@@ -2122,13 +2166,14 @@ export default function ProjectOutreachPanel({
                               : ""}
                           </p>
                         )}
-                        {task && !task.removed && !task.inCurrentQuery && (
+                        {task?.holdReason && <p className={styles.warning}>{task.holdReason}</p>}
+                        {task && !task.holdReason && !task.removed && !task.inCurrentQuery && (
                           <p className={styles.warning}>
                             {callerMode ? "This person is no longer available for this call list. Please contact Advancement Services. Your previous work is kept."
                               : "No longer in the latest saved query, or identity mapping needs review. New outcomes are paused; existing history is kept."}
                           </p>
                         )}
-                        {task && !task.assigneeAvailable && (
+                        {task && !task.holdReason && !task.assigneeAvailable && (
                           <p className={styles.warning}>
                             Caller is inactive or no longer has project access.
                             A manager should review this assignment.
@@ -2141,7 +2186,7 @@ export default function ProjectOutreachPanel({
                             onClick={event => editGuidance("person",task,event.currentTarget)}>
                             {hasOutreachGuidance(task.guidance) ? "Edit outreach details" : "Add outreach details"}
                           </button>}
-                          {!practice && <a
+                          {!practice && person.constituentId && <a
                             href={buildBlackbaudConstituentProfileUrl(
                               person.constituentId,
                             )}
@@ -2210,7 +2255,7 @@ export default function ProjectOutreachPanel({
                             <button disabled={blocked || !canContinueCall} onClick={() => advanceCall(saved, task.id)}>Continue</button>
                           </section>}
                           {(inlineOpen || inlinePreview) ? <div hidden={inlineRecovery}>
-                            <OutcomeForm key={`${task.id}:${previewUserId || "caller"}`} task={task} saved={saved}
+                            <OutcomeForm key={`${task.id}:${previewUserId || "caller"}`} task={task} saved={cardSaved}
                               initialActivity={inlineActivity} initialOutcome={inlineOutcome} simple readOnly={!!previewUserId} busy={blocked} practice={!!practice}
                               unavailable={inlineUnavailable || (!previewUserId && callUnavailable)}
                               onSave={record} onCloseWithoutAction={changeDisposition}
@@ -2226,6 +2271,8 @@ export default function ProjectOutreachPanel({
                           </section>}
                         </div>}
                         {callerMode && task && <OutreachRecentHistory task={task} today={saved.today} practice={!!practice} showHistory={historyEvents.length > 0} />}
+                        {assigned && task.poolId && <PoolQualification task={task} readOnly={!!previewUserId || !saved.canRecord || !ownTask}
+                          blocked={blocked || inlineLocked || !task.assigneeAvailable} onSaved={reload} />}
                         {historyEvents.length > 0 && (
                           <details data-outreach-history className={styles.fullOutreachHistory} open={callerMode && status === "nxt" ? true : undefined}>
                             <summary>

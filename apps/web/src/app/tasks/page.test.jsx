@@ -30,6 +30,79 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+function combinedCalls({ preview = false, missing = false } = {}) {
+  summary.includePool = true;
+  summary.workspace.readOnly = preview;
+  summary.canRecord = outreach.canRecord = !preview;
+  outreach.workspace = summary.workspace;
+  outreach.today = summary.today;
+  outreach.tasks[0].person = { phones: ["555-0100"] };
+  const pool = structuredClone(outreach);
+  Object.assign(pool.tasks[0], { id: "44444444-4444-4444-8444-444444444444", poolId: "42", phone: "555-0142",
+    revision: "pool-revision", snapshotAt: snapshot.generatedAt, dueDate: summary.today, person: undefined });
+  fetch.mockImplementation(async (url, options = {}) => {
+    if (url === "/api/project-outreach/workspace") return Response.json(summary);
+    if (url.includes("/briefing?")) return Response.json({}, {status:503});
+    if (url.includes("/prospect-pool/outreach") && !options.method)
+      return missing ? Response.json({}, {status:503}) : Response.json(pool);
+    if (url.includes("cards=1") && !options.method) return Response.json(outreach);
+    if (!preview && url.startsWith("/api/prospect-pool/42?call=") && options.method === "PATCH") {
+      const body = JSON.parse(options.body);
+      pool.tasks[0].qualification = body.mgogptDispositionValue;
+      pool.tasks[0].qualificationState = "success";
+      return Response.json({ id:42, mgogpt_disposition_value:body.mgogptDispositionValue, mgogpt_disposition_sync_state:"success" });
+    }
+    throw new Error("Unexpected write");
+  });
+  return pool;
+}
+it("keeps the same donor's two assignments and action defaults separate", async () => {
+  combinedCalls();
+  render(<Page />);
+  const cards = await screen.findAllByRole("article");
+  expect(cards).toHaveLength(2);
+  const pool = cards.find(el => el.textContent.includes("Prospect qualification"));
+  expect(within(pool).getByRole("link", {name:"Call 555-0142"})).toBeVisible();
+  expect(within(pool).getByText(/Also on another call list/)).toBeVisible();
+  fireEvent.click(within(pool).getByRole("button", {name:"Other outcome"}));
+  expect(within(pool).getByDisplayValue("Qualification / Re-engagement")).toBeInTheDocument();
+  fireEvent.click(within(pool).getByRole("button", {name:"Cancel"}));
+  fireEvent.change(screen.getByLabelText("Show calls from"), { target:{value:report.key} });
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.queryByRole("link", {name:"Call 555-0142"})).toBeNull();
+  fireEvent.click(screen.getByRole("button", {name:"Other outcome"}));
+  expect(screen.getByDisplayValue("Solicitation")).toBeInTheDocument();
+  expect(fetch.mock.calls.every(([,options]) => !options.method)).toBe(true);
+});
+it("opens the exact Pool card and saves qualification separately without assigning or recording a call", async () => {
+  combinedCalls();
+  window.history.replaceState({}, "", "/tasks?pool=42");
+  render(<Page />);
+  fireEvent.click(await screen.findByText("Qualification (optional)"));
+  fireEvent.change(screen.getByLabelText("Relationship with JU"), {target:{value:"Qualified - Major Gifts"}});
+  fireEvent.click(screen.getByRole("button",{name:"Save qualification to NXT"}));
+  await screen.findByRole("button",{name:"Request portfolio assignment"});
+  const writes = fetch.mock.calls.filter(([,options])=>options.method);
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0][1].body)).toEqual({requestAction:"save_outcome",mgogptDispositionValue:"Qualified - Major Gifts",mgogptDispositionComment:""});
+  expect(screen.getByText(/Advancement Services review required/)).toBeVisible();
+});
+it("provides a read-only preview of mixed cards without qualification or submission controls", async () => {
+  combinedCalls({preview:true});
+  render(<Page />);
+  fireEvent.click(await screen.findByText("Qualification (optional)"));
+  expect(screen.queryByText("Save qualification to NXT")).toBeNull();
+  expect(screen.queryByText("Request portfolio assignment")).toBeNull();
+  expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+  expect(fetch.mock.calls.every(([,options]) => !options.method)).toBe(true);
+});
+it("shows the available project with a warning when the pool cannot load", async () => {
+  combinedCalls({missing:true});
+  render(<Page />);
+  expect(await screen.findByText(/We could not load: Prospect qualification/)).toBeVisible();
+  expect(screen.getByRole("link",{name:"Call 555-0100"})).toBeVisible();
+});
+
 it("opens the current assigned list directly without a management step or prospecting projects", async () => {
   render(<Page />);
   await screen.findByRole("button", { name: "Other outcome" });

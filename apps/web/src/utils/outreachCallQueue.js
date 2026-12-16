@@ -10,6 +10,7 @@ export function outreachCallPriority(task, today) {
 export function outreachCallLabel(task, today) {
   if (noActionNeeded(task)) return "No action needed (app only)";
   if (task.stage === "complete") return "Outreach complete";
+  if (task.poolId && task.stage === "not_started") return "Not started";
   if (outreachCallPriority(task, today) === 0) return "Overdue follow-up";
   if (task.dueDate < today) return "Overdue assignment";
   if (task.dueDate === today) return "Due today";

@@ -9,6 +9,7 @@ import ensureAppSchema from "./ensureAppSchema";
 import getOrCreateUser from "./getOrCreateUser";
 import { getListRecord } from "./listConfigurations";
 import { listContext } from "./constituentListContext";
+import { poolWorkspace } from "./poolCallAssignments";
 beforeEach(() => vi.clearAllMocks());
 it.each(["GET", "POST", "PUT", "DELETE"])("rejects practice before authentication, DB, or any provider work (%s)", async method => {
   await expect(listContext(new Request("https://fictional.invalid/api/project-outreach/list-practice-outreach", { method }), "list-practice-outreach")).rejects.toMatchObject({ status: 403 });
@@ -22,4 +23,9 @@ it("does not bypass authentication for ordinary lists", async () => {
   auth.mockResolvedValue(null);
   await expect(listContext(new Request("https://fictional.invalid/api/project-outreach/list-real"), "list-real")).rejects.toMatchObject({ status: 401 });
   expect(auth).toHaveBeenCalledOnce(); expect(ensureAppSchema).not.toHaveBeenCalled();
+});
+it("rejects practice reads and writes to pool calls before authentication", async () => {
+  const request = new Request("https://fictional.invalid/api/reports/lists/prospect-pool/outreach", { headers: { "x-ju-outreach-practice": "1" } });
+  for (const write of [false,true]) await expect(poolWorkspace(request,write)).rejects.toMatchObject({status:403});
+  expect(auth).not.toHaveBeenCalled();
 });

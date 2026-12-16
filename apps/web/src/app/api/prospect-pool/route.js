@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import ensureAppSchema from "@/app/api/utils/ensureAppSchema";
 import getOrCreateUser from "@/app/api/utils/getOrCreateUser";
 import getWorkspaceUser from "@/app/api/utils/getWorkspaceUser";
+import { withPoolProgress } from "@/app/api/utils/poolCallAssignments";
 import { resolveConstituent } from "@/app/api/utils/constituents";
 import {
   createBlackbaudConstituentCustomField,
@@ -334,7 +335,9 @@ export async function GET(request) {
             ORDER BY pp.updated_at DESC, pp.created_at DESC
           `;
 
-    return Response.json(rows);
+    const result = searchParams.get("calls") === "1"
+      ? await withPoolProgress(rows, new URL(request.url).origin) : rows;
+    return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Error fetching prospect pool:", error);
     return Response.json(

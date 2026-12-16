@@ -30,6 +30,8 @@ export function outreachCallerViews(saved, excludedIds = []) {
     const available = !task.removed && task.inCurrentQuery && task.assigneeAvailable && validActionDate(task.dueDate);
     if (ownPending || (own && (unfinished || (!available && !task.removed && task.stage !== "complete")))) {
       views.nxt.push(task);
+    } else if (own && task.qualificationOnly) {
+      views.activity.push(task);
     } else if (own && available && task.stage === "follow_up" && task.dueDate > saved.today) {
       views.scheduled.push(task);
     } else if (!excluded.has(task.id) && isOutreachCallReady(task, saved.viewerId, saved.today) &&

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   submit: vi.fn(),
   existing: vi.fn(),
   recent: vi.fn(),
+  pool: vi.fn(), readPool: vi.fn(), openPool: vi.fn(),
   searchPeople: vi.fn(), checkPerson: vi.fn(),
   store: { read: vi.fn(), settings: vi.fn(), assign: vi.fn(), record: vi.fn(), closeWithoutAction: vi.fn(), reopen: vi.fn(), instructions: vi.fn(), guidance: vi.fn(), addPerson:vi.fn(),removePerson:vi.fn(),restorePerson:vi.fn() },
 }));
@@ -23,6 +24,9 @@ vi.mock("@/app/api/utils/projectOutreachActions", () => ({
 }));
 vi.mock("@/app/api/utils/projectOutreachPeople",()=>({searchOutreachPeople:mocks.searchPeople,checkOutreachPerson:mocks.checkPerson}));
 import { GET, POST } from "./route";
+vi.mock("@/app/api/utils/poolCallAssignments", async original => ({
+  ...await original(), poolWorkspace: mocks.pool, poolCalls: mocks.readPool, openPoolCall: mocks.openPool,
+}));
 vi.mock("@/app/api/utils/projectOutreachExistingAction", () => ({ existingOutreachAction: mocks.existing, recentOutreachActions: mocks.recent }));
 const params = { params: { listKey: "list-fictional-outreach" } };
 const request = (body, origin = "https://app.test") =>
@@ -47,6 +51,28 @@ beforeEach(() => {
   mocks.recent.mockResolvedValue({actions:[]});
 });
 describe("outreach endpoint boundaries", () => {
+  it("binds pool outcomes to the exact current card, rejecting roster changes, stale versions and unassigned records", async () => {
+    const task = { id:"11111111-1111-4111-8111-111111111111", version:3, revision:"pool3", snapshotAt:"2026-12-01T00:00:00Z",
+      assigneeId:8, constituentId:"123", inCurrentQuery:true, assigneeAvailable:true };
+    const context = { user:{id:8,role:"mgo"},origin:"https://app.test" };
+    mocks.pool.mockResolvedValue(context);
+    mocks.readPool.mockResolvedValue({tasks:[task]});
+    mocks.store.closeWithoutAction.mockResolvedValue({id:task.id});
+    const body = { operation:"closeWithoutAction", taskId:task.id,version:3,settingsVersion:1,revision:"pool3",snapshotAt:task.snapshotAt,reason:"Duplicate outreach" };
+    const poolPost = patch => POST(new Request("https://app.test/api/reports/lists/prospect-pool/outreach?assignment="+task.id,
+      { method:"POST",headers:{origin:"https://app.test","content-type":"application/json"},body:JSON.stringify({...body,...patch}) }),
+      {params:{listKey:"prospect-pool"}});
+    for (const patch of [{version:1},{revision:"stale"},{taskId:"other"},{operation:"assign"},{assigneeId:9}])
+      expect((await poolPost(patch)).status).toBeGreaterThanOrEqual(400);
+    mocks.readPool.mockResolvedValueOnce({tasks:[]});
+    expect((await poolPost({})).status).toBe(409);
+    expect(mocks.openPool).not.toHaveBeenCalled();
+    expect((await poolPost({})).status).toBe(200);
+    expect(mocks.store.closeWithoutAction).toHaveBeenCalledTimes(1);
+    expect(mocks.store.closeWithoutAction).toHaveBeenCalledWith(expect.objectContaining({pool:task}),
+      expect.objectContaining({identity:{ids:["123"]}}),body,expect.any(String));
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
   it.each(["searchPeople","checkPerson","addPerson","removePerson","restorePerson"])("restricts %s to managers before any lookup or mutation",async operation=>{
     expect((await POST(request({operation}),params)).status).toBe(403);
     expect(mocks.searchPeople).not.toHaveBeenCalled();expect(mocks.checkPerson).not.toHaveBeenCalled();
