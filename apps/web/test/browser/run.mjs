@@ -113,6 +113,28 @@ try{
   await call('Fetch.enable',{patterns:[{urlPattern:'http*',requestStage:'Request'}]});
   for (const width of [1280,390,320]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+'/?scenario=pledges'});
+    await waitFor(`!!${button('Refresh this pledge','document')}`);
+    await check(`document.body.innerText.includes("Oct 10, 2026") && window.fixture.requests.length===1`,'Latest payment missing or unexpected refresh');
+    await click('Create pledge reminders','document');
+    first=`document.querySelector('section[aria-label="Pledge reminders"]')`;
+    await clickNode(`${first}.querySelector('input[type=checkbox]')`);
+    await click('Prepare selected reminders');
+    await waitFor(`!!${button('Download 1 pledge reminders CSV')}`);
+    await clickNode(`[...${first}.querySelectorAll('label')].find(el=>el.textContent.includes('I reviewed')).querySelector('input')`);
+    await click('Download 1 pledge reminders CSV');
+    await waitFor(`${first}.innerText.includes('The amount changed in NXT.')`);
+    await check(`!${button('Download 1 pledge reminders CSV')} && !${first}.querySelector('input[type=checkbox]').checked`,'Changed pledge still ready for export');
+    await click('Refresh this pledge');
+    await waitFor(`${first}.innerText.includes('Nothing due now')`);
+    await click('Close reminders');
+    await clickNode(`document.querySelector('#tab-upcoming')`);
+    await waitFor(`document.querySelector('#pledge-payment-results').innerText.includes('Nov 19, 2026')`);
+    await check(`document.body.innerText.includes("Jun 1, 2027") && window.fixture.requests.map(r=>r.body?.operation||r.body?.action||'read').join(',')==='read,prepare,check,refresh_one'`,'Wrong due date or unexpected operation');
+    await finish('pledge-reminder-balance-check',width);
+  }
+  for (const width of [1280,390,320]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:1250,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:origin+'/?scenario=team'});
     await waitFor(`document.querySelectorAll('article').length===5`);
     await check(`document.querySelectorAll('input[type=checkbox]').length===1 && document.documentElement.scrollWidth<=innerWidth`,'Team cards or assignment selection invalid');
@@ -1284,7 +1306,8 @@ try{
   assert.deepEqual(external,[],'Unexpected external browser requests');assert.deepEqual(exceptions,[],'Uncaught browser exception');
   assert.deepEqual(results.filter(result=>result.scenario==='prospect-pool-shared-outreach').map(result=>result.width),[1280,390,320]);
   assert.deepEqual(results.filter(result=>result.scenario==='team-assignment-and-progress').map(result=>result.width),[1280,390,320]);
-  assert.equal(results.length,166,'Incomplete browser scenario suite');
+  assert.deepEqual(results.filter(result=>result.scenario==='pledge-reminder-balance-check').map(result=>result.width),[1280,390,320]);
+  assert.equal(results.length,169,'Incomplete browser scenario suite');
   assert.equal(sourceFingerprint(root),fingerprint,'Source changed during browser checks');
   const report={schemaVersion:1,status:'passed',commitSha,sourceSha256:fingerprint,completedAt:new Date().toISOString(),scenarios:results.length,results,externalRequests:0,uncaughtExceptions:0,liveWrites:0};
   await writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));

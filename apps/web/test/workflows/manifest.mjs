@@ -67,6 +67,8 @@ export const workflowGroups = {
     "src/app/api/pledge-payments/reminders/route.test.js",
     "src/app/pledge-payments/page.test.jsx",
     "src/utils/pledgePayments.test.js",
+    "src/app/api/utils/pledgePaymentStore.test.js",
+    "src/app/api/utils/pledgePaymentPipeline.test.js",
     "src/app/api/pledge-payments/route.test.js",
   ],
   "Project Prospecting": [

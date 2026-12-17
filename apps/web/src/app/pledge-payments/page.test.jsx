@@ -13,6 +13,52 @@ beforeEach(() => { vi.stubGlobal("fetch", vi.fn().mockImplementation(async () =>
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("pledge payments worklist", () => {
+  it("refreshes one pledge, keeps the search and shows the next installment without listing it as due now", async () => {
+    const data = payload(); data.job.discoveryComplete = true;
+    fetch.mockResolvedValueOnce(Response.json(data));
+    render(<PledgePaymentsPage />);
+    await screen.findByText("Example Donor");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "P100" } });
+    const record = data.records[0];
+    record.installments[0].balanceCents = 0;
+    record.balanceCents = 5000; record.refreshedAt = "2026-09-09T14:00:00Z";
+    record.payments.push({ giftId: "21", date: "2026-09-08", amountCents: 2500 });
+    fetch.mockResolvedValueOnce(Response.json({ ...data, refreshedPledge: { id: "1", settled: false } }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh this pledge" }));
+    await screen.findByText(/Nothing due now. Next payment/);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ action: "refresh_one", jobId: "job", pledgeId: "1", refreshedAt: "2026-09-09T12:00:00Z" });
+    expect(screen.getByRole("searchbox")).toHaveValue("P100");
+    expect(screen.getByRole("tab", { name: /Past Due/ })).toHaveTextContent("(0)");
+    fireEvent.click(screen.getByRole("tab", { name: /Upcoming/ }));
+    expect(screen.getByText(/Last payment:/)).toHaveTextContent("Last payment: $25.00 on Sep 8, 2026");
+    expect(screen.getByText("Nothing due now")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("keeps known amounts and re-enables refresh if the single check fails", async () => {
+    const data = payload(); data.job.discoveryComplete = true;
+    fetch.mockResolvedValueOnce(Response.json(data)).mockResolvedValueOnce(Response.json({ error: "Could not check NXT" }, { status: 503 }));
+    render(<PledgePaymentsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh this pledge" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not check NXT");
+    expect(screen.getByText(/1 pledge in this tab/)).toHaveTextContent("$25.00");
+    expect(screen.getByRole("button", { name: "Refresh this pledge" })).not.toBeDisabled();
+  });
+  it("lets staff refresh a held reminder without re-running the query or silently selecting a different installment", async () => {
+    const data = payload(); data.job.discoveryComplete = true;
+    fetch.mockResolvedValueOnce(Response.json(data))
+      .mockResolvedValueOnce(Response.json({ changedPledgeId: "1", error: "NXT shows no balance remaining" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ...data, records: [], refreshedPledge: { id: "1", settled: true } }));
+    render(<PledgePaymentsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Create pledge reminders" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Include pledge P100/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare selected reminders" }));
+    await screen.findByText(/NXT shows no balance remaining/);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh this pledge" }));
+    await screen.findByText(/Removed from both lists/);
+    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Include pledge P100/ })).not.toBeInTheDocument();
+    expect(JSON.parse(fetch.mock.calls[2][1].body).action).toBe("refresh_one");
+  });
   it("opens a reminder worklist from the selected tab and filter without triggering NXT", async () => {
     const data = payload(); data.job.discoveryComplete = true;
     fetch.mockResolvedValueOnce(Response.json(data));

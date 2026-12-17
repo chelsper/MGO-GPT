@@ -5,7 +5,12 @@ import { formatCalendarDate } from "@/utils/prospectActivity";
 export const pledgeMoney = (cents) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const dateLabel = (date) => formatCalendarDate(date, { month: "short", day: "numeric", year: "numeric" });
 
-export default function PledgePaymentList({ rows, upcoming, today }) {
+export function LatestPayment({ payment }) {
+  if (!payment) return <span>No payments recorded through today</span>;
+  return <span>{payment.count > 1 ? `Latest payments (${payment.count})` : "Last payment"}: <strong>{pledgeMoney(payment.amountCents)}</strong> on {dateLabel(payment.date)}</span>;
+}
+
+export default function PledgePaymentList({ rows, upcoming, today, onRefresh, refreshingId, refreshDisabled, feedback }) {
   const [expanded, setExpanded] = useState(null);
   const metrics = ["Total pledged", "Paid to date", "Payments past due", "Currently due", upcoming ? "Next due date" : "Oldest due date", upcoming ? "Due on next date" : "Amount due through today"];
   const headings = ["Constituent / pledge", "Fund description", ...metrics];
@@ -21,9 +26,16 @@ export default function PledgePaymentList({ rows, upcoming, today }) {
             <a href={buildBlackbaudConstituentProfileUrl(row.constituentId)} target="_blank" rel="noopener noreferrer" className="break-words font-bold text-indigo-700 hover:underline">{row.name}<span className="sr-only"> (opens NXT in a new tab)</span></a>
             <p className="mt-1 text-xs text-gray-500">Pledge {row.lookupId}</p>
             {row.stale && <p className="mt-1 text-xs font-semibold text-amber-800">Previous saved values; refresh pending or incomplete</p>}
-            <button aria-expanded={expanded === row.id} aria-controls={`schedule-${row.id}`} className="mt-2 min-h-11 text-sm font-semibold text-indigo-700 underline" onClick={() => setExpanded(expanded === row.id ? null : row.id)}>
-              {expanded === row.id ? "Hide schedule" : "View payment schedule"}
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {onRefresh && <button type="button" className="min-h-11 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 disabled:opacity-50"
+                disabled={refreshDisabled} onClick={() => onRefresh(row)}>
+                {refreshingId === row.id ? "Checking NXT..." : "Refresh this pledge"}
+              </button>}
+              <button aria-expanded={expanded === row.id} aria-controls={`schedule-${row.id}`} className="min-h-11 text-sm font-semibold text-indigo-700 underline" onClick={() => setExpanded(expanded === row.id ? null : row.id)}>
+                {expanded === row.id ? "Hide schedule" : "View payment schedule"}
+              </button>
+            </div>
+            {feedback?.id === row.id && <p role={feedback.error ? "alert" : "status"} className={`mt-1 text-sm ${feedback.error ? "text-red-800" : "text-emerald-800"}`}>{feedback.message}</p>}
           </div>
           <dl className="col-span-2 min-w-0 md:col-span-1">
             <dt className="mb-1 text-xs text-gray-500 xl:sr-only">Fund description</dt>
@@ -36,15 +48,15 @@ export default function PledgePaymentList({ rows, upcoming, today }) {
           </dl>
           {[
             [metrics[0], pledgeMoney(row.totalCents)],
-            [metrics[1], pledgeMoney(row.paidToDateCents)],
+            [metrics[1], pledgeMoney(row.paidToDateCents), <LatestPayment payment={row.latestPayment} />],
             [metrics[2], row.pastDueCount],
-            [metrics[3], `${row.pastDueCount + row.dueTodayCount} payments`, row.dueTodayCount ? `${row.dueTodayCount} due today` : "Includes past due"],
+            [metrics[3], row.currentlyDueCents ? `${row.pastDueCount + row.dueTodayCount} payment${row.pastDueCount + row.dueTodayCount === 1 ? "" : "s"}` : "Nothing due now", row.dueTodayCount ? `${row.dueTodayCount} due today` : row.pastDueCount ? "Includes past due" : ""],
             [metrics[4], dateLabel(row.dueDate)],
             [metrics[5], pledgeMoney(row.amountDueCents)],
           ].map(([label, value, note]) => <dl key={label} className="min-w-0 xl:text-right">
             <dt className="mb-1 text-xs text-gray-500 xl:sr-only">{label}</dt>
             <dd className={`break-words font-semibold tabular-nums ${label === metrics[5] ? "text-emerald-800" : "text-gray-900"}`}>{value}</dd>
-            {note && <dd className="mt-1 text-xs text-gray-500">{note}</dd>}
+            {note && <dd className="mt-1 break-words text-sm text-gray-600">{note}</dd>}
           </dl>)}
         </div>
         {expanded === row.id && <div id={`schedule-${row.id}`} className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4">

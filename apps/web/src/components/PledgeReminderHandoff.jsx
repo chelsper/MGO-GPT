@@ -6,7 +6,7 @@ import PledgeReminderRecord from "./PledgeReminderRecord";
 const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-emerald-700 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 disabled:opacity-50";
 const input = "mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2 font-normal";
 
-export default function PledgeReminderHandoff({ drafts, source, letterDate, disabled, onBusy }) {
+export default function PledgeReminderHandoff({ drafts, source, letterDate, disabled, onBusy, onHold }) {
   const [choice, setChoice] = useState("");
   const draft = drafts.find(item => item.pledge.id === choice) || drafts[0];
   if (!draft) return null;
@@ -20,11 +20,11 @@ export default function PledgeReminderHandoff({ drafts, source, letterDate, disa
         {drafts.map(item => <option key={item.pledge.id} value={item.pledge.id}>{item.pledge.name} / Pledge {item.pledge.lookupId}</option>)}
       </select>
     </label>
-    <SingleHandoff key={identity} draft={draft} source={source} letterDate={letterDate} disabled={disabled} onBusy={onBusy} />
+    <SingleHandoff key={identity} draft={draft} source={source} letterDate={letterDate} disabled={disabled} onBusy={onBusy} onHold={onHold} />
   </details>;
 }
 
-function SingleHandoff({ draft, source, letterDate, disabled, onBusy }) {
+function SingleHandoff({ draft, source, letterDate, disabled, onBusy, onHold }) {
   const [confirmed, setConfirmed] = useState(false), [working, setWorking] = useState(false);
   const [result, setResult] = useState(null), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [subject, setSubject] = useState(""), [message, setMessage] = useState("");
@@ -49,7 +49,10 @@ function SingleHandoff({ draft, source, letterDate, disabled, onBusy }) {
         body: JSON.stringify({ operation: "pdf", confirm: true, jobId: source.jobId, view: source.view, today: source.today, letterDate,
           fields: draft.fields, pledges: [{ id: draft.pledge.id, refreshedAt: draft.pledge.refreshedAt }] }) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "The reminder could not be prepared. Nothing was sent.");
+      if (!response.ok) {
+        if (data.changedPledgeId === draft.pledge.id) onHold?.(draft.pledge, data.error);
+        throw new Error(data.error || "The reminder could not be prepared. Nothing was sent.");
+      }
       const item = data.handoff;
       if (!item || item.pledgeId !== draft.pledge.id || item.refreshedAt !== draft.pledge.refreshedAt || item.letterDate !== letterDate ||
         !Number.isFinite(Date.parse(item.checkedAt)) || Math.abs(Date.now() - Date.parse(item.checkedAt)) > HANDOFF_LIFETIME_MS ||
@@ -78,7 +81,7 @@ function SingleHandoff({ draft, source, letterDate, disabled, onBusy }) {
     catch { if (mounted.current) setNotice("Copy was unavailable. Select the subject and message below and copy them manually."); }
   }
   return <div className="mt-3 space-y-3">
-    <p className="text-sm">This PDF uses the letter wording, pledge statement, and JU online-giving link. Bank and stock-transfer instructions remain in your existing Word template. Saved pledge amounts are rechecked, not refreshed from NXT; the primary email and recipient status are checked in NXT.</p>
+    <p className="text-sm">This PDF uses the letter wording, pledge statement, and JU online-giving link. Bank and stock-transfer instructions remain in your existing Word template. We check the balance, payment schedule and recipient in NXT before creating the PDF.</p>
     <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={event => { setConfirmed(event.target.checked); clearResult(); }} className="mt-1 h-4 w-4" />
       <span>I checked this recipient's details and saved pledge amounts for the reminder.</span></label>
     <button type="button" className={button} disabled={locked || !confirmed || calendarDate(letterDate) !== letterDate} onClick={prepare}>{working ? "Preparing PDF and email..." : result ? "Prepare again" : "Prepare PDF & email"}</button>

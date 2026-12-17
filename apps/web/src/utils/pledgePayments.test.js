@@ -22,7 +22,17 @@ describe("pledge payment amounts and dates", () => {
   it("does not call write-off balance reductions payments or double-count a payment applied to two installments", () => {
     const list = pledgeWorklist([finishPledge(pledgeFixture())], "2026-09-09");
     expect(list.pastDue[0].paidToDateCents).toBe(20000);
+    expect(list.pastDue[0].latestPayment).toEqual({ count: 1, date: "2026-08-01", amountCents: 20000 });
     expect(list.pastDue[0].paidToDateCents).not.toBe(100000 - 65000);
+  });
+  it("combines same-day payments, not older or future payments, and shows the same result in both tabs", () => {
+    const saved = finishPledge(pledgeFixture());
+    saved.payments.unshift({ giftId: "21", date: "2026-09-09", amountCents: 5000 });
+    saved.payments.push({ giftId: "22", date: "2026-09-09", amountCents: 5000 }, { giftId: "23", date: "2026-09-15", amountCents: 1000 });
+    const lists = pledgeWorklist([saved], "2026-09-09");
+    for (const tab of [lists.pastDue, lists.upcoming])
+      expect(tab[0]).toMatchObject({ paidToDateCents: 30000, latestPayment: { date: "2026-09-09", amountCents: 10000, count: 2 } });
+    expect(pledgeWorklist([saved], "2026-07-01").upcoming[0].latestPayment).toBeNull();
   });
   it("keeps multiple pledges for a constituent separate and sorts by next due date", () => {
     const one = finishPledge(pledgeFixture());

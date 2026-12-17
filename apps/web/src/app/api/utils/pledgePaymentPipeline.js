@@ -22,7 +22,7 @@ const pausesRefresh = (error) => {
 
 // One step is at most one SKY request. Payment-heavy pledges checkpoint each
 // linked gift as well, so even a single long pledge does not need a long request.
-export async function advancePledge(item, read, now = new Date()) {
+export async function advancePledge(item, read, now = new Date(), expectedConstituentId = null) {
   const draft = structuredClone(item.draft || {});
   const v1 = "https://api.sky.blackbaud.com/gift/v1/gifts";
   const v2 = "https://api.sky.blackbaud.com/gft-gifts/v2/gifts";
@@ -30,6 +30,7 @@ export async function advancePledge(item, read, now = new Date()) {
   if (stage === "gift") {
     const gift = await read(`${v1}/${item.pledgeId}`);
     draft.gift = normalizePledge(gift, item.pledgeId);
+    if (expectedConstituentId && draft.gift.constituentId !== expectedConstituentId) throw pledgeDataError("changed_constituent");
     if (draft.gift.balanceCents === 0) return { ...item, status: "success", draft: {}, payload: null, error: null };
     const { fundDescriptions, fundIds } = getGiftDisplayDetails(gift);
     draft.gift.fundDescriptions = fundDescriptions;
@@ -69,6 +70,18 @@ export async function advancePledge(item, read, now = new Date()) {
     return { ...item, status: "success", payload: finishPledge(draft, now), draft: {}, error: null };
   } else throw pledgeDataError("invalid_checkpoint");
   return { ...item, stage, draft, error: null };
+}
+
+// Keep the completed report intact until every step succeeds. The full refresh
+// remains the resumable path for unusually long payment histories.
+export async function refreshSinglePledge(item, read, now = Date.now) {
+  const deadline = now() + 45000;
+  let next = { pledgeId: item.pledgeId, runId: item.runId, status: "pending", stage: "gift", draft: {} };
+  for (let step = 0; step < 50 && now() < deadline; step++) {
+    next = await advancePledge(next, read, new Date(now()), item.payload.constituentId);
+    if (next.status === "success") return next;
+  }
+  throw pledgeDataError("single_refresh_limit");
 }
 
 export async function runPledgeBatch({ job, store, read, query, maxSteps = 6, now = () => Date.now() }) {

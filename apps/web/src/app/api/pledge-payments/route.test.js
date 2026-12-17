@@ -13,6 +13,7 @@ const reviewer = { id: 1, role: "advancement_services", active: true };
 let store;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.sky.mockReset();
   mocks.auth.mockResolvedValue({ user: { email: "reviewer@example.com" } });
   mocks.workspace.mockResolvedValue({ sessionUser: reviewer, workspaceUser: { id: 99, role: "mgo" } });
   mocks.readCache.mockResolvedValue({ job: null, records: [], issues: [] });
@@ -22,6 +23,72 @@ beforeEach(() => {
 });
 
 describe("restricted pledge payment route", () => {
+  describe("individual pledge refresh", () => {
+    const ref = { action: "refresh_one", jobId: "job", pledgeId: "17", refreshedAt: "2026-12-01T12:00:00Z" };
+    const gift = { id: "17", type: "Pledge", constituent_id: "10", amount: { value: 100 }, balance: { value: 50 } };
+    beforeEach(() => {
+      store.job = { id: "job", discoveryComplete: true, status: "completed", source: "saved_query", queryId: "12033" };
+      store.itemForRefresh = vi.fn().mockResolvedValue({ pledgeId: "17", runId: "job", status: "success",
+        payload: { id: "17", constituentId: "10", refreshedAt: ref.refreshedAt } });
+      store.saveItem = vi.fn();
+      mocks.sky.mockImplementation(async path => {
+        if (path.endsWith("/gifts/17")) return gift;
+        if (path.endsWith("/17/installments")) return { installments: [{ id: "5", date: "2026-12-10", amount: { value: 100 }, balance: 50 }] };
+        if (path.endsWith("/17/pledgepayments")) return { pledge_id: "17", pledge_payments: [{ installment_id: "5", payment_gift_id: "21", amount_applied: { value: 50 } }] };
+        if (path.endsWith("/gifts/21")) return { id: "21", date: "2026-12-10", type: "PledgePayment" };
+        if (path.endsWith("/constituents/10")) return { id: "10", name: "Fictional Avery" };
+        throw new Error("Unexpected provider request");
+      });
+    });
+    it("publishes only the selected verified row without restarting discovery or touching the full job", async () => {
+      const response = await POST(post(ref));
+      expect(response.status).toBe(200);
+      expect(mocks.acquire).toHaveBeenCalledWith("1:https://app.example", 1);
+      expect(store.itemForRefresh).toHaveBeenCalledWith("job", "17");
+      expect(mocks.sky).toHaveBeenCalledTimes(5);
+      for (const [, options] of mocks.sky.mock.calls)
+        expect(options).toMatchObject({ method: "GET", userId: 1, authUserId: 1, maxRetries: 0 });
+      expect(store.saveItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        status: "success", pledgeId: "17", runId: "job", draft: {},
+        payload: expect.objectContaining({ balanceCents: 5000, payments: [{ date: "2026-12-10", amountCents: 5000, giftId: "21", installmentId: "5" }] }),
+      }));
+      expect(store.saveJob).not.toHaveBeenCalled(); expect(mocks.batch).not.toHaveBeenCalled();
+      expect(store.release).toHaveBeenCalledOnce();
+    });
+    it("clears a fully settled pledge, including the last previously failed item", async () => {
+      store.job.status = "completed_with_errors";
+      store.counts = vi.fn().mockResolvedValue({ failed: 0 });
+      store.itemForRefresh.mockResolvedValueOnce({ ...await store.itemForRefresh(), status: "failed" });
+      mocks.sky.mockResolvedValueOnce({ ...gift, balance: { value: 0 } });
+      expect((await POST(post(ref))).status).toBe(200);
+      expect(store.saveItem).toHaveBeenCalledWith(expect.objectContaining({ pledgeId: "17", status: "success", payload: null }));
+      expect(store.saveJob).toHaveBeenCalledWith({ ...store.job, status: "completed" });
+      expect(mocks.sky).toHaveBeenCalledOnce();
+    });
+    it("rejects unlisted IDs, invalid input, old versions and concurrent jobs without NXT", async () => {
+      expect((await POST(post({ ...ref, pledgeId: "1/2" }))).status).toBe(400);
+      expect((await POST(post(ref, ""))).status).toBe(403);
+      expect((await POST(post({ ...ref, jobId: "old" }))).status).toBe(409);
+      expect((await POST(post({ ...ref, refreshedAt: "2026-11-01" }))).status).toBe(409);
+      store.itemForRefresh.mockResolvedValueOnce(null);
+      expect((await POST(post({ ...ref, pledgeId: "98" }))).status).toBe(409);
+      for (const change of [{ status: "paused" }, { discoveryComplete: false }, { source: "legacy" }]) {
+        const previous = store.job; store.job = { ...previous, ...change };
+        expect((await POST(post(ref))).status).toBe(409); store.job = previous;
+      }
+      expect(mocks.sky).not.toHaveBeenCalled(); expect(store.saveItem).not.toHaveBeenCalled();
+    });
+    it("preserves the last good row on a changed donor, invalid schedule or NXT timeout", async () => {
+      mocks.sky.mockResolvedValueOnce({ ...gift, constituent_id: "999", balance: { value: 0 } });
+      expect((await POST(post(ref))).status).toBe(503);
+      mocks.sky.mockResolvedValueOnce(gift).mockResolvedValueOnce({ installments: [] });
+      expect((await POST(post(ref))).status).toBe(503);
+      mocks.sky.mockResolvedValueOnce(gift).mockRejectedValueOnce(new Error("private donor data"));
+      const failed = await POST(post(ref));
+      expect(failed.status).toBe(503); expect(await failed.text()).not.toContain("private");
+      expect(store.saveItem).not.toHaveBeenCalled(); expect(store.release).toHaveBeenCalledTimes(3);
+    });
+  });
   it("requires authentication and restricts both reads and refreshes", async () => {
     mocks.auth.mockResolvedValue(null);
     expect((await GET(get())).status).toBe(401);

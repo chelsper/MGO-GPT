@@ -1,11 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ sql: vi.fn() }));
 vi.mock("./sql", () => ({ default: mocks.sql }));
-import { readPledgeCache } from "./pledgePaymentStore";
+import { readPledgeCache, readReminderSelection } from "./pledgePaymentStore";
 
 beforeEach(() => vi.clearAllMocks());
 const saved = { pledge_id: "1", run_id: "old", status: "success", stage: "identity", payload: { id: "1", name: "Cached Donor" }, error: null };
 describe("query-scoped pledge cache", () => {
+  it("restricts reminder reads to requested current-run IDs, flags failures and omits private query details", async () => {
+    const job = { id: "report", queryId: "12033", source: "saved_query", discoveryComplete: true, status: "completed_with_errors", queryJobId: "private" };
+    mocks.sql.mockResolvedValueOnce([{ job, payload: saved.payload, status: "failed" }]);
+    const result = await readReminderSelection("scope", ["1"]);
+    const [sql, ...params] = mocks.sql.mock.calls[0];
+    expect(sql.join("")).toContain("i.run_id = j.job->>'id'");
+    expect(params).toEqual(["scope", ["1"]]);
+    expect(result.records[0].stale).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("private");
+  });
   it("identifies legacy jobs without deleting or presenting their old values as current", async () => {
     mocks.sql.mockResolvedValueOnce([{ job: { id: "old", status: "completed", discoveryComplete: true } }]).mockResolvedValueOnce([saved]);
     const result = await readPledgeCache("scope");

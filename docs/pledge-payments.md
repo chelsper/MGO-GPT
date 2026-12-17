@@ -144,17 +144,35 @@ error bodies are persisted in diagnostics. The only Blackbaud POST executes the
 saved query; all constituent/gift retrievals are GET-only. No NXT definitions or
 donor records are changed.
 
+## Checking an individual pledge
+
+**Last payment** shows the latest positive payment dated through Eastern today.
+It adds the amounts applied to this pledge, even if one payment covered several
+installments. Multiple gifts on the most recent date show a count and combined
+amount. Write-offs are not payments.
+
+Use **Refresh this pledge** to check a single current worklist entry without
+running query 12033. This reads the pledge, schedule, payment applications,
+payment gifts, funds and constituent through the reviewer's own NXT connection.
+It uses the existing report lock, checks the current report and pledge version,
+and replaces only that record once verified. A zero balance removes it from
+both tabs. If only future installments remain, see **Upcoming**. An incomplete
+check retains the previous figures. Use **Refresh from NXT** for new pledges or
+histories too long for the single check (50 steps or a 45-second soft limit).
+
 ## Pledge Reminder CSV
 
 Admins and Advancement Services can use **Create pledge reminders** after a query-12033 refresh finishes (including completed-with-errors jobs). The current tab and search define the proposed worklist. Select up to 200 eligible pledges across the full filtered result, not just the displayed page. Each pledge remains a separate reminder even if the same donor has several pledges. CSV export remains available alongside the individual PDF/email handoff.
 
-Choose the letter date and explicitly prepare the selection. Preparation makes one bounded, non-retried constituent GET per pledge through the signed-in reviewer's own NXT connection, sequentially; it does not rerun the query or update gifts. The UI can pause after the current read and continue remaining items without replacing already prepared drafts. A failed read stops the loop, preserving finished drafts in the current page.
+Choose the letter date and prepare the selection. For each pledge, the app checks the NXT balance and installment schedule against the saved worklist before reading the mailing details. These are sequential reads through the signed-in reviewer's NXT connection. They do not rerun the query or update gifts. Pause after the current pledge and continue later on the same page.
 
-Amounts come from the current verified saved pledge worklist, not a fresh balance check. Past Due uses unpaid installment balances through Eastern today; Upcoming uses balances on the next unpaid installment date only, excluding arrears. Paid to date uses verified payment applications rather than amount minus balance. The letter date changes only the displayed letter date, not financial classification. Saved verification timestamps and the amounts-as-of date remain visible and are included in the CSV. Refresh the worklist before preparing reminders when payments may have changed.
+Past Due includes unpaid amounts through Eastern today. Upcoming includes only the next unpaid installment date, excluding arrears. Paid to date comes from saved, verified payment applications, not amount minus balance. The letter date does not change which payments are due. The CSV includes the saved verification timestamps and amounts-as-of date.
 
 Staff can edit the suggested addressee and separate address lines, city, state and ZIP locally. Extra street lines are preserved in Address_Line_2. Missing/current-address issues require correction or exclusion; Do not mail, deceased/inactive, mismatched-identity and international addresses are held rather than silently included. This first template is US-address-only. Organization names are suggested as the addressee; staff can add the intended contact/attention line. No household merging or guessed spouse/foundation attribution occurs.
 
-After one explicit review confirmation, download only ready selected reminders; held rows are counted visibly and remain available for correction. A server-side cached-state check revalidates reviewer access, user/origin scope, job, selected IDs, verification timestamps, timing view and Eastern day immediately before download, with no NXT calls. Changed/stale data blocks export without deleting drafts. The CSV preserves leading ZIP zeroes as text, quotes multiline values, neutralizes spreadsheet formulas and maps these exact template fields: `Addressee`, `Address_Line_1`, `Address_Line_2`, `City`, `State`, `Zip`, `Fund`, `Pledge_Amount`, `Amount_Paid_to_Date`, `Installment_Amount`. Additional audit columns include `Letter_Date`, `Due_Date`, pledge/constituent IDs, balance and check dates. Word should merge `Letter_Date` instead of retaining a typed date.
+After confirmation, CSV download checks each included balance and schedule again in NXT, then revalidates the saved selection, reviewer access, job, timestamps, timing view and Eastern day. If a check fails, no file is generated. A changed pledge is held out and its outdated draft is discarded; other drafts are kept. Use **Refresh this pledge** in the reminder panel, review any new amount, and explicitly reselect it if appropriate. Checks do not lock NXT or detect later changes to an already downloaded file.
+
+The CSV preserves leading ZIP zeroes as text, quotes multiline values, neutralizes spreadsheet formulas and maps these exact template fields: `Addressee`, `Address_Line_1`, `Address_Line_2`, `City`, `State`, `Zip`, `Fund`, `Pledge_Amount`, `Amount_Paid_to_Date`, `Installment_Amount`. Additional audit columns include `Letter_Date`, `Due_Date`, pledge/constituent IDs, balance and check dates. Word should merge `Letter_Date` instead of retaining a typed date.
 
 Drafts are page-local, not a persisted mailing history. Leaving before downloading prompts a warning; closing asks before discarding unexported prepared drafts. Export never sends email, applies an appeal, marks mailed, adjusts balances, or creates NXT records. Review merged Word letters and the template's current payment instructions before dispatch. The supplied template and its banking information are not bundled into public application assets or committed to the repository.
 
@@ -166,7 +184,7 @@ The PDF uses the supplied letter's appreciation wording, a single-spaced address
 
 Download the PDF first, then open Outlook on the web or the default email app. The recipient is the verified primary NXT email; missing, inactive, restricted, mismatched or unconfirmed email status blocks email links without blocking an otherwise valid postal PDF. Staff may edit the plain-text subject/message. Attach the PDF manually, verify the sending account and recipient, and send in Outlook. Opening a compose link does not attach a file, connect a mailbox, prove sending, or create an NXT action. Reopening may create a second draft. Copy-email-text is available as a fallback.
 
-Prepared files are page-local. Changed reminder details invalidate them, and the handoff expires after 15 minutes. Previously downloaded files and Outlook messages cannot be updated automatically. Saved pledge amounts are validated, not refreshed from NXT; refresh the pledge worklist first if payments have changed. The UI says **Prepared, not sent**. Preparation never creates an NXT action.
+Prepared files are page-local. Changed reminder details invalidate them, and the handoff expires after 15 minutes. The balance and schedule are checked again in NXT when generating the PDF, not when opening Outlook. If a payment arrives later, refresh the pledge and replace any earlier attachment yourself. The UI says **Prepared, not sent**. Preparation never creates an NXT action.
 
 ## Staff-confirmed Sending and NXT Actions
 

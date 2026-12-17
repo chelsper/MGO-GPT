@@ -31,6 +31,19 @@ export async function readPledgeCache(scope) {
       stage: item.stage, ...item.error, hasCachedData: Boolean(item.payload) })) };
 }
 
+// Reminder checks run once per selection, not once per entire report. Get
+// the job and only the requested current-run items in the same statement.
+export async function readReminderSelection(scope, ids) {
+  const rows = await sql`SELECT j.job, i.status, i.payload
+    FROM pledge_payment_jobs j JOIN pledge_payment_items i ON i.scope_key = j.scope_key
+      AND i.run_id = j.job->>'id' AND i.pledge_id = i.payload->>'id'
+    WHERE j.scope_key = ${scope} AND i.pledge_id = ANY(${ids}::text[])`;
+  const job = rows[0]?.job;
+  return { source: { queryId: job?.queryId }, requiresQueryRefresh: !isPledgeQueryJob(job),
+    job: job && { id: job.id, discoveryComplete: job.discoveryComplete, status: job.status },
+    records: rows.map(row => ({ ...row.payload, stale: row.status !== "success" })) };
+}
+
 export async function acquirePledgeStore(scope, userId) {
   await sql`INSERT INTO pledge_payment_jobs (scope_key, user_id) VALUES (${scope}, ${userId}) ON CONFLICT DO NOTHING`;
   const token = randomUUID();
@@ -62,6 +75,11 @@ export async function acquirePledgeStore(scope, userId) {
         RETURNING pledge_id
       `;
       assertSaved(rows);
+    },
+    async itemForRefresh(runId, pledgeId) {
+      const [item] = await sql`SELECT pledge_id, run_id, status, payload FROM pledge_payment_items
+        WHERE scope_key = ${scope} AND run_id = ${runId} AND pledge_id = ${pledgeId}`;
+      return item ? itemFromRow(item) : null;
     },
     async nextItem(runId) {
       const [item] = await sql`SELECT * FROM pledge_payment_items

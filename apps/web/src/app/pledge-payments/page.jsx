@@ -34,6 +34,8 @@ export default function PledgePaymentsPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [reminderSource, setReminderSource] = useState(null);
+  const [refreshingId, setRefreshingId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const inFlight = useRef(false);
 
   async function load() {
@@ -51,6 +53,7 @@ export default function PledgePaymentsPage() {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    setFeedback(null);
     setError("");
     if (continueBatches) setAutomatic(true);
     if (action === "cancel") setAutomatic(false);
@@ -71,6 +74,45 @@ export default function PledgePaymentsPage() {
     return () => clearTimeout(timer);
   }, [automatic, busy, data]);
 
+  async function refreshOne(row) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setRefreshingId(row.id);
+    setFeedback(null);
+    setError("");
+    try {
+      const response = await fetch("/api/pledge-payments", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "refresh_one", jobId: data.job.id, pledgeId: row.id, refreshedAt: row.refreshedAt }) });
+      const next = await response.json();
+      if (!response.ok || next.job?.id !== data.job.id || !Array.isArray(next.records))
+        throw new Error(next.error || "Reload the saved list and check this pledge again.");
+      const updated = next.records.find(record => record.id === row.id);
+      if (next.refreshedPledge?.id !== row.id || next.refreshedPledge.settled !== !updated ||
+        (updated && (updated.stale || !updated.refreshedAt || updated.refreshedAt === row.refreshedAt)))
+        throw new Error("Reload the saved list to confirm this update.");
+      const { pastDue, upcoming } = pledgeWorklist(updated ? [updated] : [], next.today);
+      const message = `Pledge ${row.lookupId}: ` + (!updated ? "No balance remaining. Removed from both lists."
+        : pastDue.length ? `${pledgeMoney(pastDue[0].amountDueCents)} due through today.`
+        : `Nothing due now. Next payment: ${pledgeMoney(upcoming[0].amountDueCents)} on ${formatCalendarDate(upcoming[0].dueDate)}.`);
+      setData(next);
+      if (reminderSource) {
+        if (next.today !== reminderSource.today) throw new Error("The date changed. Close reminders and start again with today's list.");
+        const replacement = (reminderSource.view === "pastDue" ? pastDue : upcoming)[0];
+        setReminderSource(current => ({ ...current, rows: current.rows.flatMap(item =>
+          item.id !== row.id ? [item] : replacement ? [replacement] : []) }));
+        return { message, stillListed: Boolean(replacement) };
+      }
+      setFeedback({ id: row.id, message });
+    } catch (err) {
+      const message = err instanceof TypeError || err instanceof SyntaxError ? "We couldn't check this pledge. Reload the saved list and try again." : err.message;
+      if (reminderSource) throw new Error(message);
+      setFeedback({ id: row.id, error: true, message });
+    } finally {
+      inFlight.current = false;
+      setRefreshingId(null);
+    }
+  }
+
   const job = data?.job;
   const legacySource = data?.requiresQueryRefresh;
   const resumable = !legacySource && ["discovering", "running", "paused"].includes(job?.status);
@@ -82,6 +124,7 @@ export default function PledgePaymentsPage() {
   const visible = filtered.slice(currentPage * 50, (currentPage + 1) * 50);
   const changeTab = (value) => { setTab(value); setPage(0); };
   const incomplete = job && (legacySource || job.status !== "completed");
+  const canRefreshOne = !legacySource && job?.discoveryComplete && ["completed", "completed_with_errors"].includes(job.status);
   return <main className="mx-auto w-full max-w-[1800px] space-y-6 px-4 py-6 text-gray-900 sm:px-8">
     <WorkflowReturnLink href="/" />
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -89,7 +132,7 @@ export default function PledgePaymentsPage() {
         <h1 className="mt-2 text-3xl font-bold">Pledge Payments</h1>
         <p className="mt-2 max-w-3xl text-gray-600">Track unpaid installments for pledges returned by saved NXT query {OPEN_PLEDGE_QUERY_ID}. One row per pledge, with the full payment schedule one click away.</p>
         <p className="mt-1 max-w-3xl text-sm text-gray-500">The query's existing amount, date, status, and missed-payment criteria determine which pledges are included. Repeated installment rows are counted as one pledge.</p></div>
-      {data && !resumable && <button className={`${button} !bg-indigo-600 !text-white`} disabled={busy} onClick={() => execute("start", true)}>{busy ? "Starting..." : legacySource ? `Use query ${OPEN_PLEDGE_QUERY_ID}` : job ? "Refresh from NXT" : "Load pledge payments"}</button>}
+      {data && !resumable && <button className={`${button} !bg-indigo-600 !text-white`} disabled={busy || Boolean(refreshingId || reminderSource)} onClick={() => execute("start", true)}>{busy ? "Starting..." : legacySource ? `Use query ${OPEN_PLEDGE_QUERY_ID}` : job ? "Refresh from NXT" : "Load pledge payments"}</button>}
     </header>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"><p>{error}</p><button onClick={load} disabled={busy} className="mt-2 underline">Reload saved progress</button></div>}
     {!data && !error && <p role="status">Loading saved worklist...</p>}
@@ -103,7 +146,7 @@ export default function PledgePaymentsPage() {
           <div className="flex flex-wrap gap-2">
             {resumable && !automatic && <button disabled={busy} className={button} onClick={() => execute("resume", true)}>Resume</button>}
             {automatic && <button className={button} onClick={() => setAutomatic(false)}>Pause after this batch</button>}
-            {!legacySource && job.failed > 0 && job.discoveryComplete && <button disabled={busy || automatic} className={button} onClick={() => execute("retry_failed", true)}>Retry failed pledges</button>}
+            {!legacySource && job.failed > 0 && job.discoveryComplete && <button disabled={busy || automatic || Boolean(refreshingId || reminderSource)} className={button} onClick={() => execute("retry_failed", true)}>Retry failed pledges</button>}
             {resumable && <button disabled={busy || automatic} className={button} onClick={() => execute("cancel")}>Cancel refresh</button>}
           </div>
         </div>
@@ -112,10 +155,10 @@ export default function PledgePaymentsPage() {
         <p className="mt-3 text-xs text-gray-500">{job.completedAt ? `Finished ${new Date(job.completedAt).toLocaleString()}. ` : ""}Refresh continues in small batches while this page stays open. Leaving pauses the work; Resume does not restart verified pledges. Opening this page or switching tabs does not refresh NXT.</p>
       </section>}
       {incomplete && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">This worklist is incomplete or still refreshing. Totals cover the verified rows shown, with older saved values retained where available. Unverified pledges without saved data are not included.</div>}
-      {!reminderSource && <div><button className={button} disabled={busy || automatic || legacySource || !job?.discoveryComplete || !["completed", "completed_with_errors"].includes(job?.status) || !filtered.length}
+      {!reminderSource && <div><button className={button} disabled={busy || automatic || Boolean(refreshingId) || !canRefreshOne || !filtered.length}
         onClick={() => setReminderSource({ rows: filtered, view: tab, jobId: job.id, today: data.today })}>Create pledge reminders</button>
         <p className="mt-2 text-sm text-gray-600">Use the selected tab and search to choose the reminder worklist. Finish refreshing first; verified pledges remain eligible when other pledges need review.</p></div>}
-      {reminderSource && <PledgeReminderPanel source={reminderSource} onClose={() => setReminderSource(null)} />}
+      {reminderSource && <PledgeReminderPanel source={reminderSource} onRefresh={refreshOne} onClose={() => setReminderSource(null)} />}
       <PledgeReminderHistory />
       <section className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white">
         <div className="space-y-4 border-b border-gray-200 p-5">
@@ -136,7 +179,10 @@ export default function PledgePaymentsPage() {
           <p role="status" className="text-sm text-gray-600">{filtered.length} {filtered.length === 1 ? "pledge" : "pledges"} {searchTerm ? "matching this search" : "in this tab"}{filtered.length > 50 ? ` / Showing ${currentPage * 50 + 1}-${currentPage * 50 + visible.length}` : ""} / {tab === "pastDue" ? "Total due through today" : "Total of next payments"}: <strong className="text-gray-900">{pledgeMoney(filtered.reduce((sum, row) => sum + row.amountDueCents, 0))}</strong>. Amounts in USD.</p>
         </div>
         <div id="pledge-payment-results" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
-          <PledgePaymentList rows={visible} upcoming={tab === "upcoming"} today={data.today} />
+          {feedback && !visible.some(row => row.id === feedback.id) && <p role={feedback.error ? "alert" : "status"} className="p-4 text-sm font-semibold">{feedback.message}</p>}
+          <PledgePaymentList rows={visible} upcoming={tab === "upcoming"} today={data.today}
+            onRefresh={canRefreshOne && !reminderSource ? refreshOne : null} refreshingId={refreshingId}
+            refreshDisabled={busy || automatic || Boolean(refreshingId)} feedback={feedback} />
           {!visible.length && <p className="p-6 text-gray-600">{!job ? "Load the worklist to see payments." : searchTerm ? "No saved pledges match this search in this tab. Clear search to see the saved worklist." : incomplete ? "No verified payments match this view yet. Check refresh progress and review items." : "No unpaid payments match this view."}</p>}
         </div>
         {filtered.length > 50 && <nav aria-label="Pledge payment pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 p-4">
