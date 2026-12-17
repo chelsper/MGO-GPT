@@ -87,6 +87,27 @@ export function finishPledge(draft, now = new Date()) {
     refreshedAt: now.toISOString() };
 }
 
+// NXT can apply one payment to several installments. If multiple payments
+// share the latest calendar date, show their combined amount as a day's total.
+function paymentSummary(payments, today) {
+  let paidToDateCents = 0;
+  let latestPayment = null;
+  const gifts = new Set();
+  for (const payment of payments) {
+    if (payment.date > today || !payment.amountCents) continue;
+    paidToDateCents += payment.amountCents;
+    if (!latestPayment || payment.date > latestPayment.date) {
+      latestPayment = { date: payment.date, amountCents: 0 };
+      gifts.clear();
+    }
+    if (payment.date === latestPayment.date) {
+      latestPayment.amountCents += payment.amountCents;
+      gifts.add(payment.giftId);
+    }
+  }
+  return { paidToDateCents, latestPayment: latestPayment && { ...latestPayment, count: gifts.size } };
+}
+
 export function pledgeWorklist(records, today = getStandingsPeriods().asOf) {
   const pastDue = [];
   const upcoming = [];
@@ -98,7 +119,7 @@ export function pledgeWorklist(records, today = getStandingsPeriods().asOf) {
     const future = outstanding.filter((entry) => entry.date > today);
     const row = { ...record, pastDueCount: overdue.length, dueTodayCount: dueToday.length,
       currentlyDueCents: due.reduce((sum, entry) => sum + entry.balanceCents, 0),
-      paidToDateCents: record.payments.filter((p) => p.date <= today).reduce((sum, p) => sum + p.amountCents, 0) };
+      ...paymentSummary(record.payments, today) };
     if (due.length) pastDue.push({ ...row, dueDate: due[0].date, amountDueCents: row.currentlyDueCents });
     if (future.length) upcoming.push({ ...row, dueDate: future[0].date,
       amountDueCents: future.filter((entry) => entry.date === future[0].date).reduce((sum, entry) => sum + entry.balanceCents, 0) });

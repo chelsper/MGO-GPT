@@ -13,7 +13,8 @@ beforeEach(() => {
   anchor = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async (url, options) => {
     const body = JSON.parse(options.body);
-    return Response.json(body.operation === "check" ? { verified: true } : { draft: makeDraft({ ...row, id: body.pledges[0].id }) });
+    if (body.operation === "check_selection") return Response.json({ selectionCurrent: true });
+    return Response.json(body.operation === "check" ? { verified: true, pledgeId: body.pledges[0].id, refreshedAt: row.refreshedAt } : { draft: makeDraft({ ...row, id: body.pledges[0].id }) });
   }));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -22,7 +23,7 @@ const select = () => fireEvent.click(screen.getByRole("button", { name: /Select 
 const prepare = async () => { select(); fireEvent.click(screen.getByRole("button", { name: "Prepare selected reminders" })); await screen.findByRole("heading", { name: "Review reminder details" }); await waitFor(() => expect(screen.getByRole("button", { name: "Close reminders" })).not.toBeDisabled()); };
 const review = () => fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed/ }));
 describe("pledge reminder preparation", () => {
-  it("opens without network calls, prepares only on request, requires review and checks saved state before exporting", async () => {
+  it("opens without network calls, prepares only on request, requires review and checks the balance before exporting", async () => {
     open(); expect(fetch).not.toHaveBeenCalled(); await prepare();
     const button = screen.getByRole("button", { name: "Download 1 pledge reminders CSV" }); expect(button).toBeDisabled();
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ operation: "prepare", jobId: "job", view: "pastDue", pledges: [{ id: "1", refreshedAt: row.refreshedAt }] });
@@ -34,6 +35,46 @@ describe("pledge reminder preparation", () => {
     expect(csv).toContain('"Avery Example","10 Test St","","Jacksonville","FL","01234"');
     expect(csv).toContain('"$1,000.00","$200.00","$200.00"');
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:reminder"), { timeout: 2000 });
+  });
+  it("checks balances one at a time, then verifies the entire selection before creating a single CSV", async () => {
+    open({ ...source, rows: [row, { ...row, id: "2", lookupId: "P200" }] }); await prepare(); review();
+    fireEvent.click(screen.getByRole("button", { name: "Download 2 pledge reminders CSV" }));
+    await screen.findByText(/2 reminder rows exported/);
+    expect(fetch.mock.calls.map(([, opts]) => {
+      const { operation, pledges } = JSON.parse(opts.body);
+      return [operation, ...pledges.map(p => p.id)];
+    })).toEqual([["prepare", "1"], ["prepare", "2"], ["check", "1"], ["check", "2"], ["check_selection", "1", "2"]]);
+    expect(anchor).toHaveBeenCalledOnce();
+  });
+  it("withholds a changed pledge after review, preserves other drafts and requires a new confirmation", async () => {
+    const other = { ...row, id: "2", lookupId: "P200" };
+    open({ ...source, rows: [row, other] }); await prepare(); review();
+    fetch.mockResolvedValueOnce(Response.json({ verified: true, pledgeId: "1", refreshedAt: row.refreshedAt }))
+      .mockResolvedValueOnce(Response.json({ error: "No balance remaining", changedPledgeId: "2" }, { status: 409 }));
+    fireEvent.click(screen.getByRole("button", { name: "Download 2 pledge reminders CSV" }));
+    await screen.findByText(/No balance remaining/);
+    expect(screen.getByRole("checkbox", { name: /Include pledge P200/ })).toBeDisabled();
+    expect(screen.getByText(/P100 \/ Ready for review/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download 1 pledge reminders CSV" })).toBeDisabled();
+    expect(objectUrl).not.toHaveBeenCalled();
+  });
+  it("blocks CSV output if the check returns no matching live pledge reference", async () => {
+    open(); await prepare(); review();
+    fetch.mockResolvedValueOnce(Response.json({ verified: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Download 1 pledge reminders CSV" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be confirmed");
+    expect(objectUrl).not.toHaveBeenCalled();
+  });
+  it("removes a PDF draft from the ready list when NXT reports a later payment", async () => {
+    open(); await prepare();
+    fireEvent.click(screen.getByText("Prepare a PDF and Outlook email"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /I checked this recipient/ }));
+    fetch.mockResolvedValueOnce(Response.json({ error: "Pledge P100 is settled", changedPledgeId: "1" }, { status: 409 }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare PDF & email" }));
+    await screen.findByText(/Pledge P100 is settled/);
+    expect(screen.queryByText("Review reminder details")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close reminders" })).not.toBeDisabled();
+    expect(objectUrl).not.toHaveBeenCalled();
   });
   it("resets confirmation after a local name, address or letter-date edit without NXT writes", async () => {
     open(); await prepare(); review();
